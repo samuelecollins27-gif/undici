@@ -79,20 +79,24 @@ async function fixtures() {
 }
 
 /* ---------- statistiche fantacalcio (tabella della pagina: voti, fantamedia, gol, assist, cartellini, rigori) ---------- */
-const txt = h => String(h || "").replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&#0?39;|&apos;/g, "'").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
+const ent = h => String(h || "").replace(/&#x([0-9a-f]+);/gi, (_, x) => String.fromCodePoint(parseInt(x, 16))).replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(+d)).replace(/&amp;/g, "&").replace(/&apos;|&quot;/g, c => c === "&apos;" ? "'" : '"').replace(/&nbsp;/g, " ");
+const txt = h => ent(String(h || "").replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
+// percorso squadra/giocatore dai link di fantacalcio.it, senza accenti
+const dec = x => { try { return decodeURIComponent(x); } catch { return x; } };
+const fidOf = (t, n) => slug(ent(dec(t))) + "/" + slug(ent(dec(n)));
 async function stats() {
   const url = "https://www.fantacalcio.it/statistiche-serie-a";
   const html = await get(url); await saveRaw("stats.html", html);
   const players = [];
   for (const tr of html.match(/<tr class="player-row[\s\S]*?<\/tr>/gi) || []) {
     const role = (tr.match(/data-filter-role-classic="([pdca])"/i) || [])[1];
-    const link = tr.match(/href="https:\/\/www\.fantacalcio\.it\/serie-a\/squadre\/([a-z0-9-]+)\/([a-z0-9-]+)\/(\d+)"[^>]*>([\s\S]*?)<\/a>/i);
+    const link = tr.match(/href="https:\/\/www\.fantacalcio\.it\/serie-a\/squadre\/([^/"]+)\/([^/"]+)\/(\d+)"[^>]*>([\s\S]*?)<\/a>/i);
     if (!role || !link) continue;
     const cell = k => { const m = tr.match(new RegExp('data-col-key="' + k + '"[^>]*>([\\s\\S]*?)</td>')); return m ? txt(m[1]) : null; };
     const rig = (cell("rig") || "0 / 0").split("/").map(x => num(x) || 0);
-    const name = txt(link[4]), tm = team(link[1].replace(/-/g, " "));
+    const name = txt(link[4]), tm = team(ent(dec(link[1])).replace(/-/g, " "));
     players.push({
-      id: slug(tm + " " + name), fid: link[1] + "/" + link[2], name, team: tm, role: role.toUpperCase(),
+      id: slug(tm + " " + name), fid: fidOf(link[1], link[2]), name, team: tm, role: role.toUpperCase(),
       pv: num(cell("pg")) || 0, mv: num(cell("mv")), fm: num(cell("mfv")), gf: num(cell("gol")) || 0, gs: num(cell("gs")) || 0,
       rp: num(cell("rp")) || 0, rigS: rig[0], rigT: rig[1], ass: num(cell("ass")) || 0, amm: num(cell("amm")) || 0, esp: num(cell("esp")) || 0
     });
@@ -129,15 +133,21 @@ async function lineups() {
   for (let i = 1; i < lists.length; i += 2) {
     const kind = lists[i].toLowerCase(), body = lists[i + 1].split(/<\/ul>\s*(?:<label|<\/div)/i)[0];
     for (const li of body.match(/<li class="player-item[\s\S]*?<\/li>/gi) || []) {
-      const l = li.match(/serie-a\/squadre\/([a-z0-9-]+\/[a-z0-9-]+)\/\d+/i);
+      const l = li.match(/serie-a\/squadre\/([^/"]+)\/([^/"]+)\/\d+/i);
       const pc = li.match(/progress-value">\s*(\d+)\s*%/i);
       if (!l) continue;
       const p = pc ? +pc[1] / 100 : (kind === "starters" ? 0.9 : 0.15);
-      if (!map.has(l[1])) map.set(l[1], { kind, p });
+      const fid = fidOf(l[1], l[2]);
+      if (!map.has(fid)) map.set(fid, { kind, p });
     }
   }
   if (map.size < 150) throw new Error("probabili non riconosciute (" + map.size + " giocatori)");
-  return { url, map };
+  // infortunati e squalificati elencati sotto ogni partita
+  const absent = new Map();
+  const grab = (re, why) => { for (const m of html.matchAll(re)) for (const l of m[1].matchAll(/serie-a\/squadre\/([^/"]+)\/([^/"]+)\/\d+/gi)) { const f = fidOf(l[1], l[2]); if (!absent.has(f) || why === "inf") absent.set(f, why); } };
+  grab(/<section class="injureds">([\s\S]*?)<\/section>/gi, "inf");
+  grab(/<ul class="suspendeds-list">([\s\S]*?)<\/ul>/gi, "squ");
+  return { url, map, absent };
 }
 
 /* ---------- unione ---------- */
@@ -185,9 +195,15 @@ async function main() {
     for (const p of players) { p.lineup = null; p.titP = null; }
     for (const [fid, v] of l.map) {
       const [t, s] = fid.split("/"); const p = byFid.get(fid) || findP(team(t.replace(/-/g, " ")), s);
-      if (!p) continue; n++;
+      if (!p || l.absent.has(fid)) continue; n++;
       p.titP = v.p; p.lineup = v.kind === "starters" ? (v.p >= 0.7 ? "tit" : "dub") : (v.p >= 0.4 ? "dub" : "pan");
     }
+    for (const p of players) p.abs = null;
+    for (const [fid, why] of l.absent) {
+      const [t, s] = fid.split("/"); const p = byFid.get(fid) || findP(team(t.replace(/-/g, " ")), s);
+      if (p) { p.abs = why; p.lineup = "out"; p.titP = 0; }
+    }
+    log("assenti", l.absent.size, [...l.absent].slice(0, 6).join(" "));
     // giocatori di squadre presenti nelle probabili ma non citati: probabilmente non convocati
     const teamsListed = new Set([...l.map.keys()].map(k => team(k.split("/")[0].replace(/-/g, " "))));
     for (const p of players) if (p.lineup == null && teamsListed.has(p.team)) { p.lineup = "out"; p.titP = 0.03; }

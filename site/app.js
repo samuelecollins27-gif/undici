@@ -199,6 +199,11 @@ function findByText(txt) {
   return pool.find(p => norm(p.name) === n) || pool.find(p => norm(p.name).startsWith(n)) || byInitial || pool.find(p => norm(p.name).split(" ").includes(n)) || pool.find(p => words.includes(norm(p.name).split(" ")[0])) || null;
 }
 
+const ABS = { inf: "Infortunato", squ: "Squalificato" };
+const absIcon = p => p.abs === "inf"
+  ? `<span class="ab inf" title="Infortunato" role="img" aria-label="Infortunato"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 2h4v4h4v4h-4v4H6v-4H2V6h4z"/></svg></span>`
+  : p.abs === "squ" ? `<span class="ab squ" title="Squalificato" role="img" aria-label="Squalificato"></span>` : "";
+
 /* ---------- render ---------- */
 function render() {
   const list = rosaPlayers().map(p => ({ p, e: evaluate(p) }));
@@ -212,7 +217,7 @@ function fig(x, best) {
   return `<button class="fig${SEL === p.key ? " on" : ""}" data-k="${esc(p.key)}" aria-label="${esc(p.name)}, ${f1(x.e.pts)} punti attesi">
     <span class="tm" style="background:${c[0]};color:${c[1]}">${esc(p.team)}</span>
     <span class="rl">${p.role}</span>${isC ? '<span class="arm" title="Capitano">C</span>' : isV ? '<span class="arm v" title="Vice">V</span>' : ""}
-    <span class="pts">${f1(x.e.pts)}</span><span class="nm">${esc(p.name)}</span>
+    <span class="pts">${f1(x.e.pts)}</span><span class="nm">${absIcon(p)}${esc(p.name)}</span>
     <span class="vs">${m ? (m.home ? "vs " : "@ ") + esc(short(m.opp)) + " · " + pct(x.e.pp) : "non gioca"}</span></button>`;
 }
 function renderPitch(best) {
@@ -252,7 +257,7 @@ function renderBench(best, list) {
   if (!best) { el.innerHTML = ""; return; }
   const inXI = new Set(best.xi.map(x => x.p.key));
   const bench = ROLES.flatMap(r => best.by[r].filter(x => !inXI.has(x.p.key)));
-  el.innerHTML = bench.length ? `<b>Panchina in ordine</b><ol>${bench.map(x => `<li>${esc(x.p.name)} <span>(${x.p.role}, ${f1(x.e.pts)})</span></li>`).join("")}</ol>` : "";
+  el.innerHTML = bench.length ? `<b>Panchina in ordine</b><ol>${bench.map(x => `<li>${absIcon(x.p)}${esc(x.p.name)} <span>(${x.p.role}, ${f1(x.e.pts)}${x.p.abs ? ", " + ABS[x.p.abs].toLowerCase() : ""})</span></li>`).join("")}</ol>` : "";
 }
 function renderTable(list, best) {
   const c = { P: 0, D: 0, C: 0, A: 0 }; list.forEach(x => c[x.p.role]++);
@@ -267,9 +272,9 @@ function renderTable(list, best) {
     return `<tr class="grp"><td colspan="10">${ROLE_NAME[r]}</td></tr>` + rows.map(x => {
       const p = x.p, m = x.e.m, st = p.st || p.lineup || "";
       return `<tr data-k="${esc(p.key)}">
-        <td data-l="Giocatore"><div class="pn"><span class="rb ${p.role}">${p.role}</span><div><b>${esc(p.name)}</b>${inXI.has(p.key) ? " <span class=\"chip e\" style=\"font-size:11px\">in campo</span>" : ""}<small>${esc(p.team)}${p.missing ? " · non trovato nei dati" : ""}</small></div></div></td>
+        <td data-l="Giocatore"><div class="pn"><span class="rb ${p.role}">${p.role}</span><div>${absIcon(p)}<b>${esc(p.name)}</b>${inXI.has(p.key) ? " <span class=\"chip e\" style=\"font-size:11px\">in campo</span>" : ""}<small>${esc(p.team)}${p.missing ? " · non trovato nei dati" : ""}</small></div></div></td>
         <td data-l="Partita">${m ? (m.home ? "vs " : "@ ") + esc(m.opp) : "–"}</td>
-        <td data-l="Stato"><select data-f="st" aria-label="Stato di ${esc(p.name)}"><option value="">Automatico (${pct(x.e.pp)})</option>${Object.entries(STATUS).map(([k, v]) => `<option value="${k}"${p.st === k ? " selected" : ""}>${v[1]}</option>`).join("")}</select>${!p.st && p.lineup ? `<small class="muted" style="display:block">probabili: ${STATUS[p.lineup] ? STATUS[p.lineup][1].toLowerCase() : esc(p.lineup)}</small>` : ""}</td>
+        <td data-l="Stato"><select data-f="st" aria-label="Stato di ${esc(p.name)}"><option value="">Automatico (${pct(x.e.pp)})</option>${Object.entries(STATUS).map(([k, v]) => `<option value="${k}"${p.st === k ? " selected" : ""}>${v[1]}</option>`).join("")}</select>${p.abs ? `<small class="bad-t" style="display:block">${ABS[p.abs]}</small>` : !p.st && p.lineup ? `<small class="muted" style="display:block">probabili: ${STATUS[p.lineup] ? STATUS[p.lineup][1].toLowerCase() : esc(p.lineup)}</small>` : ""}</td>
         <td class="n" data-l="MV">${p.mv ? f2(p.mv) : "–"}</td>
         <td class="n" data-l="FM">${p.fm ? f2(p.fm) : "–"}</td>
         <td class="n" data-l="Gol">${p.gf ?? "–"}</td>
@@ -333,7 +338,7 @@ function suggest() {
       return { p, s }; })
     .filter(x => x.s).sort((a, b) => b.s - a.s || (b.p.fm || 0) - (a.p.fm || 0)).slice(0, 12).map(x => x.p);
   ACT = SUG.length ? 0 : -1;
-  box.innerHTML = SUG.length ? SUG.map((p, i) => `<li role="option" id="s-${i}" data-i="${i}" aria-selected="${i === ACT}" class="${inR.has(p.id) ? "in" : ""}"><span class="rb ${p.role}">${p.role}</span><span><b>${esc(p.name)}</b> <span class="muted">${esc(p.team)}</span></span><span class="muted small">${inR.has(p.id) ? "già in rosa" : p.fm ? "FM " + f2(p.fm) : ""}</span></li>`).join("")
+  box.innerHTML = SUG.length ? SUG.map((p, i) => `<li role="option" id="s-${i}" data-i="${i}" aria-selected="${i === ACT}" class="${inR.has(p.id) ? "in" : ""}"><span class="rb ${p.role}">${p.role}</span><span>${absIcon(p)}<b>${esc(p.name)}</b> <span class="muted">${esc(p.team)}</span></span><span class="muted small">${inR.has(p.id) ? "già in rosa" : p.abs ? ABS[p.abs] : p.fm ? "FM " + f2(p.fm) : ""}</span></li>`).join("")
     : `<li class="no">Nessun giocatore trovato. Prova con il cognome o il nome della squadra.</li>`;
   box.hidden = false; $("#q").setAttribute("aria-expanded", "true");
   $("#q").setAttribute("aria-activedescendant", ACT >= 0 ? "s-" + ACT : "");

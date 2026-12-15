@@ -178,3 +178,10 @@ input[type=search]:focus,textarea:focus,select:focus,input[type=number]:focus{bo
   .stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mute);font-size:13px}
   .stack td:empty{display:none}
 }
+
+/* infortunati e squalificati */
+.ab{display:inline-grid;place-items:center;vertical-align:-3px;margin-right:5px;flex:none}
+.ab.inf{width:17px;height:17px;border-radius:4px;background:#fff;box-shadow:inset 0 0 0 1.5px var(--red)}
+.ab.inf svg{width:11px;height:11px;fill:var(--red)}
+.ab.squ{width:11px;height:15px;border-radius:2px;background:var(--red);transform:rotate(8deg)}
+.bad-t{color:var(--bad);font-weight:700}
