@@ -76,7 +76,7 @@ async function fixtures() {
   const pending = all.filter(f => f.hs == null && Date.parse(f.date) > soon);
   const round = pending.length ? Math.min(...pending.map(f => f.round)) : Math.max(...all.map(f => f.round));
   const fx = all.filter(f => f.round === round || f.round === round + 1);
-  return { url, round, fixtures: fx, teams };
+  return { url, round, fixtures: fx, teams, all };
 }
 
 /* ---------- statistiche fantacalcio (tabella della pagina: voti, fantamedia, gol, assist, cartellini, rigori) ---------- */
@@ -268,9 +268,10 @@ async function main() {
   const ko = (k, e) => { log(k, "FALLITO:", e.message); sources[k] = { ...(sources[k] || {}), ok: false, note: "ultimo tentativo fallito, dati precedenti", at: stamp }; };
 
   let out = { ...prev, season, updated: stamp, seed: false };
+  let allFx = [];
   delete sources.standings;
 
-  try { const f = await fixtures(); Object.assign(out, { round: f.round, fixtures: f.fixtures, teams: f.teams }); ok("fixtures", "fixturedownload.com", f.url, `${f.round}ª giornata`); }
+  try { const f = await fixtures(); Object.assign(out, { round: f.round, fixtures: f.fixtures, teams: f.teams }); allFx = f.all; ok("fixtures", "fixturedownload.com", f.url, `${f.round}ª giornata`); }
   catch (e) { ko("fixtures", e); if (!prev.fixtures) throw e; }
 
   // quote: le teniamo anche se il file del sito di quote non elenca più la partita
@@ -387,7 +388,7 @@ async function main() {
     // forma recente (ultime 5 giornate con voto) e voto medio in casa e fuori
     const byFid = new Map(players.filter(p => p.fid).map(p => [p.fid, p]));
     const rounds = Object.keys(st).map(Number).sort((a, b) => b - a);
-    const homeOf = {}; for (const f of out.fixtures || []) { (homeOf[f.round] ??= {})[f.home] = true; (homeOf[f.round] ??= {})[f.away] = false; }
+    const homeOf = {}; for (const f of allFx) { (homeOf[f.round] ??= {})[f.home] = true; (homeOf[f.round] ??= {})[f.away] = false; }
     let nf = 0;
     for (const [fid, p] of byFid) {
       const vs = rounds.filter(r => st[r][fid]).map(r => ({ r, v: st[r][fid][0], h: homeOf[r]?.[p.team] }));
