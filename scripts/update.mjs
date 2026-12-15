@@ -129,7 +129,7 @@ function psTeamRows(html, tm) {
   for (const m of html.matchAll(/data-minutes="\d+"\s+data-no="[\d.]+"\s+data-league="(\d+)"/g)) cnt[m[1]] = (cnt[m[1]] || 0) + 1;
   const lg = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0]?.[0];
   const rows = [];
-  if (!globalThis.__dbg) { globalThis.__dbg = 1; const cls = {}; for (const m of html.matchAll(/<div class="stat__fixture ([a-z-]+)[^"]*"([^>]*)>([\s\S]{0,400}?)<\/div>/g)) { if (!cls[m[1]]) cls[m[1]] = (m[2] + " || " + m[3]).replace(/\s+/g, " ").slice(0, 700); } log("DBGC", tm, JSON.stringify(cls)); }
+  if (!globalThis.__dbg) { globalThis.__dbg = 1; const t = {}; for (const m of html.matchAll(/(player-stat-[a-z-]+|data-[a-z0-9-]+=)/g)) t[m[1]] = (t[m[1]] || 0) + 1; const i = html.search(/>\s*0\.\d\d\s*</); log("DBGC", tm, JSON.stringify(t), JSON.stringify(html.slice(i - 900, i + 100).replace(/\s+/g, " "))); }
   for (const c of chunks) {
     const nm = c.match(/href="(?:https:\/\/playerstats\.football)?\/player\/\d+"[^>]*>([\s\S]*?)<\/a>/i);
     if (!nm) continue;
