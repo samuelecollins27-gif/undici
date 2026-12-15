@@ -1234,8 +1234,12 @@ function renderStandings() {
   }
   const rows = T.map(t => ({ t, exp: sum[t] / N, pos: posSum[t] / N, first: first[t] / N, top3: top3[t] / N, str: str[t] })).sort((a, b) => a.pos - b.pos);
   const unit = CL.kind === "h2h" ? "Punti" : "Fantapunti";
-  const proj = `<div class="scroll"><table class="tbl cl-tbl"><thead><tr><th>Squadra</th><th class="n">Forza rosa</th><th class="n">${unit} a fine anno</th><th class="n">Posizione media</th><th class="n">Primo posto</th><th class="n">Podio</th></tr></thead>
-    <tbody>${rows.map((x, i) => `<tr class="${x.t === LEGA.me ? "me" : ""}"><td><b>${i + 1}. ${esc(x.t)}</b></td><td class="n">${f1(x.str)}</td><td class="n"><b>${Math.round(x.exp)}</b></td><td class="n">${f1(x.pos)}</td><td class="n">${pct(x.first)}</td><td class="n">${pct(x.top3)}</td></tr>`).join("")}</tbody></table></div>`;
+  const proj = `<ol class="lb">${rows.map((x, i) => `<li class="${x.t === LEGA.me ? "me" : ""}">
+      <span class="lb-pos">${i + 1}</span>
+      <div class="lb-main"><b>${esc(x.t)}</b><span class="lb-sub">posizione media ${f1(x.pos)} · forza ${f1(x.str)}</span>
+        <span class="lb-bar" role="img" aria-label="Podio ${pct(x.top3)}"><i style="width:${x.top3 * 100}%"></i><i class="f" style="width:${x.first * 100}%"></i></span></div>
+      <div class="lb-pts"><b>${Math.round(x.exp)}</b><small>${unit.toLowerCase()}</small></div>
+      <div class="lb-pr"><span><b>${pct(x.first)}</b><small>primo</small></span><span><b>${pct(x.top3)}</b><small>podio</small></span></div></li>`).join("")}</ol>`;
   const pr = $("#cl-proj");
   if (pr && el.dataset.kind === CL.kind && el.dataset.teams === T.join("|")) { pr.innerHTML = proj; return; }
   el.dataset.kind = CL.kind; el.dataset.teams = T.join("|");
@@ -1290,7 +1294,7 @@ function openCard2(key, opener) {
 }
 
 /* ---------- schermate: una sezione alla volta, scelta dall'indirizzo (#rosa, #sfida…) ---------- */
-const VIEW_TAB = { classifica: "altro", giornata: "altro", storico: "altro", regole: "altro", fonti: "altro" };
+const VIEW_TAB = { giornata: "altro", storico: "altro", regole: "altro", fonti: "altro" };
 function route() {
   const secs = [...document.querySelectorAll("main > section[data-view]")], views = secs.map(x => x.dataset.view);
   let v = location.hash.slice(1) || "formazione"; if (!views.includes(v)) v = "formazione";

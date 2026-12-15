@@ -521,3 +521,137 @@ main > section[hidden]{display:none!important}
 .sc-n i{font-style:normal;color:#a9c0ea;font-size:34px}
 /* la nota "usala come app" solo in Altro e Dati */
 body:not([data-view=altro]):not([data-view=fonti]) .foot{display:none}
+
+/* =====================================================================
+   NOTTE DI CAMPIONATO
+   Lo stadio di sera: cielo blu notte, fari, erba illuminata, tabellone a LED.
+   Un solo accento: l'oro del tabellone (numeri, capitano, scheda attiva).
+   ===================================================================== */
+:root{
+  --night:#070e22; --night2:#0c1733; --surf:light-dark(#ffffff,#0f1b3b); --surf2:light-dark(#f3f6fc,#14234a);
+  --bg:light-dark(#eef2f9,#070e22); --bg2:var(--bg);
+  --card:var(--surf); --ink:light-dark(#0b1530,#eef3ff);
+  --mute:light-dark(#56627d,#98a8cc); --line:light-dark(#d9e0ee,#1d2c55);
+  --gold:#ffc53a; --gold-glow:rgba(255,197,58,.45);
+  --grass:#16703d; --grass2:#1b7d45; --chalk:rgba(242,247,255,.82);
+  --r-lg:22px; --r-md:16px; --r-sm:12px;
+}
+body{background:var(--bg);font-feature-settings:"tnum" 1}
+::selection{background:var(--gold);color:#0b1530}
+
+/* testata e fari */
+.bar{background:color-mix(in srgb,var(--night) 82%,transparent);backdrop-filter:blur(16px) saturate(1.5);-webkit-backdrop-filter:blur(16px) saturate(1.5);border-bottom:1px solid rgba(255,255,255,.06)}
+.logo .ball{box-shadow:0 0 0 3px rgba(255,255,255,.08),0 0 18px rgba(255,255,255,.25)}
+.hero{position:relative;isolation:isolate;background:
+  radial-gradient(55% 60% at 8% -8%,rgba(255,236,190,.20),transparent 62%),
+  radial-gradient(55% 60% at 92% -8%,rgba(255,236,190,.16),transparent 62%),
+  linear-gradient(180deg,#0d2257 0%,#0a1a45 45%,var(--night) 100%);
+  padding:26px 0 44px}
+@media (prefers-color-scheme:light){.hero{padding-bottom:40px}}
+.hero h1{font-size:clamp(44px,7vw,88px);letter-spacing:-.005em;text-shadow:0 2px 30px rgba(0,0,0,.35)}
+.hero .sub{color:#b9c8ea}
+
+/* tabellone a LED */
+.board,.teaser,.score{
+  background:
+    radial-gradient(circle,rgba(255,255,255,.055) 1px,transparent 1.6px) 0 0/7px 7px,
+    linear-gradient(180deg,#0a1430,#050a19);
+  border-radius:var(--r-lg);
+  box-shadow:0 0 0 1px rgba(255,255,255,.08),0 18px 40px -18px rgba(0,0,0,.7),inset 0 1px 0 rgba(255,255,255,.06)}
+.board{padding:20px 22px}
+.board .k,.teaser .k{color:#8fa3cf;font-size:13px;font-weight:600}
+.board .num{font-size:clamp(64px,9vw,92px);color:var(--gold);text-shadow:0 0 22px var(--gold-glow),0 0 2px rgba(255,220,140,.9);letter-spacing:.01em}
+.board .v{font-size:32px;color:#fff}
+.board .v small{color:#a9b9dd}
+.teaser{border:0;padding:18px 22px}
+.teaser:hover{box-shadow:0 0 0 1px var(--gold),0 18px 40px -18px rgba(0,0,0,.7)}
+.teaser > b{font-size:30px;color:#fff}
+.tz-n{text-shadow:0 0 18px var(--gold-glow)}
+.tz-bar{height:6px;background:rgba(255,255,255,.1)}
+.tz-bar i{box-shadow:0 0 12px var(--gold-glow)}
+.score{padding:22px}
+.sc-n{font-size:64px;text-shadow:0 0 22px var(--gold-glow)}
+
+/* campo illuminato */
+.pitch{border-radius:var(--r-lg);
+  background:
+    radial-gradient(120% 70% at 50% 0%,rgba(255,255,240,.14),transparent 60%),
+    radial-gradient(140% 90% at 50% 110%,rgba(0,0,0,.35),transparent 55%),
+    repeating-linear-gradient(180deg,var(--grass) 0 58px,var(--grass2) 58px 116px);
+  box-shadow:inset 0 0 0 10px rgba(0,0,0,.08),inset 0 0 0 12px var(--chalk),0 24px 50px -24px rgba(0,0,0,.75),0 0 0 1px rgba(255,255,255,.06)}
+.line{border-color:var(--chalk)}
+
+/* figurine */
+.fig{border-radius:12px;background:linear-gradient(180deg,#fffef9,#f4f1e6);box-shadow:0 10px 18px -10px rgba(0,0,0,.65),0 0 0 2px rgba(255,255,255,.95);transition:transform .18s cubic-bezier(.2,.8,.2,1),box-shadow .18s}
+.fig:hover{transform:translateY(-3px)}
+.fig .pts{letter-spacing:-.01em}
+.fig:has(.arm:not(.v))::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:2;
+  background:linear-gradient(115deg,transparent 30%,rgba(255,215,120,.35) 45%,rgba(255,255,255,.5) 50%,rgba(255,215,120,.3) 55%,transparent 70%);mix-blend-mode:soft-light}
+.fig:has(.arm:not(.v)){box-shadow:0 10px 18px -10px rgba(0,0,0,.65),0 0 0 2px var(--gold),0 0 22px -4px var(--gold-glow)}
+.arm{box-shadow:0 0 10px var(--gold-glow)}
+
+/* panchina */
+.bench h3{color:#fff}
+.bn li{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.06);border-radius:var(--r-sm)}
+.bn li:hover{background:rgba(255,255,255,.09)}
+
+/* pagine interne */
+.sec{padding:34px 0 56px}
+.sec-head h2{font-size:clamp(40px,6vw,64px);letter-spacing:-.005em}
+.sec-head p{font-size:16px}
+.card,.lega,.why-box,.mk-box,.more a,details.grp,.cl-now{border-radius:var(--r-md)!important}
+.card,.why-box,.more a,.cl-now{background:var(--surf);border:1px solid var(--line);box-shadow:0 1px 0 rgba(255,255,255,.03) inset,0 10px 30px -22px rgba(0,0,0,.45)}
+.lega{background:light-dark(#fff7df,#1a1b2b)!important;border:1px solid light-dark(#f1dc9a,#3a3420)!important}
+.tbl th{font-weight:600;color:var(--mute)}
+input,select,textarea{border-radius:10px}
+.btn{border-radius:999px}
+.duel-bar{border-radius:999px;overflow:hidden;height:40px}
+.duel-side{border-radius:var(--r-md)}
+
+/* barra in basso: pillola sospesa, stile app */
+@media(max-width:800px){
+  body{padding-bottom:calc(92px + env(safe-area-inset-bottom))}
+  .tabbar{left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom));padding:6px;border-radius:24px;
+    background:color-mix(in srgb,#0a1430 78%,transparent);border:1px solid rgba(255,255,255,.09);
+    box-shadow:0 18px 40px -12px rgba(0,0,0,.7)}
+  .tabbar a{position:relative;border-radius:18px;padding:7px 0 5px;color:rgba(255,255,255,.6)}
+  .tabbar a[aria-current]{color:#0b1530;background:var(--gold);box-shadow:0 0 18px -2px var(--gold-glow)}
+  .tabbar a[aria-current] span{font-weight:700}
+  .bar{position:sticky}
+  .hero{padding-top:18px}
+  .board .num{font-size:76px}
+}
+
+/* tema chiaro: le pagine diventano chiare, lo stadio resta di notte */
+@media (prefers-color-scheme:light){
+  .sec-head h2{color:#0b1530}
+}
+/* classifica prevista come tabellone dei punti */
+.lb{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.lb li{display:grid;grid-template-columns:40px minmax(0,1fr) 76px 150px;align-items:center;gap:14px;padding:14px 16px;border-radius:var(--r-md);background:var(--surf);border:1px solid var(--line)}
+.lb li.me{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold),0 0 26px -10px var(--gold-glow)}
+.lb-pos{font:900 30px/1 var(--disp);color:var(--mute);text-align:center}
+.lb li:nth-child(1) .lb-pos{color:var(--gold);text-shadow:0 0 14px var(--gold-glow)}
+.lb-main{display:flex;flex-direction:column;gap:3px;min-width:0}
+.lb-main b{font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lb-sub{font-size:12.5px;color:var(--mute)}
+.lb-bar{position:relative;height:5px;border-radius:5px;background:var(--line);overflow:hidden;margin-top:3px}
+.lb-bar i{position:absolute;left:0;top:0;bottom:0;border-radius:5px;background:color-mix(in srgb,var(--gold) 45%,transparent)}
+.lb-bar i.f{background:var(--gold)}
+.lb-pts{text-align:right;display:flex;flex-direction:column;align-items:flex-end}
+.lb-pts b{font:900 36px/1 var(--disp)}
+.lb-pts small,.lb-pr small{font-size:11px;color:var(--mute)}
+.lb-pr{display:flex;gap:16px;justify-content:flex-end}
+.lb-pr span{display:flex;flex-direction:column;align-items:flex-end}
+.lb-pr b{font:900 22px/1 var(--disp)}
+@media(max-width:600px){
+  .lb li{grid-template-columns:30px minmax(0,1fr) auto;gap:4px 12px;padding:12px 14px}
+  .lb-pos{font-size:24px;grid-row:span 2}
+  .lb-pr{grid-column:2/-1;justify-content:flex-start;gap:18px}
+  .lb-pr span{flex-direction:row;align-items:baseline;gap:5px}
+  .lb-pr b{font-size:17px}
+}
+/* rifiniture */
+.pitch{box-shadow:inset 0 0 0 10px var(--grass),inset 0 0 0 12px var(--chalk),0 24px 50px -24px rgba(0,0,0,.75),0 0 0 1px rgba(255,255,255,.06)}
+@media(max-width:600px){.fig .vs{font-size:10.5px;padding:0 2px 6px}}
+.logo-i{width:30px;height:30px;border-radius:8px;box-shadow:0 0 0 1px rgba(255,255,255,.15),0 0 14px rgba(255,197,58,.25)}
