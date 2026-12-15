@@ -766,19 +766,28 @@ function renderDuel() {
   const mine = LAST && LAST.best;
   const ol = rosaPlayers(OPP).filter(p => !p.missing).map(p => ({ p, e: evaluate(p) }));
   const ob = optimize(ol);
-  if (!OPP.length) { el.innerHTML = `<p class="muted">Importa la rosa del tuo avversario di giornata per vedere chi è favorito.</p>`; return; }
-  if (!mine || !ob) { el.innerHTML = `<p class="muted">Servono due rose complete per un modulo ammesso.</p>`; return; }
+  const tz = $("#home-duel");
+  const teaser = (html) => { if (tz) { tz.innerHTML = html; tz.hidden = !html; } };
+  if (!OPP.length) { el.innerHTML = `<p class="muted">Importa la rosa del tuo avversario di giornata per vedere chi è favorito.</p>`; teaser(MODE === "top" ? "" : `<span class="k">Sfida di giornata</span><b>Scegli il tuo avversario</b><span class="muted small">e scopri chi è favorito</span>`); return; }
+  if (!mine || !ob) { el.innerHTML = `<p class="muted">Servono due rose complete per un modulo ammesso.</p>`; teaser(""); return; }
   const venue = store.get("ff-venue", "casa");
   const a = teamScore(mine) + (venue === "casa" ? (S.fc || 0) : 0), b = teamScore(ob) + (venue === "fuori" ? (S.fc || 0) : 0), SD = 9;
   const pw = ncdf((a - b) / SD);
   const ga = goals(a), gb = goals(b);
+  const oppName = LEGA && LEGA.opp ? LEGA.opp : "il tuo avversario";
+  teaser(`<span class="k">Sfida di giornata${venue === "casa" && LEGA && LEGA.oppRound ? ", in casa" : venue === "fuori" && LEGA && LEGA.oppRound ? ", fuori casa" : ""}</span>
+    <b>Contro ${esc(oppName)}</b>
+    <span class="tz-bar" role="img" aria-label="Vinci al ${pct(pw)}"><i style="width:${pw * 100}%"></i></span>
+    <span class="tz-row"><span><b class="tz-n">${pct(pw)}</b> vittoria</span><span class="muted small">${f1(a)} a ${f1(b)} punti previsti</span></span>`);
   const side = (name, best, pts, g) => `<div class="duel-side"><div class="k">${name}</div><div class="duel-num">${f1(pts)}</div><div class="muted small">punti previsti · ${g} gol</div>
     <div class="muted small" style="margin-top:6px">${best.mo} · capitano ${esc(best.cap ? best.cap.x.p.name : "–")}</div>
     <ol class="duel-xi">${best.xi.map(x => `<li><span class="rb ${x.p.role}" style="width:22px;height:22px;font-size:12px">${x.p.role}</span>${absIcon(x.p)}${esc(x.p.name)} <span class="muted small">${x.e.m ? "contro " + esc(short(x.e.m.opp)) + (x.e.m.home ? " in casa" : " fuori") : ""} · ${pct(x.e.pp)}</span></li>`).join("")}</ol></div>`;
-  el.innerHTML = `<div class="duel-bar" role="img" aria-label="Probabilità di vittoria ${pct(pw)}"><div style="width:${pw * 100}%"><b>Tu ${pct(pw)}</b></div><div><b>Avversario ${pct(1 - pw)}</b></div></div>
+  const meN = LEGA && LEGA.me && MODE === "lega" ? LEGA.me : "La tua squadra", opN = LEGA && LEGA.opp ? LEGA.opp : "Avversario";
+  el.innerHTML = `<div class="score" aria-label="Risultato previsto ${ga} a ${gb}"><div class="sc-t"><span>${esc(meN)}</span><small>${venue === "casa" ? "in casa" : venue === "fuori" ? "fuori casa" : ""}</small></div><div class="sc-n">${ga}<i>–</i>${gb}</div><div class="sc-t r"><span>${esc(opN)}</span><small>${venue === "fuori" ? "in casa" : venue === "casa" ? "fuori casa" : ""}</small></div></div>
+    <div class="duel-bar" role="img" aria-label="Probabilità di vittoria ${pct(pw)}"><div style="width:${pw * 100}%"><b>Tu ${pct(pw)}</b></div><div><b>Avversario ${pct(1 - pw)}</b></div></div>
     <p class="muted small">Probabilità che il tuo punteggio superi il suo, con entrambe le formazioni consigliate. Il risultato in gol dipende dalle soglie: ${String(S.g1).replace(".", ",")} punti per il primo gol, poi uno ogni ${String(S.gStep).replace(".", ",")}.</p>
     ${S.fc ? `<label class="lbl" for="venue">Nella sfida di Fantacalcio giochi</label><select id="venue"><option value="casa"${venue === "casa" ? " selected" : ""}>In casa (+${f1(S.fc)} a te)</option><option value="fuori"${venue === "fuori" ? " selected" : ""}>Fuori casa (+${f1(S.fc)} all'avversario)</option><option value="neutro"${venue === "neutro" ? " selected" : ""}>Campo neutro</option></select>` : ""}
-    <div class="duel">${side("La tua squadra", mine, a, ga)}${side("Avversario", ob, b, gb)}</div>`;
+    <div class="duel">${side(esc(meN), mine, a, ga)}${side(esc(opN), ob, b, gb)}</div>`;
   const vs = $("#venue"); if (vs) vs.onchange = () => { store.set("ff-venue", vs.value); renderDuel(); };
 }
 
@@ -829,7 +838,9 @@ function renderBench(best, list) {
   if (!best) { el.innerHTML = ""; return; }
   const inXI = new Set(best.xi.map(x => x.p.key));
   const bench = ROLES.flatMap(r => best.by[r].filter(x => !inXI.has(x.p.key)));
-  el.innerHTML = bench.length ? `<h3>Panchina in ordine</h3><ol class="bn">${bench.map(x => `<li tabindex="0" role="button" data-k="${esc(x.p.key)}" aria-label="Scheda di ${esc(x.p.name)}"><span class="rb ${x.p.role}">${x.p.role}</span><span class="nmw"><b>${absIcon(x.p)}${esc(x.p.name)}</b><span class="small">${x.p.abs ? ABS[x.p.abs] : "gioca al " + pct(x.e.pp)}</span></span><span class="s">${confTxt(x.conf)}${meter(x.conf)}</span></li>`).join("")}</ol>` : "";
+  const li = x => `<li tabindex="0" role="button" data-k="${esc(x.p.key)}" aria-label="Scheda di ${esc(x.p.name)}"><span class="rb ${x.p.role}">${x.p.role}</span><span class="nmw"><b>${absIcon(x.p)}${esc(x.p.name)}</b><span class="small">${x.p.abs ? ABS[x.p.abs] : "gioca al " + pct(x.e.pp)}</span></span><span class="s">${confTxt(x.conf)}${meter(x.conf)}</span></li>`;
+  const head = bench.slice(0, 7), rest = bench.slice(7);
+  el.innerHTML = bench.length ? `<h3>Panchina in ordine</h3><ol class="bn">${head.map(li).join("")}</ol>${rest.length ? `<details class="bn-more"><summary>Altri ${rest.length} in panchina</summary><ol class="bn" start="8">${rest.map(li).join("")}</ol></details>` : ""}` : "";
 }
 const ICON_HOME = `<svg class="ic" viewBox="0 0 24 24" aria-label="in casa" role="img"><path d="M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z" fill="currentColor"/></svg>`;
 const ICON_AWAY = `<svg class="ic" viewBox="0 0 24 24" aria-label="in trasferta" role="img"><path d="M21 15.5v-2l-8-5V3.8a1.5 1.5 0 0 0-3 0v4.7l-8 5v2l8-2.5V18l-2 1.5V21l3.5-1 3.5 1v-1.5L13 18v-5z" fill="currentColor"/></svg>`;
@@ -1277,4 +1288,19 @@ function openCard2(key, opener) {
   }
   openCard(key, opener);
 }
+
+/* ---------- schermate: una sezione alla volta, scelta dall'indirizzo (#rosa, #sfida…) ---------- */
+const VIEW_TAB = { classifica: "altro", giornata: "altro", storico: "altro", regole: "altro", fonti: "altro" };
+function route() {
+  const secs = [...document.querySelectorAll("main > section[data-view]")], views = secs.map(x => x.dataset.view);
+  let v = location.hash.slice(1) || "formazione"; if (!views.includes(v)) v = "formazione";
+  const changed = document.body.dataset.view !== v;
+  secs.forEach(x => x.hidden = x.dataset.view !== v);
+  document.body.dataset.view = v;
+  document.querySelectorAll(".nav a, .tabbar a").forEach(a => { const t = a.getAttribute("href").slice(1); if (t === v || (a.dataset.tab && a.dataset.tab === (VIEW_TAB[v] || v))) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
+  const cur = document.querySelector(".nav a[aria-current]"); if (cur) cur.scrollIntoView({ block: "nearest", inline: "center" });
+  if (changed) window.scrollTo(0, 0);
+}
+addEventListener("hashchange", route);
+route();
 }

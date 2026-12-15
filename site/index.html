@@ -19,15 +19,15 @@
 <body>
 <header class="bar">
   <div class="wrap bar-in">
-    <a class="logo" href="#top" aria-label="Fantaformazione, inizio pagina"><span class="ball" aria-hidden="true"></span>Fantaformazione</a>
+    <a class="logo" href="#formazione" aria-label="Fantaformazione, formazione consigliata"><span class="ball" aria-hidden="true"></span>Fantaformazione</a>
     <nav class="nav" aria-label="Sezioni">
-      <a href="#rosa">Rosa</a><a href="#sfida">Sfida</a><a href="#mercato">Mercato</a><a href="#classifica">Classifica</a><a href="#giornata">Giornata</a><a href="#storico">Storico</a><a href="#regole">Regole</a><a href="#fonti">Dati</a>
+      <a href="#formazione">Formazione</a><a href="#rosa">Rosa</a><a href="#sfida">Sfida</a><a href="#mercato">Mercato</a><a href="#classifica">Classifica</a><a href="#giornata">Giornata</a><a href="#storico">Storico</a><a href="#regole">Regole</a><a href="#fonti">Dati</a>
     </nav>
   </div>
 </header>
 
 <main id="top">
-<section class="hero">
+<section class="hero" data-view="formazione">
   <div class="wrap hero-in">
     <div class="hero-head">
       <h1 id="title">La tua formazione per la giornata</h1>
@@ -45,19 +45,20 @@
 
       <aside class="side">
         <div class="board" id="board" aria-live="polite"></div>
-        <div class="why" id="why"></div>
+        <a class="teaser" id="home-duel" href="#sfida"></a>
       </aside>
     </div>
   </div>
 </section>
 
-<section id="rosa" class="sec">
+<section id="rosa" class="sec" data-view="rosa">
   <div class="wrap">
     <div class="sec-head">
       <h2>La tua rosa</h2>
-      <p>Scegli la tua squadra dal file della lega, oppure guarda la squadra consigliata della giornata. Tocca lo stato di un giocatore se sai qualcosa che le probabili non dicono ancora.</p>
+      <p>La tua squadra dal file della lega. Tocca lo stato di un giocatore se sai qualcosa che le probabili non dicono ancora.</p>
     </div>
     <div class="lega" id="lega"></div>
+    <details class="why-box"><summary>Perché questi undici</summary><div class="why" id="why"></div></details>
     <div class="tools">
       <div class="combo" id="combo">
         <label for="q" class="vh">Cerca un giocatore</label>
@@ -75,11 +76,11 @@
   </div>
 </section>
 
-<section id="sfida" class="sec">
+<section id="sfida" class="sec" data-view="sfida">
   <div class="wrap">
     <div class="sec-head">
       <h2>Sfida di giornata</h2>
-      <p>Scegli il tuo avversario di giornata tra le squadre della lega. Calcoliamo la sua formazione migliore con le stesse regole e ti diciamo chi è favorito.</p>
+      <p>Chi è favorito tra te e il tuo avversario, con la formazione migliore di entrambi e le stesse regole.</p>
     </div>
     <div class="lega-opp" id="sfida-pick"></div>
     <p id="opp-msg" class="muted" role="status"></p>
@@ -87,7 +88,7 @@
   </div>
 </section>
 
-<section id="mercato" class="sec alt">
+<section id="mercato" class="sec" data-view="mercato">
   <div class="wrap">
     <div class="sec-head">
       <h2>Mercato di riparazione</h2>
@@ -106,7 +107,7 @@
   </div>
 </section>
 
-<section id="classifica" class="sec">
+<section id="classifica" class="sec" data-view="classifica">
   <div class="wrap">
     <div class="sec-head">
       <h2>Classifica prevista</h2>
@@ -116,7 +117,7 @@
   </div>
 </section>
 
-<section id="giornata" class="sec alt">
+<section id="giornata" class="sec" data-view="giornata">
   <div class="wrap">
     <div class="sec-head">
       <h2 id="g-title">Le partite della giornata</h2>
@@ -126,7 +127,7 @@
   </div>
 </section>
 
-<section id="storico" class="sec alt">
+<section id="storico" class="sec" data-view="storico">
   <div class="wrap">
     <div class="sec-head">
       <h2>Com'è andata</h2>
@@ -141,7 +142,7 @@
   </div>
 </section>
 
-<section id="regole" class="sec">
+<section id="regole" class="sec" data-view="regole">
   <div class="wrap">
     <div class="sec-head">
       <h2>Regole della tua lega</h2>
@@ -222,7 +223,7 @@
   </div>
 </section>
 
-<section id="fonti" class="sec alt">
+<section id="fonti" class="sec" data-view="fonti">
   <div class="wrap">
     <div class="sec-head">
       <h2>Da dove arrivano i dati</h2>
@@ -231,7 +232,26 @@
     <ul class="src" id="src"></ul>
   </div>
 </section>
+<section id="altro" class="sec" data-view="altro">
+  <div class="wrap">
+    <div class="sec-head"><h2>Altro</h2></div>
+    <nav class="more" aria-label="Altre sezioni">
+      <a href="#classifica"><b>Classifica prevista</b><span>Come finisce la lega, con calendario e forza delle rose</span></a>
+      <a href="#giornata"><b>Partite della giornata</b><span>Probabilità, gol attesi e quote di ogni partita</span></a>
+      <a href="#storico"><b>Storico</b><span>I consigli delle giornate passate e quanto ci ha preso il modello</span></a>
+      <a href="#regole"><b>Regole della lega</b><span>Bonus, modificatori, capitano, moduli</span></a>
+      <a href="#fonti"><b>Da dove arrivano i dati</b><span>Fonti e ultimo aggiornamento</span></a>
+    </nav>
+  </div>
+</section>
 </main>
+<nav class="tabbar" aria-label="Sezioni principali">
+  <a href="#formazione" data-tab="formazione"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3" width="17" height="18" rx="2.5"/><path d="M3.5 12h17M9 3v3.5h6V3M9 21v-3.5h6V21"/><circle cx="12" cy="12" r="2.4"/></svg><span>Formazione</span></a>
+  <a href="#rosa" data-tab="rosa"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 3.5 4 6l1.6 4.2 2.2-.9V20.5h8.4V9.3l2.2.9L20 6l-4.5-2.5c-.6 1.5-1.9 2.4-3.5 2.4s-2.9-.9-3.5-2.4Z"/></svg><span>Rosa</span></a>
+  <a href="#sfida" data-tab="sfida"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 4 7 7M4 4v4M4 4h4M20 20l-7-7M20 20v-4M20 20h-4M20 4l-6.5 6.5M20 4h-4M20 4v4M4 20l6.5-6.5M4 20h4M4 20v-4"/></svg><span>Sfida</span></a>
+  <a href="#mercato" data-tab="mercato"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h14l-3.5-3.5M20 16H6l3.5 3.5"/></svg><span>Mercato</span></a>
+  <a href="#altro" data-tab="altro"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18.5" cy="12" r="1.6"/></svg><span>Altro</span></a>
+</nav>
 
 <footer class="foot"><div class="wrap"><b>Usala come app:</b> su iPhone apri il sito in Safari, tocca Condividi e poi "Aggiungi alla schermata Home". Su Android, dal menu di Chrome scegli "Installa app". Fantaformazione è uno strumento non ufficiale: le percentuali sono stime, la scelta finale è tua.</div></footer>
 
