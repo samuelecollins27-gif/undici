@@ -57,14 +57,17 @@
         <input id="q" type="search" autocomplete="off" placeholder="Cerca un giocatore o una squadra, es. Malen" role="combobox" aria-expanded="false" aria-controls="sugg" aria-autocomplete="list">
         <ul id="sugg" role="listbox" hidden></ul>
       </div>
-      <button class="btn ghost" id="paste-open" aria-expanded="false" aria-controls="paste">Incolla elenco</button>
+      <button class="btn ghost" id="paste-open" aria-expanded="false" aria-controls="paste">Importa dall'app</button>
       <button class="btn ghost" id="sample">Rosa di esempio</button>
       <button class="btn ghost danger" id="clear">Svuota rosa</button>
     </div>
     <div id="paste" class="paste" hidden>
-      <label for="paste-t">Un giocatore per riga, come lo scrivi nella tua app (puoi aggiungere la squadra dopo una virgola).</label>
-      <textarea id="paste-t" rows="6" placeholder="Malen&#10;Martinez L., Inter&#10;McTominay"></textarea>
-      <div class="row-btns"><button class="btn" id="paste-go">Aggiungi alla rosa</button><span id="paste-msg" class="muted" role="status"></span></div>
+      <label for="paste-t"><b>Importa la rosa da Leghe Fantacalcio.</b> Nell'app apri la tua rosa, seleziona e copia l'elenco dei giocatori, poi incollalo qui. Ruoli, squadre, quotazioni e altre scritte vengono ignorati: servono solo i nomi.</label>
+      <textarea id="paste-t" rows="8" placeholder="P  Maignan  MIL  18&#10;D  Bremer  JUV  15&#10;A  Martinez L.  INT  35&#10;…"></textarea>
+      <label class="sw"><input type="checkbox" id="paste-replace" checked> Sostituisci la rosa attuale</label>
+      <div class="row-btns"><button class="btn" id="paste-go">Importa rosa</button></div>
+      <p id="paste-msg" class="muted" role="status"></p>
+    </div>
     </div>
     <div class="counts" id="counts"></div>
     <div class="scroll"><table class="tbl" id="rosa-t">

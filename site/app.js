@@ -205,6 +205,32 @@ const absIcon = p => p.abs === "inf"
   ? `<span class="ab inf" title="Infortunato" role="img" aria-label="Infortunato"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 2h4v4h4v4h-4v4H6v-4H2V6h4z"/></svg></span>`
   : p.abs === "squ" ? `<span class="ab squ" title="Squalificato" role="img" aria-label="Squalificato"></span>` : "";
 
+/* ---------- import rosa dall'app ---------- */
+function parseRoster(text) {
+  const teamByCode = new Map();
+  for (const t of Object.keys(DATA.teams)) { teamByCode.set(norm(t), t); teamByCode.set(norm(short(t)), t); }
+  const found = [], miss = [], seen = new Set();
+  let last = null; // ultimo nome senza squadra, per abbinare una squadra scritta sulla riga dopo
+  for (const raw of text.split(/\n+/)) {
+    let words = raw.replace(/[\t|;]+/g, " ").split(/\s+/).filter(Boolean);
+    let tm = null;
+    words = words.filter(w => {
+      const n = norm(w);
+      if (!n || /^[0-9.,%€+-]+$/.test(w)) return false;            // quotazioni, numeri
+      if (/^(p|d|c|a|por|dc|dd|ds|e|m|t|w|pc)$/i.test(n) && words.length > 1) return false; // ruoli
+      if (teamByCode.has(n)) { tm = teamByCode.get(n); return false; }
+      return true;
+    });
+    const name = words.join(" ").replace(/^[-•*]\s*/, "").trim();
+    if (!name || name.length < 2) { if (tm && last && !last.p) { last.p = findByText(last.name + ", " + tm); } continue; }
+    last = { name, p: findByText(tm ? name + ", " + tm : name) };
+    if (!last.p && tm) last.p = findByText(name);
+    if (last.p) { if (!seen.has(last.p.id)) { seen.add(last.p.id); found.push(last.p); } }
+    else if (!/rosa|giocator|crediti|ruolo|squadra|quot/i.test(name)) miss.push(name);
+  }
+  return { found, miss };
+}
+
 /* ---------- render ---------- */
 function render() {
   const list = rosaPlayers().map(p => ({ p, e: evaluate(p) }));
@@ -370,11 +396,15 @@ function bind() {
 
   $("#paste-open").addEventListener("click", () => { const el = $("#paste"); el.hidden = !el.hidden; $("#paste-open").setAttribute("aria-expanded", String(!el.hidden)); if (!el.hidden) $("#paste-t").focus(); });
   $("#paste-go").addEventListener("click", () => {
-    const lines = $("#paste-t").value.split(/\n/).map(s => s.trim()).filter(Boolean); let ok = 0; const miss = [];
-    for (const l of lines) { const p = findByText(l); if (p) { if (addPlayer(p)) ok++; } else miss.push(l); }
-    $("#paste-msg").textContent = `${ok} aggiunti.` + (miss.length ? ` Non trovati: ${miss.join(", ")}.` : "");
-    if (!miss.length) $("#paste-t").value = ""; render();
+    const res = parseRoster($("#paste-t").value);
+    if (!res.found.length) { $("#paste-msg").textContent = "Non ho riconosciuto nessun giocatore. Controlla di aver copiato i nomi della rosa."; return; }
+    if ($("#paste-replace").checked) ROSA = [];
+    let ok = 0; for (const p of res.found) if (addPlayer(p)) ok++;
+    saveRosa(); render();
+    $("#paste-msg").innerHTML = `<b>${ok} giocatori importati.</b>` + (res.miss.length ? ` Non trovati: ${res.miss.map(esc).join(", ")}. Aggiungili con la ricerca qui sopra.` : "");
+    if (!res.miss.length) $("#paste-t").value = "";
   });
+
   $("#sample").addEventListener("click", () => { ROSA = []; for (const s of SAMPLE) { const [n, t] = s.split("|"); const p = findByText(n + ", " + t); if (p) addPlayer(p); } saveRosa(); render(); });
   $("#clear").addEventListener("click", () => { ROSA = []; saveRosa(); render(); });
   $("#rosa-t").addEventListener("change", e => {
