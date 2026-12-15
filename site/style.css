@@ -440,3 +440,4 @@ html{overflow-x:clip}
   .cov{padding:8px 10px;gap:8px}.cov .rb{display:none}.cov b{font-size:14px}
   .cl-row{flex-wrap:wrap}.cl-row b{flex:1 0 100%;white-space:normal}
 }
+.cl-file{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}.cl-file label{cursor:pointer}

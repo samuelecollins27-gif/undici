@@ -407,11 +407,40 @@ function renderLeague() {
   if (sp) sp.innerHTML = T.length ? `<label class="lega-in"><span><b>Avversario di giornata</b></span><select id="lega-opp"><option value="">Nessuno</option>${T.filter(t => t !== LEGA.me || MODE !== "lega").map(t => `<option${t === LEGA.opp ? " selected" : ""}>${esc(t)}</option>`).join("")}</select></label>`
     : `<p class="muted">Carica il file della tua lega nella sezione <a href="#rosa">La tua rosa</a> e qui potrai scegliere il tuo avversario.</p>`;
 }
+// classifica esportata da Leghe: riga con "Squadra", "Pt." e "Pt. Totali"
+function parseStandings(rows) {
+  const h = rows.findIndex(r => r && r.some(v => /^squadra$/i.test(String(v || "").trim())) && r.some(v => /^pt\.?$/i.test(String(v || "").trim())));
+  if (h < 0) return null;
+  const H = rows[h].map(v => String(v || "").trim().toLowerCase());
+  const iT = H.indexOf("squadra"), iP = H.findIndex(v => /^pt\.?$/.test(v)), iF = H.findIndex(v => /^pt\.? ?totali$/.test(v)), iG = H.indexOf("g");
+  const out = { pts: {}, fp: {}, g: 0 };
+  for (let r = h + 1; r < rows.length; r++) {
+    const t = String((rows[r] || [])[iT] || "").trim(); if (!t) continue;
+    const p = num(rows[r][iP]); if (p == null) continue;
+    out.pts[t] = p; if (iF >= 0) out.fp[t] = num(rows[r][iF]); if (iG >= 0) out.g = Math.max(out.g, num(rows[r][iG]) || 0);
+  }
+  return Object.keys(out.pts).length ? out : null;
+}
+function applyStandings(st) {
+  LEGA = LEGA || { teams: null };
+  const T = LEGA.teams ? Object.keys(LEGA.teams) : Object.keys(st.pts);
+  const key = n => T.find(t => norm(t) === norm(n)) || n;
+  LEGA.pts = {}; LEGA.fp = {};
+  for (const [t, v] of Object.entries(st.pts)) LEGA.pts[key(t)] = v;
+  for (const [t, v] of Object.entries(st.fp)) if (v != null) LEGA.fp[key(t)] = v;
+  LEGA.stAt = Date.now(); LEGA.stG = st.g;
+  store.set("ff-lega", LEGA);
+  const el = $("#cl-out"); if (el) el.dataset.kind = "";
+  renderStandings(); renderMarket();
+}
 async function loadLeagueFile(file, msgEl) {
   try {
-    const teams = parseLeague(await readXlsx(file));
+    const rows = await readXlsx(file);
+    const st = parseStandings(rows);
+    if (st) { applyStandings(st); const m = msgEl && msgEl.isConnected ? msgEl : $("#lega-msg"); if (m && m.id !== "cl-msg") m.textContent = `Classifica caricata: la trovi nella sezione Classifica.`; return; }
+    const teams = parseLeague(rows);
     if (!teams) throw new Error("non trovo le rose nel file");
-    LEGA = { teams, costs, pts: (LEGA && LEGA.pts) || {}, fp: (LEGA && LEGA.fp) || {}, at: Date.now(), me: LEGA && teams[LEGA.me] ? LEGA.me : "", opp: LEGA && teams[LEGA.opp] ? LEGA.opp : "" };
+    LEGA = { teams, costs, pts: (LEGA && LEGA.pts) || {}, fp: (LEGA && LEGA.fp) || {}, stAt: LEGA && LEGA.stAt, stG: LEGA && LEGA.stG, at: Date.now(), me: LEGA && teams[LEGA.me] ? LEGA.me : "", opp: LEGA && teams[LEGA.opp] ? LEGA.opp : "" };
     store.set("ff-lega", LEGA);
     if (LEGA.me && MODE === "lega") applyLeagueTeam("me");
     if (LEGA.opp) applyLeagueTeam("opp");
@@ -1123,6 +1152,13 @@ function renderStandings() {
   const left = CL.left ?? Math.max(0, 38 - DATA.round + 1);
   const str = Object.fromEntries(T.map(t => [t, teamStrength(rosters[t])]));
   const pts = LEGA.pts || {}, fp = LEGA.fp || {};
+  // con la classifica di Leghe: livello tarato sui fantapunti veri (modificatori e capitano compresi) e 40% di peso al rendimento reale
+  const G = LEGA.stG || 0;
+  if (G >= 3 && T.every(t => fp[t] > 0)) {
+    const real = Object.fromEntries(T.map(t => [t, fp[t] / G]));
+    const shift = T.reduce((a, t) => a + real[t] - str[t], 0) / T.length;
+    for (const t of T) str[t] = 0.6 * (str[t] + shift) + 0.4 * real[t];
+  }
   // simulazione: avversario a caso ogni giornata (il calendario della lega non è nel file), punteggio con scarto di 8 punti
   const N = 1500, SD = 8, sum = Object.fromEntries(T.map(t => [t, 0])), posSum = { ...sum }, first = { ...sum }, top3 = { ...sum };
   let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -1155,11 +1191,12 @@ function renderStandings() {
       <label>Tipo di lega <select id="cl-kind"><option value="h2h"${CL.kind === "h2h" ? " selected" : ""}>Scontri diretti</option><option value="tot"${CL.kind === "tot" ? " selected" : ""}>Punti totali</option></select></label>
       <label>Giornate rimaste <input type="number" id="cl-left" min="0" max="38" value="${left}"></label>
     </div>
-    <details class="card cl-now"${missing ? " open" : ""}><summary>Classifica di oggi <span class="muted small">scrivi i punti dalla classifica di Leghe</span></summary>
+    <div class="cl-file"><label class="btn ghost sm">Carica la classifica di Leghe<input type="file" accept=".xlsx" id="cl-file" hidden></label><span class="muted small" id="cl-msg">${LEGA.stAt ? `Classifica aggiornata al ${new Date(LEGA.stAt).toLocaleDateString("it-IT", { day: "numeric", month: "long" })}${LEGA.stG ? `, ${LEGA.stG} giornate giocate` : ""}.` : "Sul sito di Leghe, nella pagina della classifica, scarica l'Excel e caricalo qui."}</span></div>
+    <details class="card cl-now"${missing ? " open" : ""}><summary>Classifica di oggi <span class="muted small">puoi anche correggere i punti a mano</span></summary>
       <div class="cl-in">${T.map(t => `<div class="cl-row"><b>${esc(t)}</b>${CL.kind === "h2h" ? `<label>Punti <input class="mini" type="number" data-cl="pts" data-t="${esc(t)}" value="${pts[t] ?? ""}"></label>` : ""}<label>Fantapunti <input class="mini" type="number" step="0.5" data-cl="fp" data-t="${esc(t)}" value="${fp[t] ?? ""}"></label></div>`).join("")}</div>
     </details>
     <div id="cl-proj">${proj}</div>
-    <p class="muted small">La forza della rosa sono i punti attesi a giornata del suo undici migliore, da fantamedia, minuti giocati e forma. Il calendario della lega non è nel file, quindi ogni giornata simuliamo un avversario a caso, ${N} volte.</p>`;
+    <p class="muted small">La forza della rosa sono i fantapunti attesi a giornata: l'undici migliore della rosa di oggi (fantamedia, minuti giocati e forma) mescolato con i fantapunti fatti finora. Il calendario della lega non è nel file, quindi ogni giornata simuliamo un avversario a caso, ${N} volte.</p>`;
 }
 function bindMarket() {
   const mk = $("#mercato"); if (!mk) return;
@@ -1176,6 +1213,7 @@ function bindMarket() {
   cl.addEventListener("change", e => {
     const t = e.target;
     if (t.dataset.cl) { (LEGA[t.dataset.cl] ||= {})[t.dataset.t] = t.value === "" ? null : +t.value; store.set("ff-lega", LEGA); renderStandings(); renderMarket(); return; }
+    if (t.id === "cl-file") { if (t.files[0]) loadLeagueFile(t.files[0], $("#cl-msg")); t.value = ""; return; }
     if (t.id === "cl-kind") CL.kind = t.value; else if (t.id === "cl-left") CL.left = clamp(parseInt(t.value) || 0, 0, 38); else return;
     store.set("ff-classifica", CL); renderStandings();
   });
