@@ -846,8 +846,7 @@ function renderBench(best, list) {
   const inXI = new Set(best.xi.map(x => x.p.key));
   const bench = ROLES.flatMap(r => best.by[r].filter(x => !inXI.has(x.p.key)));
   const li = x => `<li tabindex="0" role="button" data-k="${esc(x.p.key)}" aria-label="Scheda di ${esc(x.p.name)}"><span class="rb ${x.p.role}">${x.p.role}</span><span class="nmw"><b>${absIcon(x.p)}${esc(x.p.name)}</b><span class="small">${x.p.abs ? ABS[x.p.abs] : "gioca al " + pct(x.e.pp)}</span></span><span class="s">${confTxt(x.conf)}${meter(x.conf)}</span></li>`;
-  const head = bench.slice(0, 7), rest = bench.slice(7);
-  el.innerHTML = bench.length ? `<h3>Panchina in ordine</h3><ol class="bn">${head.map(li).join("")}</ol>${rest.length ? `<details class="bn-more"><summary>Altri ${rest.length} in panchina</summary><ol class="bn" start="8">${rest.map(li).join("")}</ol></details>` : ""}` : "";
+  el.innerHTML = bench.length ? `<h3>Panchina in ordine</h3><ol class="bn">${bench.map(li).join("")}</ol>` : "";
 }
 const ICON_HOME = `<svg class="ic" viewBox="0 0 24 24" aria-label="in casa" role="img"><path d="M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z" fill="currentColor"/></svg>`;
 const ICON_AWAY = `<svg class="ic" viewBox="0 0 24 24" aria-label="in trasferta" role="img"><path d="M21 15.5v-2l-8-5V3.8a1.5 1.5 0 0 0-3 0v4.7l-8 5v2l8-2.5V18l-2 1.5V21l3.5-1 3.5 1v-1.5L13 18v-5z" fill="currentColor"/></svg>`;
