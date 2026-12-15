@@ -13,7 +13,8 @@ const seasonStart = now.getUTCMonth() >= 6 ? now.getUTCFullYear() : now.getUTCFu
 const season = `${seasonStart}/${String(seasonStart + 1).slice(2)}`;
 
 const log = (...a) => console.log("[update]", ...a);
-const strip = s => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "");
+const SPECIAL = { "ø": "o", "Ø": "O", "æ": "ae", "Æ": "Ae", "ß": "ss", "đ": "d", "Đ": "D", "ł": "l", "Ł": "L", "ı": "i", "œ": "oe" };
+const strip = s => String(s ?? "").replace(/[øØæÆßđĐłŁıœ]/g, c => SPECIAL[c]).normalize("NFD").replace(/[̀-ͯ]/g, "");
 const norm = s => strip(s).toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
 const slug = s => norm(s).replace(/ /g, "-");
 const num = v => { if (v == null || v === "" || v === "-") return null; const n = parseFloat(String(v).replace(",", ".")); return Number.isFinite(n) ? n : null; };
@@ -241,6 +242,8 @@ async function main() {
       p.xg = vx.get(p) ?? 0; p.xa = va.get(p) ?? 0; p.kp = vc.get(p) ?? 0;
       cnt.xg++;
     }
+    const miss = fm.mins.filter(r => r.minutes >= 400 && !findP(r.team, r.raw)).map(r => r.raw + " (" + r.team + ")");
+    log("fotmob non abbinati con 400+ minuti", miss.length, miss.join(", "));
     ok("xg", "FotMob", fm.url, `${cnt.xg} giocatori abbinati (xG, xA, occasioni create)`);
     ok("kp", "FotMob", fm.url, `occasioni create per ${cnt.xg} giocatori`);
   } else {
