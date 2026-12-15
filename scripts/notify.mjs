@@ -11,8 +11,6 @@ const norm = s => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLow
 const read = async (f, d) => { try { return await fs.readFile(f, "utf8"); } catch { return d; } };
 
 if (!TOKEN) { log("nessun TELEGRAM_TOKEN: salto"); process.exit(0); }
-const rosaTxt = await read("config/rosa.txt", "");
-if (!rosaTxt.trim()) { log("config/rosa.txt vuoto: salto"); process.exit(0); }
 const now = JSON.parse(await read("site/data/data.json", "{}"));
 const prev = JSON.parse(await read(PREV, "{}"));
 const api = async (m, body) => (await fetch(`https://api.telegram.org/bot${TOKEN}/${m}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body || {}) })).json();
@@ -26,6 +24,9 @@ if (!chat) {
   await api("sendMessage", { chat_id: chat, text: "Fantaformazione collegato: ti scrivo quando cambiano le probabili dei tuoi giocatori." });
   log("chat salvata");
 }
+
+const rosaTxt = await read("config/rosa.txt", "");
+if (!rosaTxt.trim()) { log("config/rosa.txt vuoto: salto"); process.exit(0); }
 
 // abbina le righe della rosa ai giocatori
 const codes = new Map(Object.keys(now.teams || {}).flatMap(t => [[norm(t), t], [norm(t).slice(0, 3), t]]));
