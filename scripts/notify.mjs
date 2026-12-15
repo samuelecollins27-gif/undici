@@ -68,6 +68,8 @@ if (!sameRound && prev.round) {
   if (out.length) lines.push(`Nuova giornata (${now.round}ª). Probabilmente non giocano: ${out.map(p => `${p.name} (${STATE(p)})`).join(", ")}`);
 }
 if (!lines.length) { log("nessun cambiamento per", mine.length, "giocatori"); process.exit(0); }
-const text = `Undici · ${now.round}ª giornata\n\n${lines.join("\n")}\n\nhttps://samuelecollins27-gif.github.io/fanta-formazione/`;
+const [OWNER, REPO] = (process.env.GITHUB_REPOSITORY || "samuelecollins27-gif/undici").split("/");
+const SITE = `https://${OWNER}.github.io/${REPO}/`;
+const text = `Undici · ${now.round}ª giornata\n\n${lines.join("\n")}\n\n${SITE}`;
 const r = await api("sendMessage", { chat_id: chat, text, disable_web_page_preview: true });
 log(r.ok ? "messaggio inviato" : "errore Telegram: " + JSON.stringify(r).slice(0, 200), lines.length, "righe");
