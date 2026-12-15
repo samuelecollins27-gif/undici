@@ -723,12 +723,11 @@ const meter = c => `<span class="mt" aria-hidden="true"><i style="width:${Math.r
 function renderWhy(best) {
   const el = $("#why");
   if (!best) { el.innerHTML = `<h3>La tua formazione</h3><p class="muted">Aggiungi i giocatori della tua rosa e qui vedrai il consiglio per ognuno.</p>`; return; }
-  el.innerHTML = `<h3>La tua formazione</h3><p class="muted small lead">Indice di schierabilità da 0 a 100: il giocatore confrontato con tutti i titolari del suo ruolo in Serie A in questa giornata. Da 60 in su schieralo, tra 40 e 60 valuta, sotto 40 è da panchina. Tocca un nome per vedere il perché.</p><ul class="xi">` + best.xi.map(x => {
+  el.innerHTML = `<h3>La tua formazione</h3><p class="muted small lead">Il numero va da 0 a 100: da 60 in su schieralo, tra 40 e 60 valuta, sotto 40 panchina. Tocca un nome per il perché.</p><ul class="xi">` + best.xi.map(x => {
     const p = x.p, e = x.e, m = e.m, d = difficulty(p, e);
     return `<li class="it${SEL === p.key ? " on" : ""}" id="w-${esc(p.key)}" tabindex="0" role="button" aria-label="Scheda di ${esc(p.name)}">
       <span class="rb ${p.role}">${p.role}</span>
       <span class="nmw"><b>${absIcon(p)}${esc(p.name)}${best.cap && best.cap.x === x ? ` <span class="cap">C</span>` : best.vice && best.vice.x === x ? ` <span class="cap v">V</span>` : ""}</b><span class="muted small">${m ? matchTxt(m) : "non gioca"} · gioca al ${pct(e.pp)}</span></span>
-      <span></span>
       <span class="s">${confTxt(x.conf)}${meter(x.conf)}</span></li>`;
   }).join("") + `</ul>`;
 }

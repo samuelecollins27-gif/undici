@@ -376,3 +376,4 @@ label.lega-in b{font:900 22px/1.1 var(--disp)}
 .demo .demo-btn:focus-visible{outline:3px solid #fff;outline-offset:2px}
 .demo[hidden]{display:none}
 .hero-head{display:block}.hero .sub{margin:6px 0 0}
+.why .it{grid-template-columns:28px minmax(0,1fr) 64px}@media(max-width:600px){.why .it{grid-template-columns:26px minmax(0,1fr) 58px}}
