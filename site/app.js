@@ -121,7 +121,7 @@ function evaluate(p) {
   }
   const xG = gpm * mult, xA = apm * mult;
   const cs = Math.exp(-m.xa);
-  const res = 0.3 * (m.w - m.l);
+  const res = 0.6 * (m.w - m.l); // peso della partita raddoppiato su richiesta (15/12)
   const mv = p.mv ? (p.mv * pv + b.mv * 3) / (pv + 3) : b.mv;
   let pure = mv + res;
   if (p.role === "P") pure += 0.3 * (cs - 0.3);
