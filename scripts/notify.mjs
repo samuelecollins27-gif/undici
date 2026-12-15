@@ -25,7 +25,7 @@ if (!chat) {
     process.exit(0);
   }
   chat = String(c.id); await fs.mkdir("config", { recursive: true }); await fs.writeFile("config/telegram-chat.txt", chat + "\n");
-  await api("sendMessage", { chat_id: chat, text: "Mister collegato: ti scrivo quando cambiano le probabili dei tuoi giocatori." });
+  await api("sendMessage", { chat_id: chat, text: "Undici collegato: ti scrivo quando cambiano le probabili dei tuoi giocatori." });
   log("chat salvata");
 }
 
@@ -68,6 +68,6 @@ if (!sameRound && prev.round) {
   if (out.length) lines.push(`Nuova giornata (${now.round}ª). Probabilmente non giocano: ${out.map(p => `${p.name} (${STATE(p)})`).join(", ")}`);
 }
 if (!lines.length) { log("nessun cambiamento per", mine.length, "giocatori"); process.exit(0); }
-const text = `Mister · ${now.round}ª giornata\n\n${lines.join("\n")}\n\nhttps://samuelecollins27-gif.github.io/fanta-formazione/`;
+const text = `Undici · ${now.round}ª giornata\n\n${lines.join("\n")}\n\nhttps://samuelecollins27-gif.github.io/fanta-formazione/`;
 const r = await api("sendMessage", { chat_id: chat, text, disable_web_page_preview: true });
 log(r.ok ? "messaggio inviato" : "errore Telegram: " + JSON.stringify(r).slice(0, 200), lines.length, "righe");
