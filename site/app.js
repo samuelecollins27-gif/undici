@@ -139,15 +139,32 @@ function evaluate(p) {
 
 // difficoltà della partita: per portieri e difensori conta quanti gol si rischia di subire,
 // per centrocampisti e attaccanti la probabilità di vittoria e quanti gol si dovrebbero segnare
+// Giudizio partita: mette insieme tutti i dati di entrambe le squadre
+//  - esito previsto (vittoria/sconfitta), che usa attacco e difesa di tutte e due, stagione e ultime 5, casa/trasferta
+//  - gol che la squadra dovrebbe fare (per chi attacca) e subire (per chi difende), rispetto alla media del campionato
+//  - classifica (punti a partita) e forma (punti nelle ultime 5)
+function teamInfo(t) {
+  const x = DATA.teams[t] || {}, gp = x.gp || 1;
+  const order = Object.keys(DATA.teams).sort((a, b) => (DATA.teams[b].pts - DATA.teams[a].pts) || ((DATA.teams[b].gf - DATA.teams[b].ga) - (DATA.teams[a].gf - DATA.teams[a].ga)));
+  const f5 = String(x.form || "").slice(-5);
+  const fp = [...f5].reduce((s, c) => s + (c === "V" ? 3 : c === "N" ? 1 : 0), 0);
+  return { pos: order.indexOf(t) + 1, ppg: (x.pts || 0) / gp, gf: (x.gf || 0) / gp, ga: (x.ga || 0) / gp, f5, fp, n5: f5.length || 1 };
+}
 function difficulty(p, e) {
   const m = e.m; if (!m) return null;
-  if (p.role === "P" || p.role === "D") {
-    const k = m.xa;
-    const lvl = k < 1.05 && m.l < 0.4 ? "e" : k > 1.5 || m.l > 0.55 ? "h" : "m";
-    return { lvl, text: `${esc(m.opp)} dovrebbe segnare ${f1(k)} gol` };
-  }
-  const lvl = m.w >= 0.5 && e.mult >= 0.95 ? "e" : m.w < 0.25 || e.mult < 0.85 ? "h" : "m";
-  return { lvl, text: `${esc(p.team)} dovrebbe segnare ${f1(m.xf)} gol (di solito ${f1(e.teamRate)})` };
+  const A = teamInfo(p.team), B = teamInfo(m.opp), avg = CTX.avg;
+  const res = m.w - m.l;                                         // -1..1
+  const table = clamp((A.ppg - B.ppg) / 1.5, -1, 1);
+  const form = clamp((A.fp / A.n5 - B.fp / B.n5) / 2, -1, 1);
+  const att = clamp((m.xf - avg) / avg, -1, 1), def = clamp((avg - m.xa) / avg, -1, 1);
+  const role = p.role === "P" || p.role === "D" ? def : p.role === "C" ? 0.5 * att + 0.5 * def : att;
+  const score = 0.35 * res + 0.2 * table + 0.15 * form + 0.3 * role;
+  const lvl = score >= 0.2 ? "e" : score <= -0.2 ? "h" : "m";
+  const focus = p.role === "P" || p.role === "D" ? `dovrebbe subire ${f1(m.xa)} gol` : `dovrebbe segnare ${f1(m.xf)} gol e subirne ${f1(m.xa)}`;
+  const text = `${esc(p.team)} ${focus}`;
+  const row = (t, I) => `${esc(t)} ${I.pos}ª, ${f1(I.gf)} gol fatti e ${f1(I.ga)} subiti a partita, ${I.fp} punti nelle ultime ${I.n5}`;
+  const detail = [row(p.team, A), row(m.opp, B), `${esc(p.team)} vince nel ${pct(m.w)} dei casi, pareggia nel ${pct(m.d)}, perde nel ${pct(m.l)}. ${esc(p.team)} ${focus}.`];
+  return { lvl, text, detail, score };
 }
 const LVL = { e: "Partita facile", m: "Partita media", h: "Partita difficile" };
 function diff(p, e) {
@@ -300,7 +317,7 @@ function openCard(key, opener) {
   const why = [];
   if (p.abs) why.push(`${ABS[p.abs]} secondo le ultime notizie: per questo è a 0%.`);
   else if (m) {
-    why.push(`${d.lvl === "e" ? "Partita favorevole" : d.lvl === "h" ? "Partita complicata" : "Partita equilibrata"}: ${m.home ? "in casa contro" : "in trasferta contro"} ${esc(m.opp)}, ${esc(p.team)} vince nel ${pct(m.w)} dei casi, pareggia nel ${pct(m.d)}. ${d.text}.`);
+    why.push(`${d.lvl === "e" ? "Partita favorevole" : d.lvl === "h" ? "Partita complicata" : "Partita equilibrata"} ${m.home ? "in casa contro" : "in trasferta contro"} ${esc(m.opp)}: ${d.detail.map(x => x.replace(/\.$/, "")).join("; ")}.`);
     why.push(p.titP != null || p.lineup ? `Probabili formazioni: gioca al ${pct(e.pp)}${p.lineup === "dub" ? ", è in ballottaggio" : p.lineup === "pan" ? ", parte dalla panchina" : ""}.` : `Probabilità di giocare stimata dalle presenze: ${pct(e.pp)}.`);
     if (p.role === "P" || p.role === "D") why.push(`Porta inviolata nel ${pct(e.cs)} dei casi.`);
     else why.push(`Gol attesi in questa partita: ${f2(e.xG)}, assist attesi: ${f2(e.xA)}.`);
