@@ -75,10 +75,14 @@
       <p id="paste-msg" class="muted" role="status"></p>
     </div>
     <div class="counts" id="counts"></div>
-    <div class="scroll"><table class="tbl" id="rosa-t">
-      <thead><tr><th>Giocatore</th><th>Partita</th><th>Stato</th><th title="Media voto in stagione">MV</th><th title="Fantamedia in stagione">FM</th><th>Gol</th><th>Assist</th><th>xG</th><th title="Quanto ti consigliamo di schierarlo">Consiglio</th><th><span class="vh">Rimuovi</span></th></tr></thead>
-      <tbody></tbody>
-    </table></div>
+    <div class="rosa-bar">
+      <label for="rosa-sort">Ordina per</label>
+      <select id="rosa-sort">
+        <option value="conf">Consiglio</option><option value="fm">Fantamedia</option><option value="mv">Media voto</option><option value="gf">Gol</option><option value="ass">Assist</option><option value="xg">xG</option><option value="xa">xA</option><option value="pv">Presenze</option><option value="pp">Probabilità di giocare</option>
+      </select>
+      <button class="btn ghost sm" id="rosa-all" type="button">Apri tutti</button>
+    </div>
+    <div id="rosa-t" class="groups"></div>
   </div>
 </section>
 
@@ -129,6 +133,8 @@
       <h2>Regole della tua lega</h2>
       <p>Sono impostate come la tua lega su Leghe Fantacalcio: bonus e malus classici, modificatore difesa a sette fasce con il portiere e fattore capitano. Se cambiano, correggili qui.</p>
     </div>
+    <details class="rules-box">
+      <summary>Vedi e modifica le regole</summary>
     <div class="rules">
       <fieldset class="card">
         <legend>Bonus e malus</legend>
@@ -158,6 +164,7 @@
         <button class="btn ghost" id="reset">Ripristina le regole della lega</button>
       </fieldset>
     </div>
+    </details>
     <details class="how">
       <summary>Come leggere i numeri e come li calcoliamo</summary>
       <ul>

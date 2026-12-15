@@ -139,7 +139,9 @@ function evaluate(p) {
   }
   const bonus = parts.slice(1).reduce((s, x) => s + x[1], 0);
   const fv = pure + bonus;
-  return { pts: fv * pp, fv, pure, bonus, pp, m, parts, xG, xA, cs, mult, teamRate };
+  // se non gioca entra un panchinaro: chi è forte ma in ballottaggio non perde tutto il suo valore
+  const SUB = 3.5;
+  return { pts: fv * pp + SUB * (1 - pp), fv, pure, bonus, pp, m, parts, xG, xA, cs, mult, teamRate };
 }
 
 // difficoltà della partita: per portieri e difensori conta quanti gol si rischia di subire,
@@ -567,7 +569,7 @@ function renderWhy(best) {
     const p = x.p, e = x.e, m = e.m, d = difficulty(p, e);
     return `<li class="it${SEL === p.key ? " on" : ""}" id="w-${esc(p.key)}" tabindex="0" role="button" aria-label="Scheda di ${esc(p.name)}">
       <span class="rb ${p.role}">${p.role}</span>
-      <span class="nmw"><b>${absIcon(p)}${esc(p.name)}${best.cap && best.cap.x === x ? ` <span class="cap">C</span>` : best.vice && best.vice.x === x ? ` <span class="cap v">V</span>` : ""}</b><span class="muted small">${m ? "contro " + esc(m.opp) + (m.home ? " in casa" : " fuori") : "non gioca"} · gioca al ${pct(e.pp)}</span></span>
+      <span class="nmw"><b>${absIcon(p)}${esc(p.name)}${best.cap && best.cap.x === x ? ` <span class="cap">C</span>` : best.vice && best.vice.x === x ? ` <span class="cap v">V</span>` : ""}</b><span class="muted small">${m ? matchTxt(m) : "non gioca"} · gioca al ${pct(e.pp)}</span></span>
       ${d ? `<span class="chip ${d.lvl}">${LVL[d.lvl].replace("Partita ", "")}</span>` : "<span></span>"}
       <span class="s">${confTxt(x.conf)}${meter(x.conf)}</span></li>`;
   }).join("") + `</ul>`;
@@ -579,30 +581,46 @@ function renderBench(best, list) {
   const bench = ROLES.flatMap(r => best.by[r].filter(x => !inXI.has(x.p.key)));
   el.innerHTML = bench.length ? `<h3>Panchina in ordine</h3><ol class="bn">${bench.map(x => `<li tabindex="0" role="button" data-k="${esc(x.p.key)}" aria-label="Scheda di ${esc(x.p.name)}"><span class="rb ${x.p.role}">${x.p.role}</span><span class="nmw"><b>${absIcon(x.p)}${esc(x.p.name)}</b><span class="small">${x.p.abs ? ABS[x.p.abs] : "gioca al " + pct(x.e.pp)}</span></span><span class="s">${confTxt(x.conf)}${meter(x.conf)}</span></li>`).join("")}</ol>` : "";
 }
+const ICON_HOME = `<svg class="ic" viewBox="0 0 24 24" aria-label="in casa" role="img"><path d="M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z" fill="currentColor"/></svg>`;
+const ICON_AWAY = `<svg class="ic" viewBox="0 0 24 24" aria-label="in trasferta" role="img"><path d="M21 15.5v-2l-8-5V3.8a1.5 1.5 0 0 0-3 0v4.7l-8 5v2l8-2.5V18l-2 1.5V21l3.5-1 3.5 1v-1.5L13 18v-5z" fill="currentColor"/></svg>`;
+const matchTxt = m => m ? `<span class="mtx">${m.home ? ICON_HOME : ICON_AWAY}${esc(m.opp)}</span>` : "–";
+let OPEN = new Set(store.get("ff-open", [])), SORT = store.get("ff-sort", "conf");
+const SORTS = { conf: x => x.e.m ? (x.conf || 0) : -1, fm: x => x.p.fm || 0, mv: x => x.p.mv || 0, gf: x => x.p.gf || 0, ass: x => x.p.ass || 0, xg: x => x.p.xg ?? -1, xa: x => x.p.xa ?? -1, pv: x => x.p.pv || 0, pp: x => x.e.pp };
+function stLabel(p, e) {
+  if (p.abs) return [ABS[p.abs], "bad"];
+  if (p.st && STATUS[p.st]) return [STATUS[p.st][1] + " (scelto da te)", "own"];
+  if (p.lineup && STATUS[p.lineup]) return [STATUS[p.lineup][1] + " " + pct(e.pp), p.lineup];
+  return ["Gioca " + pct(e.pp), ""];
+}
 function renderTable(list, best) {
   const c = { P: 0, D: 0, C: 0, A: 0 }; list.forEach(x => c[x.p.role]++);
-  const need = { P: 3, D: 8, C: 8, A: 6 };
   $("#counts").innerHTML = `<span>${list.length} giocatori</span>` + ROLES.map(r => `<span class="${c[r] < (r === "P" ? 1 : 3) ? "warn" : ""}">${c[r]} ${ROLE_NAME[r].toLowerCase()}</span>`).join("");
-  const tb = $("#rosa-t tbody");
-  if (!list.length) { tb.innerHTML = `<tr class="empty-r"><td colspan="10">La rosa è vuota. Cerca un giocatore qui sopra, incolla l'elenco della tua squadra o carica la rosa di esempio.</td></tr>`; return; }
+  $("#rosa-sort").value = SORT;
+  const el = $("#rosa-t");
+  if (!list.length) { el.innerHTML = `<p class="empty-r">La rosa è vuota. Cerca un giocatore qui sopra, importa il file dall'app o carica la rosa di esempio.</p>`; return; }
   const inXI = new Set(best ? best.xi.map(x => x.p.key) : []);
-  tb.innerHTML = ROLES.map(r => {
-    const rows = list.filter(x => x.p.role === r).sort((a, b) => b.e.pts - a.e.pts);
+  const key = SORTS[SORT] || SORTS.conf;
+  el.innerHTML = ROLES.map(r => {
+    const rows = list.filter(x => x.p.role === r).sort((a, b) => key(b) - key(a) || b.e.pts - a.e.pts);
     if (!rows.length) return "";
-    return `<tr class="grp"><td colspan="10">${ROLE_NAME[r]}</td></tr>` + rows.map(x => {
-      const p = x.p, m = x.e.m, st = p.st || p.lineup || "";
+    const n = rows.filter(x => inXI.has(x.p.key)).length;
+    return `<details class="grp" data-r="${r}"${OPEN.has(r) ? " open" : ""}><summary><span class="rb ${r}">${r}</span><span class="gt">${ROLE_NAME[r]}</span><span class="gm">${rows.length} in rosa · ${n} in campo</span><span class="gp">${rows.slice(0, 4).map(x => `<span class="${inXI.has(x.p.key) ? "on" : ""}">${esc(x.p.name)}</span>`).join("")}</span></summary>
+    <div class="scroll"><table class="tbl"><thead><tr><th>Giocatore</th><th>Partita</th><th>Stato</th><th class="n" title="Media voto">MV</th><th class="n" title="Fantamedia">FM</th><th class="n">Gol</th><th class="n">Assist</th><th class="n">xG</th><th class="n" title="Presenze">Pres.</th><th>Consiglio</th><th><span class="vh">Rimuovi</span></th></tr></thead><tbody>` + rows.map(x => {
+      const p = x.p, m = x.e.m, [lab, cls] = stLabel(p, x.e);
       return `<tr data-k="${esc(p.key)}">
-        <td data-l="Giocatore"><div class="pn"><span class="rb ${p.role}">${p.role}</span><div>${absIcon(p)}<b>${esc(p.name)}</b>${inXI.has(p.key) ? " <span class=\"chip e\" style=\"font-size:11px\">in campo</span>" : ""}<small>${esc(p.team)}${p.missing ? " · non trovato nei dati" : ""}</small></div></div></td>
-        <td data-l="Partita">${m ? "contro " + esc(m.opp) + (m.home ? " in casa" : " fuori") : "–"}</td>
-        <td data-l="Stato"><select data-f="st" aria-label="Stato di ${esc(p.name)}"><option value="">Automatico (${pct(x.e.pp)})</option>${Object.entries(STATUS).map(([k, v]) => `<option value="${k}"${p.st === k ? " selected" : ""}>${v[1]}</option>`).join("")}</select>${p.abs ? `<small class="bad-t" style="display:block">${ABS[p.abs]}</small>` : !p.st && p.lineup ? `<small class="muted" style="display:block">probabili: ${STATUS[p.lineup] ? STATUS[p.lineup][1].toLowerCase() : esc(p.lineup)}</small>` : ""}</td>
+        <td data-l="Giocatore"><div class="pn">${absIcon(p)}<div><b>${esc(p.name)}</b>${inXI.has(p.key) ? ` <span class="chip e" style="font-size:11px">in campo</span>` : ""}<small>${esc(p.team)}${p.missing ? " · non trovato nei dati" : ""}</small></div></div></td>
+        <td data-l="Partita">${matchTxt(m)}</td>
+        <td data-l="Stato"><button type="button" class="stp ${cls}" data-edit title="Cambia lo stato se sai qualcosa che le probabili non dicono">${esc(lab)}</button>
+          <select data-f="st" hidden aria-label="Stato di ${esc(p.name)}"><option value="">Come da probabili (${pct(p.st ? playProb({ ...p, st: undefined }) : x.e.pp)})</option>${Object.entries(STATUS).map(([k, v]) => `<option value="${k}"${p.st === k ? " selected" : ""}>${v[1]}</option>`).join("")}</select></td>
         <td class="n" data-l="MV">${p.mv ? f2(p.mv) : "–"}</td>
         <td class="n" data-l="FM">${p.fm ? f2(p.fm) : "–"}</td>
         <td class="n" data-l="Gol">${p.gf ?? "–"}</td>
         <td class="n" data-l="Assist">${p.ass ?? "–"}</td>
         <td class="n" data-l="xG">${p.xg != null ? f1(p.xg) : "–"}</td>
-        <td data-l="Consiglio"><span class="pts-c">${x.e.m ? confTxt(x.conf || 0) : "–"}</span>${x.e.m ? meter(x.conf) : ""}<small class="muted" style="display:block">gioca ${pct(x.e.pp)}</small></td>
+        <td class="n" data-l="Presenze">${p.pv ?? "–"}</td>
+        <td data-l="Consiglio"><span class="pts-c">${m ? confTxt(x.conf || 0) : "–"}</span>${m ? meter(x.conf) : ""}</td>
         <td><button class="x" data-del aria-label="Rimuovi ${esc(p.name)}">×</button></td></tr>`;
-    }).join("");
+    }).join("") + `</tbody></table></div></details>`;
   }).join("");
 }
 
@@ -717,6 +735,11 @@ function bind() {
     if (e.target.dataset.f === "st") { if (e.target.value) r.st = e.target.value; else delete r.st; }
     saveRosa(); render();
   });
+  $("#rosa-t").addEventListener("click", e => { const ed = e.target.closest("[data-edit]"); if (!ed) return; const sel = ed.nextElementSibling; ed.hidden = true; sel.hidden = false; sel.focus(); try { sel.showPicker(); } catch (_) { } });
+  $("#rosa-t").addEventListener("focusout", e => { if (e.target.dataset.f === "st") setTimeout(() => { if (document.contains(e.target) && document.activeElement !== e.target) { e.target.hidden = true; e.target.previousElementSibling.hidden = false; } }, 150); });
+  $("#rosa-t").addEventListener("toggle", e => { const d = e.target; if (!d.matches || !d.matches("details.grp")) return; d.open ? OPEN.add(d.dataset.r) : OPEN.delete(d.dataset.r); store.set("ff-open", [...OPEN]); $("#rosa-all").textContent = OPEN.size >= 4 ? "Chiudi tutti" : "Apri tutti"; }, true);
+  $("#rosa-sort").addEventListener("change", e => { SORT = e.target.value; store.set("ff-sort", SORT); render(); });
+  $("#rosa-all").addEventListener("click", () => { const all = OPEN.size < 4; OPEN = new Set(all ? ROLES : []); store.set("ff-open", [...OPEN]); document.querySelectorAll("#rosa-t details.grp").forEach(d => d.open = all); });
   $("#rosa-t").addEventListener("click", e => { if (!e.target.closest("[data-del]")) return; const k = e.target.closest("tr").dataset.k; ROSA = ROSA.filter(r => r.id !== k); saveRosa(); render(); });
   $("#pitch").addEventListener("click", e => {
     const b = e.target.closest(".fig"); if (!b) return; openCard(b.dataset.k, b);

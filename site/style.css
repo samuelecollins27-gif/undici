@@ -280,3 +280,52 @@ input[type=search]:focus,textarea:focus,select:focus,input[type=number]:focus{bo
 
 /* su telefono il riepilogo (modulo e capitano) va prima del campo */
 @media(max-width:940px){.hero-grid{display:flex;flex-direction:column}.side,.pitch-box{display:contents}.board{order:-4}.pitch{order:-3}.why{order:-2;margin-top:0}.bench{order:-1;margin-top:0}}
+
+/* ---- tema scuro: confronto e scelta ---- */
+.cmp-pick select{background:var(--card);color:var(--ink);border-color:var(--line)}
+.cmp-pick select option{background:var(--card);color:var(--ink)}
+.cmp-verdict{background:light-dark(#eef6f0,#163a2a)}
+.cmp-verdict .duel-num{color:var(--ok)}
+.cmp th,.cmp td{border-bottom-color:var(--line)}
+.cmp tbody th{color:var(--mute)}
+.cmp td.bt{background:light-dark(#e3f4e8,#1b4a33);color:light-dark(#145c34,#9be8bb)}
+.cap.v{background:light-dark(#dfe6f2,#3a5583);color:light-dark(#0d1b33,#fff)}
+/* ---- rosa a gruppi ---- */
+.rosa-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:14px 0 10px}
+.rosa-bar label{font-weight:600;color:var(--mute);font-size:14px}
+.rosa-bar select{width:auto;min-height:40px;padding:6px 10px;border-radius:10px;background:var(--card);color:var(--ink);border:1px solid var(--line)}
+.btn.sm{min-height:40px;padding:6px 14px;font-size:14px}
+.groups{display:grid;gap:10px}
+details.grp{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+details.grp>summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:28px auto 1fr;grid-template-areas:"rb gt gm" "rb gp gp";align-items:center;gap:2px 12px;padding:12px 44px 12px 14px;position:relative}
+details.grp>summary::-webkit-details-marker{display:none}
+details.grp>summary::after{content:"";position:absolute;right:18px;top:50%;width:9px;height:9px;border-right:2.5px solid var(--mute);border-bottom:2.5px solid var(--mute);transform:translateY(-70%) rotate(45deg);transition:transform .15s}
+details.grp[open]>summary::after{transform:translateY(-30%) rotate(-135deg)}
+details.grp>summary:focus-visible{outline:3px solid var(--gold);outline-offset:-3px}
+details.grp>summary .rb{grid-area:rb}
+.gt{grid-area:gt;font:900 24px/1 var(--disp)}
+.gm{grid-area:gm;color:var(--mute);font-size:14px}
+.gp{grid-area:gp;display:flex;flex-wrap:wrap;gap:4px 10px;font-size:13px;color:var(--mute)}
+.gp .on{color:var(--ink);font-weight:700}
+details.grp[open]>summary{border-bottom:1px solid var(--line)}
+details.grp .tbl{border-radius:0}
+details.grp .tbl th.n,details.grp .tbl td.n{text-align:right}
+.mtx{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.ic{width:16px;height:16px;flex:none;color:var(--mute)}
+.stp{all:unset;cursor:pointer;display:inline-block;font-size:13px;font-weight:600;padding:3px 10px;border-radius:99px;background:light-dark(#eef2f8,#1b3766);color:var(--ink);white-space:nowrap}
+.stp:hover{background:light-dark(#e1e8f3,#24467d)}
+.stp:focus-visible{outline:3px solid var(--gold)}
+.stp.tit{background:light-dark(#dff3e6,#173d2a);color:var(--ok)}
+.stp.dub{background:light-dark(#fff1c7,#3b3214);color:light-dark(#7a5b00,#ffd96b)}
+.stp.pan,.stp.bad,.stp.out{background:light-dark(#fde1e4,#40121b);color:var(--bad)}
+.stp.own{background:light-dark(#dfe8ff,#22396b);color:light-dark(#0b3d91,#bcd0ff)}
+.tbl select[data-f=st]{min-height:34px;padding:4px 8px;border-radius:8px;background:var(--card);color:var(--ink);border:1px solid var(--line)}
+.empty-r{padding:18px;background:var(--card);border-radius:14px;color:var(--mute)}
+/* ---- regole richiudibili ---- */
+details.rules-box{background:var(--card);border:1px solid var(--line);border-radius:14px;margin-bottom:12px}
+details.rules-box>summary{cursor:pointer;padding:16px 18px;font-weight:700;list-style:none;display:flex;justify-content:space-between;align-items:center}
+details.rules-box>summary::-webkit-details-marker{display:none}
+details.rules-box>summary::after{content:"Apri";font-weight:600;color:var(--mute);font-size:14px}
+details.rules-box[open]>summary::after{content:"Chiudi"}
+details.rules-box>.rules{padding:0 14px 14px}
+@media(max-width:600px){details.grp .tbl td[data-l=MV],details.grp .tbl th:nth-child(4),details.grp .tbl td[data-l=xG],details.grp .tbl th:nth-child(8),details.grp .tbl td[data-l=Presenze],details.grp .tbl th:nth-child(9){display:none}}
