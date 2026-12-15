@@ -441,3 +441,11 @@ html{overflow-x:clip}
   .cl-row{flex-wrap:wrap}.cl-row b{flex:1 0 100%;white-space:normal}
 }
 .cl-file{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}.cl-file label{cursor:pointer}
+/* menu scorrevole senza voci schiacciate; campo largo quanto lo schermo su telefono */
+.nav a{flex:none}
+.nav{scrollbar-width:none;-webkit-overflow-scrolling:touch;scroll-snap-type:x proximity}
+.nav::-webkit-scrollbar{display:none}
+@media(max-width:600px){.nav a{padding:10px 9px}}
+@media(max-width:940px){.hero-grid{align-items:stretch}.pitch{width:100%;box-sizing:border-box}}
+@media(max-width:380px){.fig{width:70px}.prow{gap:3px}}
+@media(max-width:600px){.nav{mask-image:linear-gradient(90deg,#000 85%,transparent);-webkit-mask-image:linear-gradient(90deg,#000 85%,transparent)}}
