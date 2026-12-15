@@ -122,6 +122,23 @@ function psRows(html, forceTeam) {
   }
   return rows;
 }
+// pagina squadra: una riga per giocatore, una cella per partita con data-minutes e data-no (valore)
+function psTeamRows(html, tm) {
+  const chunks = html.split(/class="stat player-stat-row/).slice(1);
+  const cnt = {};
+  for (const m of html.matchAll(/data-minutes="\d+" data-no="[\d.]+" data-league="(\d+)"/g)) cnt[m[1]] = (cnt[m[1]] || 0) + 1;
+  const lg = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0]?.[0];
+  const rows = [];
+  for (const c of chunks) {
+    const nm = c.match(/href="(?:https:\/\/playerstats\.football)?\/player\/\d+"[^>]*>([\s\S]*?)<\/a>/i);
+    if (!nm) continue;
+    const raw = txt(nm[1].replace(/<svg[\s\S]*?<\/svg>/g, ""));
+    let minutes = 0, x = 0;
+    for (const m of c.matchAll(/data-minutes="(\d+)" data-no="([\d.]+)" data-league="(\d+)"/g)) if (m[3] === lg) { minutes += +m[1]; x += +m[2]; }
+    if (raw && minutes > 0) rows.push({ raw, team: tm, minutes, xg: Math.round(x * 100) / 100 });
+  }
+  return rows;
+}
 async function xg(stat = "xg") {
   const url = "https://playerstats.football/serie-a/stats/" + stat;
   const html = await get(url); await saveRaw(stat + ".html", html);
@@ -134,13 +151,13 @@ async function xg(stat = "xg") {
   for (const [sl, tm] of slugs) {
     try {
       const h = await get(`https://playerstats.football/serie-a/${sl}/${stat}`);
-      const rs = psRows(h, tm); if (rs.length) teamsOk++;
-      else if (!teamsOk && sl === [...slugs.keys()][0]) { const rr = h.split("player-stat-row").slice(1, 3); for (const r of rr) log(stat, "DBG", JSON.stringify(r.replace(/<svg[\s\S]*?<\/svg>/g, "").replace(/<i class="fas fa-lock"><\/i>/g, "").replace(/\s+/g, " ").slice(-4000))); }
+      const rs = psTeamRows(h, tm); if (rs.length) teamsOk++;
+
       for (const r of rs) { const k = r.team + "|" + r.raw; if (!seen.has(k)) { seen.add(k); rows.push(r); } }
     } catch (e) { log(stat, sl, e.message); }
     await new Promise(r => setTimeout(r, 300));
   }
-  log(stat, "righe", rows.length, "squadre lette", teamsOk, "di", slugs.size);
+  log(stat, "righe", rows.length, "squadre lette", teamsOk, "di", slugs.size, "es.", JSON.stringify(rows.slice(-3)));
   return { url, rows };
 }
 
