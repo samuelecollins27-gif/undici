@@ -67,10 +67,10 @@
       <button class="btn ghost danger" id="clear">Svuota rosa</button>
     </div>
     <div id="paste" class="paste" hidden>
-      <label for="paste-t"><b>Importa la rosa da Leghe Fantacalcio.</b> Nell'app apri la tua rosa, seleziona e copia l'elenco dei giocatori, poi incollalo qui. Ruoli, squadre, quotazioni e altre scritte vengono ignorati: servono solo i nomi.</label>
+      <label for="paste-t"><b>Importa la rosa da Leghe Fantacalcio.</b> Nell'app esporta la rosa in CSV e caricala con il pulsante qui sotto, oppure copia l'elenco dei giocatori e incollalo qui. Ruoli, squadre, quotazioni e altre scritte vengono ignorati: servono solo i nomi.</label>
       <textarea id="paste-t" rows="8" placeholder="P  Maignan  MIL  18&#10;D  Bremer  JUV  15&#10;A  Martinez L.  INT  35&#10;…"></textarea>
       <label class="sw"><input type="checkbox" id="paste-replace" checked> Sostituisci la rosa attuale</label>
-      <div class="row-btns"><button class="btn" id="paste-go">Importa rosa</button></div>
+      <div class="row-btns"><button class="btn" id="paste-go">Importa rosa</button><label class="btn ghost" style="display:inline-flex;align-items:center">Carica file CSV dell'app<input type="file" id="paste-file" accept=".csv,text/csv,text/plain" class="vh"></label></div>
       <p id="paste-msg" class="muted" role="status"></p>
     </div>
     </div>

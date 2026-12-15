@@ -1,0 +1,26 @@
+# La tua rosa per gli avvisi Telegram (ruolo;nome;squadra). Aggiornala dopo il mercato.
+P;Mandas;Lazio
+P;Muric;Sassuolo
+P;De Gea;Fiorentina
+D;Comert;Torino
+D;Valdepenas;Fiorentina
+D;Troilo;Parma
+D;Couto;Como
+D;Kristensen T.;Atalanta
+D;Abankwah;Udinese
+D;Vasquez;Genoa
+D;Ndicka;Roma
+C;Schmid;Frosinone
+C;Rodriguez Je.;Como
+C;Conceicao;Juventus
+C;Ekkelenkamp;Udinese
+C;Bernabè;Parma
+C;Da Cunha;Como
+C;Coulibaly L.;Lecce
+C;Modric;Milan
+A;Bowie;Sassuolo
+A;Pellegrino M.;Fiorentina
+A;Diao;Como
+A;Yeboah J.;Venezia
+A;Hojlund;Napoli
+A;De Ketelaere;Atalanta

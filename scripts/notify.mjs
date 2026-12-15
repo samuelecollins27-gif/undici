@@ -32,7 +32,7 @@ if (!rosaTxt.trim()) { log("config/rosa.txt vuoto: salto"); process.exit(0); }
 const codes = new Map(Object.keys(now.teams || {}).flatMap(t => [[norm(t), t], [norm(t).slice(0, 3), t]]));
 const PL = now.players || [];
 const mine = [];
-for (const line of rosaTxt.split(/\n+/)) {
+for (const line of rosaTxt.split(/\n+/).filter(l => !l.startsWith("#"))) {
   let tm = null;
   const words = line.replace(/[\t|;,]+/g, " ").split(/\s+/).filter(w => { const n = norm(w); if (!n || /^[0-9.,%€+-]+$/.test(w)) return false; if (/^(p|d|c|a)$/.test(n)) return false; if (codes.has(n)) { tm = codes.get(n); return false; } return true; });
   const n = norm(words.join(" ")); if (n.length < 2) continue;

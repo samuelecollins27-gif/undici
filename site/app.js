@@ -234,6 +234,20 @@ const absIcon = p => p.abs === "inf"
 
 /* ---------- import rosa dall'app ---------- */
 function parseRoster(text) {
+  // CSV esportato dall'app Leghe: Ruolo;Nome;Squadra;...
+  const lines0 = text.replace(/^\uFEFF/, "").split(/\r?\n/).filter(l => l.trim());
+  const head = (lines0[0] || "").split(/[;\t,]/).map(h => norm(h));
+  const iN = head.indexOf("nome"), iS = head.indexOf("squadra");
+  if (iN >= 0 && iS >= 0) {
+    const sep = lines0[0].includes(";") ? ";" : lines0[0].includes("\t") ? "\t" : ",";
+    const found = [], miss = [], seen = new Set();
+    for (const l of lines0.slice(1)) {
+      const c = l.split(sep); const n = (c[iN] || "").trim(), t = (c[iS] || "").trim(); if (!n) continue;
+      const p = findByText(n + ", " + t) || findByText(n);
+      if (p) { if (!seen.has(p.id)) { seen.add(p.id); found.push(p); } } else miss.push(n);
+    }
+    return { found, miss };
+  }
   const teamByCode = new Map();
   for (const t of Object.keys(DATA.teams)) { teamByCode.set(norm(t), t); teamByCode.set(norm(short(t)), t); }
   const found = [], miss = [], seen = new Set();
@@ -499,6 +513,7 @@ function bind() {
   document.addEventListener("click", e => { if (!e.target.closest("#combo")) { $("#sugg").hidden = true; $("#q").setAttribute("aria-expanded", "false"); } });
 
   $("#paste-open").addEventListener("click", () => { const el = $("#paste"); el.hidden = !el.hidden; $("#paste-open").setAttribute("aria-expanded", String(!el.hidden)); if (!el.hidden) $("#paste-t").focus(); });
+  $("#paste-file").addEventListener("change", async e => { const f = e.target.files[0]; if (!f) return; $("#paste-t").value = await f.text(); $("#paste-go").click(); e.target.value = ""; });
   $("#paste-go").addEventListener("click", () => {
     const res = parseRoster($("#paste-t").value);
     if (!res.found.length) { $("#paste-msg").textContent = "Non ho riconosciuto nessun giocatore. Controlla di aver copiato i nomi della rosa."; return; }
