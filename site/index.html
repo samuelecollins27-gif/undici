@@ -21,7 +21,7 @@
   <div class="wrap bar-in">
     <a class="logo" href="#top" aria-label="Fantaformazione, inizio pagina"><span class="ball" aria-hidden="true"></span>Fantaformazione</a>
     <nav class="nav" aria-label="Sezioni">
-      <a href="#rosa">Rosa</a><a href="#sfida">Sfida</a><a href="#giornata">Giornata</a><a href="#storico">Storico</a><a href="#regole">Regole</a><a href="#fonti">Dati</a>
+      <a href="#rosa">Rosa</a><a href="#sfida">Sfida</a><a href="#mercato">Mercato</a><a href="#classifica">Classifica</a><a href="#giornata">Giornata</a><a href="#storico">Storico</a><a href="#regole">Regole</a><a href="#fonti">Dati</a>
     </nav>
   </div>
 </header>
@@ -84,6 +84,35 @@
     <div class="lega-opp" id="sfida-pick"></div>
     <p id="opp-msg" class="muted" role="status"></p>
     <div id="duel-out"></div>
+  </div>
+</section>
+
+<section id="mercato" class="sec alt">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2>Mercato di riparazione</h2>
+      <p>Chi tagliare e chi prendere tra gli svincolati della tua lega, in base a come sono coperti i tuoi reparti e a come stanno rendendo i giocatori.</p>
+    </div>
+    <div class="mk-form card">
+      <fieldset class="seg"><legend>Come si fa il mercato nella tua lega</legend>
+        <label><input type="radio" name="mk-mode" value="crediti"> Asta a crediti</label>
+        <label><input type="radio" name="mk-mode" value="draft"> Draft a turni</label>
+      </fieldset>
+      <label id="mk-budget-w">Crediti rimasti <input type="number" id="mk-budget" min="0" max="1000"></label>
+      <label id="mk-rounds-w">Giri di chiamate <input type="number" id="mk-rounds" min="1" max="5"></label>
+      <label>Reparto <select id="mk-role"><option value="">Tutti</option><option value="P">Portieri</option><option value="D">Difensori</option><option value="C">Centrocampisti</option><option value="A">Attaccanti</option></select></label>
+    </div>
+    <div id="mk-out"></div>
+  </div>
+</section>
+
+<section id="classifica" class="sec">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2>Classifica prevista</h2>
+      <p>Come potrebbe finire la tua lega, partendo dalla classifica di oggi e dalla forza delle rose per le giornate che restano.</p>
+    </div>
+    <div id="cl-out"></div>
   </div>
 </section>
 

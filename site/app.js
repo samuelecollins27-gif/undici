@@ -357,15 +357,17 @@ async function readXlsx(file) {
   }
   return rows;
 }
+let costs = {};
+const num = v => { const n = parseFloat(String(v ?? "").replace(",", ".")); return Number.isFinite(n) ? n : null; };
 function parseLeague(rows) {
   const h = rows.findIndex(r => r && r.some((v, j) => /^costo$/i.test(String(r[j + 1] || "").trim()) && String(v || "").trim()));
   if (h < 0) return null;
-  const teams = {};
+  const teams = {}; costs = {};
   rows[h].forEach((v, j) => {
     if (!/^costo$/i.test(String(rows[h][j + 1] || "").trim()) || !String(v || "").trim()) return;
     const names = [];
     for (let r = h + 1; r < rows.length; r++) { const x = String((rows[r] || [])[j] || "").trim(); if (!x || /^totale$/i.test(x)) break; names.push(x); }
-    if (names.length) teams[String(v).trim()] = names;
+    if (names.length) { teams[String(v).trim()] = names; costs[String(v).trim()] = names.map((_, i) => num((rows[h + 1 + i] || [])[j + 1])); }
   });
   return Object.keys(teams).length ? teams : null;
 }
@@ -409,7 +411,7 @@ async function loadLeagueFile(file, msgEl) {
   try {
     const teams = parseLeague(await readXlsx(file));
     if (!teams) throw new Error("non trovo le rose nel file");
-    LEGA = { teams, at: Date.now(), me: LEGA && teams[LEGA.me] ? LEGA.me : "", opp: LEGA && teams[LEGA.opp] ? LEGA.opp : "" };
+    LEGA = { teams, costs, pts: (LEGA && LEGA.pts) || {}, fp: (LEGA && LEGA.fp) || {}, at: Date.now(), me: LEGA && teams[LEGA.me] ? LEGA.me : "", opp: LEGA && teams[LEGA.opp] ? LEGA.opp : "" };
     store.set("ff-lega", LEGA);
     if (LEGA.me && MODE === "lega") applyLeagueTeam("me");
     if (LEGA.opp) applyLeagueTeam("opp");
@@ -479,7 +481,7 @@ function parseRoster(text) {
 
 /* ---------- scheda giocatore ---------- */
 function openCard(key, opener) {
-  const all = (LAST && LAST.list) || []; const x = all.find(y => y.p.key === key); if (!x) return;
+  const all = ((LAST && LAST.list) || []).concat(EXTRA); const x = all.find(y => y.p.key === key); if (!x) return;
   const best = LAST.best, p = x.p, e = x.e, m = e.m, d = difficulty(p, e);
   const inXI = best && best.xi.includes(x);
   const sameRole = best ? best.by[p.role] : [];
@@ -586,6 +588,7 @@ function render() {
   const list = rosaPlayers().map(p => ({ p, e: evaluate(p) }));
   const best = optimize(list.filter(x => !x.p.missing));
   renderPitch(best); renderBoard(best); renderWhy(best); renderBench(best, list); renderTable(list, best);
+  try { renderMarket(); renderStandings(); } catch (e) { console.error(e); }
   LAST = { best, list }; renderDuel(); if (MODE !== "top") saveHistory(best, list);
 }
 
@@ -966,8 +969,231 @@ async function start() {
   saveRosa();
   try { const r = await fetch("data/storico.json", { cache: "no-cache" }); if (r.ok) VOTES = await r.json(); } catch (e) { }
   for (const r in VOTES) for (const k in VOTES[r]) if (VOTES[r][k][0] >= 50) delete VOTES[r][k]; // 55 = senza voto
-  buildContext(); if (MODE === "top") ROSA = topRoster(); renderHeader(); renderSettings(); renderFixtures(); renderSources(); bind(); renderLeague(); render(); renderHistory(); renderVerify();
+  buildContext(); if (MODE === "top") ROSA = topRoster(); renderHeader(); renderSettings(); renderFixtures(); renderSources(); bind(); bindMarket(); renderLeague(); render(); renderHistory(); renderVerify();
 }
 start();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+
+
+/* ---------- valore di stagione (per mercato e classifica, non per la singola giornata) ---------- */
+let VREF = null;
+function roleFm() {
+  if (VREF) return VREF;
+  VREF = {};
+  for (const r of ROLES) {
+    const v = PL.filter(p => p.role === r && (p.pv || 0) >= 5 && p.fm).map(p => p.fm).sort((a, b) => a - b);
+    VREF[r] = v.length ? v[Math.floor(v.length / 2)] : 6;
+  }
+  return VREF;
+}
+function seasonVal(p) {
+  const ref = roleFm()[p.role], gp = (DATA.teams[p.team] || {}).gp || 1, pv = p.pv || 0;
+  let av = clamp(pv / gp, 0, 1);
+  if (p.titP != null) av = 0.5 * av + 0.5 * p.titP;
+  const am = avgMin(p); if (am) av *= clamp(0.55 + am / 200, 0.6, 1); // chi gioca spezzoni vale meno
+  if (p.abs === "inf") av *= 0.5; else if (p.abs === "squ") av *= 0.9;
+  let f = ((p.fm || ref - 0.6) * pv + (ref - 0.6) * 4) / (pv + 4);
+  if (p.form != null && p.formN >= 3 && p.mv) f += 0.3 * (p.form - p.mv);
+  const sub = ref - 0.9;
+  return { ev: f * av + sub * (1 - av), av, f, am };
+}
+// motivo breve per cui un giocatore rende poco
+function weakWhy(p, v) {
+  const ref = roleFm()[p.role];
+  if (p.abs === "inf") return "infortunato";
+  if (v.am && v.am < 55) return `gioca poco, ${Math.round(v.am)} minuti a partita`;
+  if (v.av < 0.45) return "gioca poco";
+  if (p.form != null && p.mv && p.form < p.mv - 0.3) return `in calo, ${f2(p.form)} nelle ultime giornate`;
+  if ((p.fm || 0) < ref - 0.3) return `fantamedia ${p.fm ? f2(p.fm) : "–"}, sotto la media del ruolo (${f2(ref)})`;
+  return "il meno utile del reparto";
+}
+const NEED = { P: 3, D: 8, C: 8, A: 6 };
+
+/* ---------- mercato di riparazione ---------- */
+let MK = Object.assign({ mode: "crediti", budget: 50, rounds: 2, role: "" }, store.get("ff-mercato", {}));
+function leagueRosters() {
+  const out = {};
+  if (!LEGA || !LEGA.teams) return out;
+  for (const [t, names] of Object.entries(LEGA.teams)) out[t] = matchNames(names).found;
+  return out;
+}
+// prezzo stimato: dalla spesa della tua lega (costo pagato contro valore), altrimenti da una scala generica
+function priceModel(rosters) {
+  const pts = [];
+  if (LEGA && LEGA.costs) for (const [t, list] of Object.entries(rosters)) {
+    const c = LEGA.costs[t] || [], names = LEGA.teams[t] || [];
+    const m = matchNames(names).found; // stesso ordine dei nomi trovati
+    names.forEach((n, i) => { const p = m.find(q => norm(q.name) === norm(n)); if (p && c[i] > 0) pts.push([seasonVal(p).ev, Math.log(c[i]), p.role]); });
+  }
+  if (pts.length < 40) return { fit: false, price: p => Math.max(1, Math.round(Math.pow(Math.max(0, seasonVal(p).ev - 4.8), 2.2) * 6)) };
+  const n = pts.length, mx = pts.reduce((a, x) => a + x[0], 0) / n, my = pts.reduce((a, x) => a + x[1], 0) / n;
+  let sxy = 0, sxx = 0; for (const [x, y] of pts) { sxy += (x - mx) * (y - my); sxx += (x - mx) ** 2; }
+  const b = sxx ? sxy / sxx : 1, a = my - b * mx;
+  return { fit: true, price: p => Math.max(1, Math.round(Math.exp(a + b * seasonVal(p).ev) * 0.6)) }; // a gennaio si paga meno che all'asta
+}
+function renderMarket() {
+  const el = $("#mk-out"); if (!el || !DATA) return;
+  const mineP = MODE === "top" ? [] : rosaPlayers(ROSA).filter(p => !p.missing);
+  if (!mineP.length) { el.innerHTML = `<p class="muted">Carica il file della tua lega e scegli la tua squadra nella sezione <a href="#rosa">La tua rosa</a>: qui vedrai chi tagliare e chi prendere.</p>`; return; }
+  const rosters = leagueRosters(), taken = new Set(Object.values(rosters).flat().map(p => p.id));
+  mineP.forEach(p => taken.add(p.id));
+  const free = PL.filter(p => !taken.has(p.id) && (p.pv || 0) > 0).map(p => ({ p, v: seasonVal(p) }));
+  const mine = mineP.map(p => ({ p, v: seasonVal(p) }));
+  // copertura dei reparti: titolari affidabili (giocano almeno il 60%) contro quelli che servono
+  const START = { P: 1, D: 4, C: 4, A: 3 };
+  const cov = ROLES.map(r => {
+    const L = mine.filter(x => x.p.role === r), good = L.filter(x => x.v.av >= 0.6 && x.v.f >= roleFm()[r] - 0.2).length;
+    const st = good >= START[r] + 1 ? "ok" : good >= START[r] ? "mid" : "short";
+    return { r, n: L.length, good, st };
+  });
+  const lack = Object.fromEntries(cov.map(c => [c.r, c.st === "short" ? 0.35 : c.st === "mid" ? 0.12 : 0]));
+  // per ogni svincolato: guadagno rispetto al peggiore del suo reparto
+  const worst = {}; for (const r of ROLES) worst[r] = mine.filter(x => x.p.role === r).sort((a, b) => a.v.ev - b.v.ev)[0];
+  const PM = priceModel(rosters);
+  const sugg = free.map(x => { const w = worst[x.p.role]; const gain = x.v.ev - (w ? w.v.ev : 4.5) + lack[x.p.role]; return { ...x, w, gain, price: PM.price(x.p) }; })
+    .filter(x => x.gain > 0.05 && (!MK.role || x.p.role === MK.role));
+  let list;
+  if (MK.mode === "crediti") {
+    list = sugg.filter(x => x.price <= MK.budget).sort((a, b) => (b.gain / Math.sqrt(b.price)) - (a.gain / Math.sqrt(a.price))).slice(0, 10);
+  } else list = sugg.sort((a, b) => b.gain - a.gain).slice(0, 10);
+  // da tagliare: i più lontani dal titolare tipico del loro ruolo (un portiere non si confronta con un attaccante)
+  const refEv = {}; for (const r of ROLES) { const v = PL.filter(p => p.role === r && (p.pv || 0) >= 5).map(p => seasonVal(p).ev).sort((a, b) => a - b); refEv[r] = v.length ? v[Math.floor(v.length / 2)] : 5.5; }
+  const perRole = {};
+  const cuts = mine.slice().sort((a, b) => (a.v.ev - refEv[a.p.role]) - (b.v.ev - refEv[b.p.role]))
+    .filter(x => { perRole[x.p.role] = (perRole[x.p.role] || 0) + 1; return perRole[x.p.role] <= (x.p.role === "P" ? 1 : 2); }).slice(0, 4);
+  const covTxt = { ok: "coperto", mid: "giusto", short: "corto" };
+  const row = x => `<li><span class="rb ${x.p.role}">${x.p.role}</span><span class="nmw"><b><a href="#" data-card="${esc(x.p.key || x.p.id)}">${esc(x.p.name)}</a></b><span class="muted small">${esc(x.p.team)} · fantamedia ${x.p.fm ? f2(x.p.fm) : "–"} · gioca il ${pct(x.v.av)}${x.p.form != null ? ` · forma ${f2(x.p.form)}` : ""}</span>${x.w ? `<span class="muted small">al posto di ${esc(x.w.p.name)}</span>` : ""}</span>${MK.mode === "crediti" ? `<span class="mk-price"><b>${x.price}</b><small>crediti circa</small></span>` : `<span class="mk-price"><b>+${f2(x.gain)}</b><small>punti a giornata</small></span>`}</li>`;
+  let draft = "";
+  if (MK.mode === "draft") draft = renderDraft(rosters, mine, free, lack);
+  el.innerHTML = `
+    <div class="mk-cov">${cov.map(c => `<div class="cov ${c.st}"><span class="rb ${c.r}">${c.r}</span><div><b>${ROLE_NAME[c.r]}: ${covTxt[c.st]}</b><span class="muted small">${c.n} in rosa, ${c.good} ${c.good === 1 ? "titolare affidabile" : "titolari affidabili"}</span></div></div>`).join("")}</div>
+    <div class="mk-cols">
+      <div class="card mk-box"><h3>Da tagliare</h3><p class="muted small">Rendono meno di quanto servirebbe, o giocano poco.</p>
+        <ul class="mk-list">${cuts.map(x => `<li><span class="rb ${x.p.role}">${x.p.role}</span><span class="nmw"><b><a href="#" data-card="${esc(x.p.key || x.p.id)}">${esc(x.p.name)}</a></b><span class="muted small">${esc(weakWhy(x.p, x.v))}</span></span><span class="mk-price"><b>${f2(x.v.ev)}</b><small>punti a giornata</small></span></li>`).join("")}</ul></div>
+      <div class="card mk-box"><h3>${MK.mode === "crediti" ? "Da prendere col budget" : "Da chiamare nel draft"}</h3>
+        <p class="muted small">${MK.mode === "crediti" ? `Svincolati con il miglior rapporto tra rendimento e prezzo, entro ${MK.budget} crediti. ${PM.fit ? "Prezzi stimati da quanto ha speso la tua lega, un po' più bassi perché a gennaio si spende meno." : "Prezzi indicativi: carica di nuovo il file della lega per stimarli dalla vostra asta."}` : "Svincolati che ti fanno guadagnare di più rispetto al peggiore del reparto."}</p>
+        <ul class="mk-list">${list.map(row).join("") || `<li class="muted">Nessuno svincolato migliora la tua rosa${MK.mode === "crediti" ? " con questo budget" : ""}.</li>`}</ul></div>
+    </div>${draft}`;
+}
+function renderDraft(rosters, mine, free, lack) {
+  const T = Object.keys(rosters); if (!T.length || !LEGA.me) return `<p class="muted">Per il draft servono il file della lega e la classifica.</p>`;
+  const pts = LEGA.pts || {};
+  if (!T.some(t => pts[t] != null)) return `<div class="card mk-box"><h3>Ordine del draft</h3><p class="muted">Inserisci i punti di ogni squadra nella <a href="#classifica">classifica</a>: l'ultima sceglie per prima.</p></div>`;
+  const order = T.slice().sort((a, b) => (pts[a] || 0) - (pts[b] || 0) || (LEGA.fp?.[a] || 0) - (LEGA.fp?.[b] || 0));
+  // ogni squadra sceglie lo svincolato che le fa guadagnare di più rispetto al suo peggiore del reparto
+  const pool = free.slice(), team = {};
+  for (const t of T) team[t] = (t === LEGA.me ? mine : rosters[t].map(p => ({ p, v: seasonVal(p) })));
+  const picks = [];
+  for (let r = 0; r < MK.rounds; r++) for (const t of order) {
+    const L = team[t], w = {}; for (const ro of ROLES) w[ro] = L.filter(x => x.p.role === ro).sort((a, b) => a.v.ev - b.v.ev)[0];
+    let best = null;
+    for (const x of pool) { const g = x.v.ev - (w[x.p.role] ? w[x.p.role].v.ev : 4.5) + (t === LEGA.me ? lack[x.p.role] : 0); if (!best || g > best.g) best = { x, g }; }
+    if (!best) continue;
+    const avail = t === LEGA.me ? pool.slice().map(x => ({ x, g: x.v.ev - (w[x.p.role] ? w[x.p.role].v.ev : 4.5) + lack[x.p.role] })).sort((a, b) => b.g - a.g).slice(0, 5) : null;
+    picks.push({ r, t, x: best.x, avail });
+    pool.splice(pool.indexOf(best.x), 1);
+    const ww = w[best.x.p.role]; if (ww) L.splice(L.indexOf(ww), 1); L.push(best.x);
+  }
+  const my = picks.filter(k => k.t === LEGA.me);
+  const pos = order.indexOf(LEGA.me) + 1;
+  return `<div class="card mk-box"><h3>Ordine del draft</h3>
+    <p class="muted small">Ordine inverso alla classifica: sceglie per prima ${esc(order[0])}, tu sei ${pos}° su ${order.length}. Simuliamo le scelte degli altri: ognuno prende lo svincolato che migliora di più la sua rosa.</p>
+    <ol class="mk-draft">${order.map(t => `<li class="${t === LEGA.me ? "me" : ""}">${esc(t)}<span class="muted small">${picks.filter(k => k.t === t).map(k => esc(k.x.p.name)).join(", ")}</span></li>`).join("")}</ol>
+    ${my.map(k => `<p><b>${k.r + 1}° giro, tua chiamata:</b> probabilmente ancora disponibili ${k.avail.map(a => `<a href="#" data-card="${esc(a.x.p.key || a.x.p.id)}">${esc(a.x.p.name)}</a> (${a.x.p.role})`).join(", ")}.</p>`).join("")}
+  </div>`;
+}
+
+/* ---------- classifica prevista ---------- */
+let CL = Object.assign({ kind: "h2h", left: null }, store.get("ff-classifica", {}));
+function teamStrength(players) {
+  // undici migliore sul valore di stagione, tra i moduli ammessi
+  const by = {}; for (const r of ROLES) by[r] = players.map(p => ({ p, v: seasonVal(p).ev })).filter(x => x.p.role === r).sort((a, b) => b.v - a.v);
+  let best = 0;
+  for (const mo of MODULES.filter(m => S.mods.includes(m))) {
+    const [d, c, a] = mo.split("-").map(Number), need = { P: 1, D: d, C: c, A: a };
+    let t = 0, ok = true; for (const r of ROLES) { if (by[r].length < need[r]) { ok = false; break; } t += by[r].slice(0, need[r]).reduce((s, x) => s + x.v, 0); }
+    if (ok && t > best) best = t;
+  }
+  return best;
+}
+function renderStandings() {
+  const el = $("#cl-out"); if (!el || !DATA) return;
+  if (!LEGA || !LEGA.teams) { el.innerHTML = `<p class="muted">Carica il file della tua lega nella sezione <a href="#rosa">La tua rosa</a> per vedere la classifica prevista.</p>`; return; }
+  const rosters = leagueRosters(), T = Object.keys(rosters);
+  const left = CL.left ?? Math.max(0, 38 - DATA.round + 1);
+  const str = Object.fromEntries(T.map(t => [t, teamStrength(rosters[t])]));
+  const pts = LEGA.pts || {}, fp = LEGA.fp || {};
+  // simulazione: avversario a caso ogni giornata (il calendario della lega non è nel file), punteggio con scarto di 8 punti
+  const N = 1500, SD = 8, sum = Object.fromEntries(T.map(t => [t, 0])), posSum = { ...sum }, first = { ...sum }, top3 = { ...sum };
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const gauss = () => { let u = 0, v = 0; while (!u) u = rnd(); while (!v) v = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
+  for (let k = 0; k < N; k++) {
+    const P = Object.fromEntries(T.map(t => [t, +pts[t] || 0])), F = Object.fromEntries(T.map(t => [t, +fp[t] || 0]));
+    for (let g = 0; g < left; g++) {
+      const sh = T.slice().sort(() => rnd() - 0.5);
+      for (let i = 0; i + 1 < sh.length; i += 2) {
+        const a = sh[i], b = sh[i + 1], sa = str[a] + SD * gauss(), sb = str[b] + SD * gauss();
+        F[a] += sa; F[b] += sb;
+        if (CL.kind === "h2h") { const ga = goals(sa), gb = goals(sb); if (ga > gb) P[a] += 3; else if (gb > ga) P[b] += 3; else { P[a]++; P[b]++; } }
+      }
+      if (sh.length % 2) F[sh[sh.length - 1]] += str[sh[sh.length - 1]];
+    }
+    const key = t => CL.kind === "h2h" ? P[t] * 1e4 + F[t] : F[t];
+    const rank = T.slice().sort((a, b) => key(b) - key(a));
+    rank.forEach((t, i) => { sum[t] += CL.kind === "h2h" ? P[t] : F[t]; posSum[t] += i + 1; if (i === 0) first[t]++; if (i < 3) top3[t]++; });
+  }
+  const rows = T.map(t => ({ t, exp: sum[t] / N, pos: posSum[t] / N, first: first[t] / N, top3: top3[t] / N, str: str[t] })).sort((a, b) => a.pos - b.pos);
+  const unit = CL.kind === "h2h" ? "Punti" : "Fantapunti";
+  const proj = `<div class="scroll"><table class="tbl cl-tbl"><thead><tr><th>Squadra</th><th class="n">Forza rosa</th><th class="n">${unit} a fine anno</th><th class="n">Posizione media</th><th class="n">Primo posto</th><th class="n">Podio</th></tr></thead>
+    <tbody>${rows.map((x, i) => `<tr class="${x.t === LEGA.me ? "me" : ""}"><td><b>${i + 1}. ${esc(x.t)}</b></td><td class="n">${f1(x.str)}</td><td class="n"><b>${Math.round(x.exp)}</b></td><td class="n">${f1(x.pos)}</td><td class="n">${pct(x.first)}</td><td class="n">${pct(x.top3)}</td></tr>`).join("")}</tbody></table></div>`;
+  const pr = $("#cl-proj");
+  if (pr && el.dataset.kind === CL.kind && el.dataset.teams === T.join("|")) { pr.innerHTML = proj; return; }
+  el.dataset.kind = CL.kind; el.dataset.teams = T.join("|");
+  const missing = !T.some(t => (CL.kind === "h2h" ? pts : fp)[t] != null);
+  el.innerHTML = `
+    <div class="cl-set">
+      <label>Tipo di lega <select id="cl-kind"><option value="h2h"${CL.kind === "h2h" ? " selected" : ""}>Scontri diretti</option><option value="tot"${CL.kind === "tot" ? " selected" : ""}>Punti totali</option></select></label>
+      <label>Giornate rimaste <input type="number" id="cl-left" min="0" max="38" value="${left}"></label>
+    </div>
+    <details class="card cl-now"${missing ? " open" : ""}><summary>Classifica di oggi <span class="muted small">scrivi i punti dalla classifica di Leghe</span></summary>
+      <div class="cl-in">${T.map(t => `<div class="cl-row"><b>${esc(t)}</b>${CL.kind === "h2h" ? `<label>Punti <input class="mini" type="number" data-cl="pts" data-t="${esc(t)}" value="${pts[t] ?? ""}"></label>` : ""}<label>Fantapunti <input class="mini" type="number" step="0.5" data-cl="fp" data-t="${esc(t)}" value="${fp[t] ?? ""}"></label></div>`).join("")}</div>
+    </details>
+    <div id="cl-proj">${proj}</div>
+    <p class="muted small">La forza della rosa sono i punti attesi a giornata del suo undici migliore, da fantamedia, minuti giocati e forma. Il calendario della lega non è nel file, quindi ogni giornata simuliamo un avversario a caso, ${N} volte.</p>`;
+}
+function bindMarket() {
+  const mk = $("#mercato"); if (!mk) return;
+  mk.addEventListener("change", e => {
+    const t = e.target;
+    if (t.name === "mk-mode") MK.mode = t.value;
+    else if (t.id === "mk-budget") MK.budget = Math.max(0, parseInt(t.value) || 0);
+    else if (t.id === "mk-rounds") MK.rounds = clamp(parseInt(t.value) || 1, 1, 5);
+    else if (t.id === "mk-role") MK.role = t.value;
+    else return;
+    store.set("ff-mercato", MK); syncMarketForm(); renderMarket();
+  });
+  const cl = $("#classifica");
+  cl.addEventListener("change", e => {
+    const t = e.target;
+    if (t.dataset.cl) { (LEGA[t.dataset.cl] ||= {})[t.dataset.t] = t.value === "" ? null : +t.value; store.set("ff-lega", LEGA); renderStandings(); renderMarket(); return; }
+    if (t.id === "cl-kind") CL.kind = t.value; else if (t.id === "cl-left") CL.left = clamp(parseInt(t.value) || 0, 0, 38); else return;
+    store.set("ff-classifica", CL); renderStandings();
+  });
+  for (const id of ["#mercato", "#classifica"]) $(id).addEventListener("click", e => { const a = e.target.closest("[data-card]"); if (a) { e.preventDefault(); openCard2(a.dataset.card, a); } });
+  syncMarketForm();
+}
+function syncMarketForm() {
+  document.querySelectorAll('input[name="mk-mode"]').forEach(r => r.checked = r.value === MK.mode);
+  $("#mk-budget").value = MK.budget; $("#mk-rounds").value = MK.rounds; $("#mk-role").value = MK.role;
+  $("#mk-budget-w").hidden = MK.mode !== "crediti"; $("#mk-rounds-w").hidden = MK.mode !== "draft";
+}
+// scheda anche per giocatori fuori dalla tua rosa
+let EXTRA = [];
+function openCard2(key, opener) {
+  const all = (LAST && LAST.list) || [];
+  if (!all.find(y => y.p.key === key) && !EXTRA.find(y => y.p.key === key)) {
+    const q = PL.find(q => q.id === key); if (q) { const p = { ...q, key: q.id }, e = evaluate(p); EXTRA.push({ p, e, conf: schier(p, e) }); }
+  }
+  openCard(key, opener);
+}
 }
