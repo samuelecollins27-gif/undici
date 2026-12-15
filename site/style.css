@@ -344,3 +344,17 @@ details.rules-box>.rules{padding:0 14px 14px}
 label.lega-in{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;max-width:560px}
 label.lega-in b{font:900 22px/1.1 var(--disp)}
 #lega-me{min-width:280px}
+
+/* ---- indice di schierabilità ---- */
+.tier{display:inline-block;font:700 11px/1.5 Figtree,sans-serif;padding:0 7px;border-radius:99px;white-space:nowrap}
+.tier.s{background:light-dark(#dff3e6,#173d2a);color:var(--ok)}
+.tier.v{background:light-dark(#fff1c7,#3b3214);color:light-dark(#7a5b00,#ffd96b)}
+.tier.p{background:light-dark(#fde1e4,#40121b);color:var(--bad)}
+.fig .lab{display:block;margin:2px 0 1px}
+.fig .tier.s{background:#dff3e6;color:#17703f}.fig .tier.v{background:#fff1c7;color:#7a5b00}.fig .tier.p{background:#fde1e4;color:#b81f33}
+.duel-num .of{font-size:.45em;opacity:.6;margin-left:2px}
+.fac{list-style:none;margin:6px 0 4px;padding:0;display:grid;gap:6px}
+.fac li{display:grid;grid-template-columns:22px 110px minmax(0,1fr);align-items:baseline;gap:8px}
+.fac .fa{font-size:13px;text-align:center}
+.fac .up .fa{color:var(--ok)}.fac .down .fa{color:var(--bad)}.fac .eq .fa{color:var(--mute)}
+@media(max-width:600px){.fig .lab{display:block}.fig .tier{font-size:9px;padding:0 5px}}

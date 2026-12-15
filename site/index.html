@@ -69,7 +69,7 @@
     <div class="rosa-bar">
       <label for="rosa-sort">Ordina per</label>
       <select id="rosa-sort">
-        <option value="conf">Consiglio</option><option value="fm">Fantamedia</option><option value="mv">Media voto</option><option value="gf">Gol</option><option value="ass">Assist</option><option value="xg">xG</option><option value="xa">xA</option><option value="pv">Presenze</option><option value="pp">Probabilità di giocare</option>
+        <option value="conf">Indice di schierabilità</option><option value="fm">Fantamedia</option><option value="mv">Media voto</option><option value="gf">Gol</option><option value="ass">Assist</option><option value="xg">xG</option><option value="xa">xA</option><option value="pv">Presenze</option><option value="pp">Probabilità di giocare</option>
       </select>
       <button class="btn ghost sm" id="rosa-all" type="button">Apri tutti</button>
     </div>
@@ -159,7 +159,7 @@
         <li><b>Gol e assist</b>: gol e assist a partita in stagione, mescolati con gli xG quando ci sono, e moltiplicati per quanto è facile la partita: difesa avversaria, attacco della propria squadra, casa o trasferta.</li>
         <li><b>Malus</b>: ammonizioni, espulsioni e rigori sbagliati con la frequenza stagionale del giocatore. Per i portieri, gol subiti attesi e rigori parati.</li>
         <li><b>Probabilità di giocare</b>: la percentuale di titolarità delle probabili formazioni di Fantacalcio.it. Se la cambi a mano: titolare 92%, ballottaggio 55%, panchina 20%, fuori 0%. Senza probabili, dalle presenze in stagione.</li>
-        <li><b>Percentuale di consiglio</b>: per ogni giocatore stimiamo il rendimento della partita, moltiplicato per la probabilità che giochi. Poi lo confrontiamo con il compagno di ruolo più vicino: chi è nell'undici lo confrontiamo con il primo escluso, chi è in panchina con l'ultimo dentro. 50% vuol dire testa a testa, sopra il 50% è da schierare, sotto è meglio lasciarlo fuori.</li>
+        <li><b>Indice di schierabilità (0-100)</b>: per ogni giocatore stimiamo i punti attesi della giornata (voto, bonus e malus attesi, avversario, casa o trasferta, quote, forma, xG e xA) tenendo conto della probabilità che giochi. Poi lo confrontiamo con tutti i titolari probabili del suo ruolo in Serie A: 50 è il titolare tipico, 80 vuol dire meglio dell'80% di loro. Da 60 in su schieralo, tra 40 e 60 valuta, sotto 40 è da panchina. Non dipende dagli altri giocatori della tua rosa.</li>
         <li><b>Modulo</b>: scegliamo quello, tra i moduli ammessi, in cui i titolari rendono di più nel complesso, contando anche modificatore difesa e capitano.</li>
       </ul>
     </details>
