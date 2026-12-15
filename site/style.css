@@ -185,3 +185,7 @@ input[type=search]:focus,textarea:focus,select:focus,input[type=number]:focus{bo
 .ab.inf svg{width:11px;height:11px;fill:var(--red)}
 .ab.squ{width:11px;height:15px;border-radius:2px;background:var(--red);transform:rotate(8deg)}
 .bad-t{color:var(--bad);font-weight:700}
+
+.fig .lab{font-size:10px;color:#53627c;margin-top:-2px}
+.it .s small{display:block;font:500 11px Figtree;color:var(--mute)}
+@media(max-width:600px){.fig .lab{display:none}}
