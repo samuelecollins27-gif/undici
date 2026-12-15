@@ -105,7 +105,10 @@ function evaluate(p) {
     gpm = pv ? 0.5 * gpm + 0.5 * xgpm : xgpm;
   }
   let apm = ((p.ass || 0) + b.a * K) / (pv + K);
-  if (p.kp != null && p.kpMin > 90) { // circa 1 passaggio chiave su 8 diventa assist
+  if (p.xa != null && p.xaMin > 90) { // assist attesi (xA) da FotMob
+    const xapm = (p.xa / (p.xaMin / 90)) * 0.85;
+    apm = pv ? 0.5 * apm + 0.5 * xapm : xapm;
+  } else if (p.kp != null && p.kpMin > 90) { // circa 1 occasione creata su 8 diventa assist
     const kpa = (p.kp / (p.kpMin / 90)) * 0.12 * 0.85;
     apm = pv ? 0.6 * apm + 0.4 * kpa : kpa;
   }
@@ -315,7 +318,7 @@ function openCard(key, opener) {
         ${d ? `<div><div class="k">Partita</div><div><span class="chip ${d.lvl}">${LVL[d.lvl]}</span></div><div class="muted small">vittoria ${pct(m.w)}</div></div>` : ""}</div>
       <h4>Perché</h4><ul class="cd-why">${why.map(w => `<li>${w}</li>`).join("")}</ul>
       <h4>Stagione</h4>
-      <div class="cd-stats">${stat("Presenze", nd(p.pv))}${stat("Media voto", p.mv ? f2(p.mv) : nd(null))}${stat("Fantamedia", p.fm ? f2(p.fm) : nd(null))}${stat("Gol", nd(p.gf))}${stat("Assist", nd(p.ass))}${stat("Rigori", p.rigT ? `${p.rigS || 0}/${p.rigT}` : "0")}${stat("Ammonizioni", nd(p.amm))}${stat("Espulsioni", nd(p.esp))}${p.role === "P" ? stat("Gol subiti", nd(p.gs)) + stat("Rigori parati", nd(p.rp)) : ""}${stat("xG", p.xg != null ? f1(p.xg) : nd(null), "Gol attesi in stagione")}${stat("Passaggi chiave", nd(p.kp), "Passaggi che portano a un tiro")}</div>
+      <div class="cd-stats">${stat("Presenze", nd(p.pv))}${stat("Media voto", p.mv ? f2(p.mv) : nd(null))}${stat("Fantamedia", p.fm ? f2(p.fm) : nd(null))}${stat("Gol", nd(p.gf))}${stat("Assist", nd(p.ass))}${stat("Rigori", p.rigT ? `${p.rigS || 0}/${p.rigT}` : "0")}${stat("Ammonizioni", nd(p.amm))}${stat("Espulsioni", nd(p.esp))}${p.role === "P" ? stat("Gol subiti", nd(p.gs)) + stat("Rigori parati", nd(p.rp)) : ""}${stat("xG", p.xg != null ? f1(p.xg) : nd(null), "Gol attesi in stagione")}${stat("xA", p.xa != null ? f1(p.xa) : nd(null), "Assist attesi in stagione")}${stat("Occasioni create", nd(p.kp), "Passaggi che portano a un tiro")}${stat("Minuti", nd(p.xgMin), "Minuti giocati in Serie A")}</div>
     </div>`;
   const dlg = $("#card-dlg"); dlg.showModal(); $("#card-x").focus();
   $("#card-x").onclick = () => dlg.close();
@@ -444,7 +447,7 @@ function renderWhy(best) {
       <span class="muted small">${m ? (m.home ? "in casa con " : "in trasferta a ") + esc(m.opp) : ""}</span></div>
       <div class="s">${confTxt(x.conf)}<small>consigliato</small></div>
       <div class="d">${diff(p, e)} · vittoria ${pct(m.w)} · gioca al ${pct(e.pp)}${p.role === "P" || p.role === "D" ? ` · porta inviolata ${pct(e.cs)}` : ` · gol attesi ${f2(e.xG)}`}${p.rigorista ? " · rigorista" : ""}</div>
-      <div class="bk"><span>MV <b>${p.mv ? f2(p.mv) : "–"}</b></span><span>FM <b>${p.fm ? f2(p.fm) : "–"}</b></span><span>Gol <b>${p.gf ?? 0}</b></span><span>Assist <b>${p.ass ?? 0}</b></span><span>Presenze <b>${p.pv ?? "–"}</b></span>${p.xg != null ? `<span>xG <b>${f1(p.xg)}</b></span>` : ""}${p.kp != null ? `<span>Passaggi chiave <b>${p.kp}</b></span>` : ""}</div></div>`;
+      <div class="bk"><span>MV <b>${p.mv ? f2(p.mv) : "–"}</b></span><span>FM <b>${p.fm ? f2(p.fm) : "–"}</b></span><span>Gol <b>${p.gf ?? 0}</b></span><span>Assist <b>${p.ass ?? 0}</b></span><span>Presenze <b>${p.pv ?? "–"}</b></span>${p.xg != null ? `<span>xG <b>${f1(p.xg)}</b></span>` : ""}${p.xa != null ? `<span>xA <b>${f1(p.xa)}</b></span>` : ""}${p.kp != null ? `<span>Occasioni create <b>${p.kp}</b></span>` : ""}</div></div>`;
   }).join("");
 }
 function renderBench(best, list) {
@@ -497,7 +500,7 @@ function renderSources() {
   const d = new Date(DATA.updated);
   $("#upd").textContent = `Ultimo aggiornamento: ${d.toLocaleString("it-IT", { dateStyle: "long", timeStyle: "short" })}. I dati si aggiornano da soli ogni giorno.` + (DATA.seed ? " Questi sono i dati iniziali inseriti a mano." : "");
   const s = DATA.sources || {};
-  const names = { fixtures: "Calendario e risultati", stats: "Voti, fantamedie, gol e cartellini", xg: "Expected goals", kp: "Passaggi chiave", lineups: "Probabili formazioni, infortunati e squalificati", votes: "Voti delle giornate giocate (storico)" };
+  const names = { fixtures: "Calendario e risultati", stats: "Voti, fantamedie, gol e cartellini", xg: "Expected goals", kp: "Assist attesi e occasioni create", lineups: "Probabili formazioni, infortunati e squalificati", votes: "Voti delle giornate giocate (storico)" };
   $("#src").innerHTML = Object.entries(names).map(([k, n]) => { const x = s[k] || {}; return `<li><b><span class="dot${x.ok ? "" : " ko"}"></span>${n}</b><span class="muted small">${x.url ? `<a href="${esc(x.url)}" rel="noopener">${esc(x.name || x.url)}</a>` : esc(x.name || "non disponibile")}${x.note ? " · " + esc(x.note) : ""}</span></li>`; }).join("");
 }
 

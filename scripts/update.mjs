@@ -121,6 +121,21 @@ function psRows(html, forceTeam) {
   }
   return rows;
 }
+/* ---------- xG, xA e occasioni create per tutti (FotMob, json pubblici delle statistiche di lega) ---------- */
+async function fotmob() {
+  const page = await get("https://www.fotmob.com/leagues/55/stats/serie");
+  const season = (page.match(/data\.fotmob\.com\/stats\/55\/season\/(\d+)\//) || [])[1];
+  if (!season) throw new Error("stagione FotMob non trovata");
+  const list = async st => {
+    const j = JSON.parse(await get(`https://data.fotmob.com/stats/55/season/${season}/${st}.json`));
+    return (j.TopLists?.[0]?.StatList || []).map(r => ({ raw: r.ParticipantName, team: team(r.TeamName), minutes: r.MinutesPlayed, v: r.StatValue }));
+  };
+  const [mins, xg, xa, cc] = [await list("mins_played"), await list("expected_goals"), await list("expected_assists"), await list("total_att_assist")];
+  if (mins.length < 100) throw new Error("elenco minuti FotMob troppo corto (" + mins.length + ")");
+  log("fotmob stagione", season, "minuti", mins.length, "xg", xg.length, "xa", xa.length, "occasioni", cc.length);
+  return { url: "https://www.fotmob.com/leagues/55/stats/serie", mins, xg, xa, cc };
+}
+
 async function xg(stat = "xg") {
   const url = "https://playerstats.football/serie-a/stats/" + stat;
   const html = await get(url); await saveRaw(stat + ".html", html);
@@ -212,19 +227,34 @@ async function main() {
     return cand.sort((a, b) => (b.pv || 0) - (a.pv || 0))[0];
   };
 
-  try {
-    const x = await xg("xg"); let n = 0;
-    for (const p of players) { p.xg = null; p.xgMin = null; }
-    for (const r of x.rows) { const p = findP(r.team, r.raw); if (p) { p.xg = r.xg; p.xgMin = r.minutes; n++; } }
-    ok("xg", "playerstats.football", x.url, `${n} giocatori abbinati`);
-  } catch (e) { ko("xg", e); }
-
-  try {
-    const x = await xg("key-passes"); let n = 0;
-    for (const p of players) { p.kp = null; p.kpMin = null; }
-    for (const r of x.rows) { const p = findP(r.team, r.raw); if (p) { p.kp = r.xg; p.kpMin = r.minutes; n++; } }
-    ok("kp", "playerstats.football", x.url, `${n} giocatori abbinati`);
-  } catch (e) { ko("kp", e); }
+  for (const p of players) { p.xg = p.xgMin = p.xa = p.xaMin = p.kp = p.kpMin = null; }
+  let fm = null;
+  try { fm = await fotmob(); } catch (e) { log("fotmob", e.message); }
+  if (fm) {
+    // chi ha giocato ma non compare in una classifica ha valore 0
+    const cnt = { xg: 0, xa: 0, kp: 0 };
+    const val = (lst) => { const m = new Map(); for (const r of lst) { const p = findP(r.team, r.raw); if (p) m.set(p, r.v); } return m; };
+    const vx = val(fm.xg), va = val(fm.xa), vc = val(fm.cc);
+    for (const r of fm.mins) {
+      const p = findP(r.team, r.raw); if (!p || p.xgMin != null) continue;
+      p.xgMin = p.xaMin = p.kpMin = r.minutes;
+      p.xg = vx.get(p) ?? 0; p.xa = va.get(p) ?? 0; p.kp = vc.get(p) ?? 0;
+      cnt.xg++;
+    }
+    ok("xg", "FotMob", fm.url, `${cnt.xg} giocatori abbinati (xG, xA, occasioni create)`);
+    ok("kp", "FotMob", fm.url, `occasioni create per ${cnt.xg} giocatori`);
+  } else {
+    try {
+      const x = await xg("xg"); let n = 0;
+      for (const r of x.rows) { const p = findP(r.team, r.raw); if (p) { p.xg = r.xg; p.xgMin = r.minutes; n++; } }
+      ok("xg", "playerstats.football", x.url, `${n} giocatori abbinati (solo i primi 50)`);
+    } catch (e) { ko("xg", e); }
+    try {
+      const x = await xg("key-passes"); let n = 0;
+      for (const r of x.rows) { const p = findP(r.team, r.raw); if (p) { p.kp = r.xg; p.kpMin = r.minutes; n++; } }
+      ok("kp", "playerstats.football", x.url, `${n} giocatori abbinati (solo i primi 50)`);
+    } catch (e) { ko("kp", e); }
+  }
 
   try {
     const l = await lineups(); let n = 0;
