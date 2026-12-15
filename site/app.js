@@ -601,6 +601,7 @@ function bind() {
     $("#opp-msg").textContent = `${res.found.length} giocatori importati.` + (res.miss.length ? ` Non trovati: ${res.miss.join(", ")}.` : "");
     renderDuel();
   });
+  $("#opp-file").addEventListener("change", async e => { const f = e.target.files[0]; if (!f) return; $("#opp-t").value = await f.text(); $("#opp-go").click(); e.target.value = ""; });
   $("#opp-clear").addEventListener("click", () => { OPP = []; store.set("ff-rosa-opp", OPP); $("#opp-msg").textContent = ""; renderDuel(); });
   $("#sample").addEventListener("click", () => { ROSA = []; for (const s of SAMPLE) { const [n, t] = s.split("|"); const p = findByText(n + ", " + t); if (p) addPlayer(p); } saveRosa(); render(); });
   $("#clear").addEventListener("click", () => { ROSA = []; saveRosa(); render(); });
