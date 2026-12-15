@@ -106,8 +106,7 @@ async function stats() {
 }
 
 /* ---------- xG (playerstats.football, primi giocatori per xG) ---------- */
-// playerstats.football: la classifica di lega mostra solo i primi 50,
-// quindi leggiamo anche la pagina di ogni squadra (/serie-a/<squadra>/<stat>)
+// playerstats.football: la classifica di lega mostra solo i primi 50 (le pagine squadra hanno i valori a pagamento)
 function psRows(html, forceTeam) {
   const rows = [];
   for (const tr of html.match(/<tr[\s\S]*?<\/tr>/gi) || []) {
@@ -122,43 +121,12 @@ function psRows(html, forceTeam) {
   }
   return rows;
 }
-// pagina squadra: una riga per giocatore, una cella per partita con data-minutes e data-no (valore)
-function psTeamRows(html, tm) {
-  const chunks = html.split(/class="stat player-stat-row/).slice(1);
-  const cnt = {};
-  for (const m of html.matchAll(/data-minutes="\d+"\s+data-no="[\d.]+"\s+data-league="(\d+)"/g)) cnt[m[1]] = (cnt[m[1]] || 0) + 1;
-  const lg = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0]?.[0];
-  const rows = [];
-  if (!globalThis.__dbg) { globalThis.__dbg = 1; for (const c of chunks.slice(0, 4)) { const nm = c.match(/\/player\/\d+"[^>]*>([\s\S]*?)<\/a>/); const av = [...c.matchAll(/class="[^"]*(player-stat-avg|player-stat-p)[^"]*"([^>]*)>([\s\S]*?)<\/div>/g)].map(m => m[1] + m[2] + "=>" + m[3]); log("DBGC", tm, nm && txt(nm[1].replace(/<svg[\s\S]*?<\/svg>/g, "")), JSON.stringify(c.slice(0, 200)).replace(/\s+/g, " "), JSON.stringify(av).replace(/\s+/g, " ").slice(0, 900)); } }
-  for (const c of chunks) {
-    const nm = c.match(/href="(?:https:\/\/playerstats\.football)?\/player\/\d+"[^>]*>([\s\S]*?)<\/a>/i);
-    if (!nm) continue;
-    const raw = txt(nm[1].replace(/<svg[\s\S]*?<\/svg>/g, ""));
-    let minutes = 0, x = 0;
-    for (const m of c.matchAll(/data-minutes="(\d+)"\s+data-no="([\d.]+)"\s+data-league="(\d+)"/g)) if (m[3] === lg) { minutes += +m[1]; x += +m[2]; }
-    if (raw && minutes > 0) rows.push({ raw, team: tm, minutes, xg: Math.round(x * 100) / 100 });
-  }
-  return rows;
-}
 async function xg(stat = "xg") {
   const url = "https://playerstats.football/serie-a/stats/" + stat;
   const html = await get(url); await saveRaw(stat + ".html", html);
   const rows = psRows(html);
   if (rows.length < 10) throw new Error("tabella " + stat + " non riconosciuta (" + rows.length + " righe)");
-  const slugs = new Map();
-  for (const m of html.matchAll(/href="https:\/\/playerstats\.football\/serie-a\/([a-z0-9-]+)"[^>]*>([\s\S]*?)<\/a>/gi)) if (!/^stats$/.test(m[1])) slugs.set(m[1], team(txt(m[2])));
-  const seen = new Set(rows.map(r => r.team + "|" + r.raw));
-  let teamsOk = 0; const cmp = [];
-  for (const [sl, tm] of slugs) {
-    try {
-      const h = await get(`https://playerstats.football/serie-a/${sl}/${stat}`);
-      const rs = psTeamRows(h, tm); if (rs.length) teamsOk++;
-
-      for (const r of rs) { const k = r.team + "|" + r.raw; if (!seen.has(k)) { seen.add(k); rows.push(r); } else if (cmp.length < 4) cmp.push([r.raw, r.minutes, r.xg, rows.find(q => q.team + "|" + q.raw === k)]); }
-    } catch (e) { log(stat, sl, e.message); }
-    await new Promise(r => setTimeout(r, 300));
-  }
-  log(stat, "righe", rows.length, "squadre lette", teamsOk, "di", slugs.size, "es.", JSON.stringify(rows.slice(-2)), "confronto", JSON.stringify(cmp));
+  log(stat, "righe", rows.length);
   return { url, rows };
 }
 
