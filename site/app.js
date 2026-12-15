@@ -7,7 +7,7 @@ const ROLE_NAME = { P: "Portieri", D: "Difensori", C: "Centrocampisti", A: "Atta
 // valori di default Leghe Fantacalcio (classic)
 const DEFAULTS = {
   bm: { gol: 3, ass: 1, amm: -0.5, esp: -1, rigSb: -3, rigPar: 3, golSub: -1, cs: 1 },
-  cs: true, md: true, cap: "leghe", home: 1.12, mods: MODULES.slice()
+  cs: true, md: true, odds: true, cap: "leghe", home: 1.12, mods: MODULES.slice()
 };
 const BM_LABELS = [["gol", "Gol segnato (anche su rigore)"], ["ass", "Assist"], ["amm", "Ammonizione"], ["esp", "Espulsione"], ["rigSb", "Rigore sbagliato"], ["rigPar", "Rigore parato"], ["golSub", "Gol subito (portiere)"], ["cs", "Porta imbattuta (portiere)"]];
 // modificatore difesa standard e modificatore capitano Leghe
@@ -70,11 +70,16 @@ function buildContext() {
   for (const f of DATA.fixtures) {
     if (f.round !== DATA.round) continue;
     const H = S.home || 1;
-    const lh = clamp(avg * rate(f.home, "gf") * rate(f.away, "ga") * H, 0.2, 4.5);
-    const la = clamp(avg * rate(f.away, "gf") * rate(f.home, "ga") / H, 0.2, 4.5);
+    let lh = clamp(avg * rate(f.home, "gf") * rate(f.away, "ga") * H, 0.2, 4.5);
+    let la = clamp(avg * rate(f.away, "gf") * rate(f.home, "ga") / H, 0.2, 4.5);
+    const mlh = lh, mla = la;
+    // quote dei bookmaker: pesano per il 60% (di solito sono più precise del solo modello statistico)
+    const o = S.odds !== false && f.odds;
+    if (o) { lh = 0.4 * lh + 0.6 * o.lh; la = 0.4 * la + 0.6 * o.la; }
     let w = 0, d = 0, l = 0;
     for (let i = 0; i < 10; i++) for (let j = 0; j < 10; j++) { const p = pois(lh, i) * pois(la, j); if (i > j) w += p; else if (i === j) d += p; else l += p; }
-    const g = { f, lh, la, w, d, l };
+    if (o) { w = 0.4 * w + 0.6 * o.h; d = 0.4 * d + 0.6 * o.d; l = 0.4 * l + 0.6 * o.a; }
+    const g = { f, lh, la, w, d, l, mlh, mla, odds: o || null };
     games[f.home] = { g, home: true, opp: f.away, xf: lh, xa: la, w, d, l, date: f.date };
     games[f.away] = { g, home: false, opp: f.home, xf: la, xa: lh, w: l, d, l: w, date: f.date };
   }
@@ -318,6 +323,7 @@ function openCard(key, opener) {
   if (p.abs) why.push(`${ABS[p.abs]} secondo le ultime notizie: per questo è a 0%.`);
   else if (m) {
     why.push(`${d.lvl === "e" ? "Partita favorevole" : d.lvl === "h" ? "Partita complicata" : "Partita equilibrata"} ${m.home ? "in casa contro" : "in trasferta contro"} ${esc(m.opp)}: ${d.detail.map(x => x.replace(/\.$/, "")).join("; ")}.`);
+    if (m.g.odds) { const o = m.g.odds, hw = m.home ? o.h : o.a, q = m.home ? o.q[0] : o.q[2]; why.push(`Bookmaker: vittoria di ${esc(p.team)} quotata ${f2(q)}, cioè ${pct(hw)}. Le quote pesano per il 60% sulle probabilità della partita.`); }
     why.push(p.titP != null || p.lineup ? `Probabili formazioni: gioca al ${pct(e.pp)}${p.lineup === "dub" ? ", è in ballottaggio" : p.lineup === "pan" ? ", parte dalla panchina" : ""}.` : `Probabilità di giocare stimata dalle presenze: ${pct(e.pp)}.`);
     if (p.role === "P" || p.role === "D") why.push(`Porta inviolata nel ${pct(e.cs)} dei casi.`);
     else why.push(`Gol attesi in questa partita: ${f2(e.xG)}, assist attesi: ${f2(e.xA)}.`);
@@ -510,7 +516,8 @@ function renderFixtures() {
   $("#fx").innerHTML = out.map(g => `<div class="m"><div class="t"><span>${esc(g.f.home)}</span><span class="xg">${f1(g.lh)} – ${f1(g.la)}</span><span>${esc(g.f.away)}</span></div>
     <div class="dt">${esc(fmt(g.f.date))} · gol attesi</div>
     <div class="pb" role="img" aria-label="Vittoria ${esc(g.f.home)} ${pct(g.w)}, pareggio ${pct(g.d)}, vittoria ${esc(g.f.away)} ${pct(g.l)}"><div class="w" style="width:${g.w * 100}%">${pct(g.w)}</div><div class="d" style="width:${g.d * 100}%">${pct(g.d)}</div><div class="l" style="width:${g.l * 100}%">${pct(g.l)}</div></div>
-    <div class="frm"><span>${form(g.f.home)}</span><span>${form(g.f.away)}</span></div></div>`).join("") || `<p class="muted">Nessuna partita trovata per la prossima giornata.</p>`;
+    <div class="frm"><span>${form(g.f.home)}</span><span>${form(g.f.away)}</span></div>
+    ${g.odds ? `<div class="odds" title="Media delle quote dei principali bookmaker">Quote <span>1 <b>${f2(g.odds.q[0])}</b></span><span>X <b>${f2(g.odds.q[1])}</b></span><span>2 <b>${f2(g.odds.q[2])}</b></span>${g.odds.o25 ? `<span>Over 2,5 <b>${f2(g.odds.o25)}</b></span>` : ""}</div>` : ""}</div>`).join("") || `<p class="muted">Nessuna partita trovata per la prossima giornata.</p>`;
 }
 
 function renderSources() {
@@ -533,7 +540,7 @@ function renderHeader() {
 function renderSettings() {
   $("#bm").innerHTML = BM_LABELS.map(([k, l]) => `<label>${l}<input type="number" step="0.5" data-bm="${k}" value="${S.bm[k]}"></label>`).join("");
   $("#mods").innerHTML = MODULES.map(m => `<label><input type="checkbox" data-mod="${m}"${S.mods.includes(m) ? " checked" : ""}>${m}</label>`).join("");
-  $("#o-cs").checked = S.cs; $("#o-md").checked = S.md; $("#o-cap").value = S.cap; $("#o-home").value = S.home;
+  $("#o-cs").checked = S.cs; $("#o-odds").checked = S.odds !== false; $("#o-md").checked = S.md; $("#o-cap").value = S.cap; $("#o-home").value = S.home;
   capHelp();
 }
 function capHelp() {
@@ -621,6 +628,7 @@ function bind() {
   $("#bm").addEventListener("input", e => { const k = e.target.dataset.bm; if (!k) return; const v = parseFloat(e.target.value); if (!isNaN(v)) { S.bm[k] = v; saveSettings(); } });
   $("#mods").addEventListener("change", e => { const m = e.target.dataset.mod; if (!m) return; S.mods = MODULES.filter(x => x === m ? e.target.checked : S.mods.includes(x)); saveSettings(); });
   $("#o-cs").addEventListener("change", e => { S.cs = e.target.checked; saveSettings(); });
+  $("#o-odds").addEventListener("change", e => { S.odds = e.target.checked; saveSettings(); });
   $("#o-md").addEventListener("change", e => { S.md = e.target.checked; saveSettings(); });
   $("#o-cap").addEventListener("change", e => { S.cap = e.target.value; capHelp(); saveSettings(); });
   $("#o-home").addEventListener("input", e => { const v = parseFloat(e.target.value); if (v >= 1 && v <= 1.4) { S.home = v; saveSettings(); } });

@@ -229,3 +229,5 @@ input[type=search]:focus,textarea:focus,select:focus,input[type=number]:focus{bo
 .st span{font-size:13px;color:var(--mute)}.st b{font:900 22px var(--disp)}
 .it{cursor:pointer}.tbl .pn b{cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
 .chip.e,.chip.m,.chip.h{line-height:1.5}
+.m .odds{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:8px;font-size:.8rem;color:var(--muted,#5b6577)}
+.m .odds b{color:inherit;font-weight:700;font-variant-numeric:tabular-nums}

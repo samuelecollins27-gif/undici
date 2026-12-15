@@ -197,6 +197,43 @@ async function votes() {
 }
 
 /* ---------- unione ---------- */
+/* ---------- quote dei bookmaker (football-data.co.uk: media di Bet365, Pinnacle, Betfair, bwin e altri) ---------- */
+function poisP(l, k) { let p = Math.exp(-l); for (let i = 1; i <= k; i++) p *= l / i; return p; }
+function probs(lh, la) {
+  let h = 0, d = 0, a = 0, o = 0;
+  for (let i = 0; i < 11; i++) for (let j = 0; j < 11; j++) { const p = poisP(lh, i) * poisP(la, j); if (i > j) h += p; else if (i === j) d += p; else a += p; if (i + j > 2) o += p; }
+  return { h, d, a, o };
+}
+// gol attesi per squadra che riproducono le quote (1X2 e over/under 2,5)
+function fitGoals(m) {
+  let best = null;
+  for (let lh = 0.2; lh <= 4; lh += 0.02) for (let la = 0.2; la <= 4; la += 0.02) {
+    const q = probs(lh, la), e = (q.h - m.h) ** 2 + (q.a - m.a) ** 2 + (q.d - m.d) ** 2 + (m.o != null ? (q.o - m.o) ** 2 : 0);
+    if (!best || e < best.e) best = { e, lh, la };
+  }
+  return { lh: Math.round(best.lh * 100) / 100, la: Math.round(best.la * 100) / 100 };
+}
+async function odds() {
+  const url = "https://www.football-data.co.uk/fixtures.csv";
+  const csv = await get(url); await saveRaw("odds.csv", csv);
+  const lines = csv.replace(/^﻿/, "").split(/\r?\n/).filter(Boolean);
+  const head = lines[0].split(",");
+  const col = k => head.indexOf(k);
+  const res = {};
+  for (const l of lines.slice(1)) {
+    const c = l.split(","); if (c[0] !== "I1") continue;
+    const num = k => { const v = parseFloat(c[col(k)]); return Number.isFinite(v) && v > 1 ? v : null; };
+    const H = num("AvgH") || num("B365H"), D = num("AvgD") || num("B365D"), A = num("AvgA") || num("B365A");
+    if (!H || !D || !A) continue;
+    const s1 = 1 / H + 1 / D + 1 / A;
+    const O = num("Avg>2.5") || num("B365>2.5"), U = num("Avg<2.5") || num("B365<2.5");
+    const m = { h: 1 / H / s1, d: 1 / D / s1, a: 1 / A / s1, o: O && U ? (1 / O) / (1 / O + 1 / U) : null };
+    const g = fitGoals(m);
+    res[team(c[col("HomeTeam")]) + "|" + team(c[col("AwayTeam")])] = { q: [H, D, A], o25: O, u25: U, h: +m.h.toFixed(3), d: +m.d.toFixed(3), a: +m.a.toFixed(3), ov: m.o != null ? +m.o.toFixed(3) : null, ...g };
+  }
+  return { url, res };
+}
+
 async function main() {
   let prev = {};
   try { prev = JSON.parse(await fs.readFile(OUT, "utf8")); } catch (e) { }
@@ -210,6 +247,19 @@ async function main() {
 
   try { const f = await fixtures(); Object.assign(out, { round: f.round, fixtures: f.fixtures, teams: f.teams }); ok("fixtures", "fixturedownload.com", f.url, `${f.round}ª giornata`); }
   catch (e) { ko("fixtures", e); if (!prev.fixtures) throw e; }
+
+  // quote: le teniamo anche se il file del sito di quote non elenca più la partita
+  try {
+    const o = await odds(); let n = 0;
+    for (const f of out.fixtures) {
+      const k = f.home + "|" + f.away;
+      const old = (prev.fixtures || []).find(x => x.home === f.home && x.away === f.away && x.odds);
+      if (o.res[k]) { f.odds = o.res[k]; n++; } else if (old) f.odds = old.odds;
+    }
+    const tot = out.fixtures.filter(f => f.round === out.round).length, wo = out.fixtures.filter(f => f.round === out.round && f.odds).length;
+    log("quote", Object.keys(o.res).length, "partite nel file, abbinate", n, "giornata", wo, "di", tot, Object.keys(o.res).join(" "));
+    ok("odds", "football-data.co.uk", o.url, wo ? `quote per ${wo} partite su ${tot}` : "quote della giornata non ancora pubblicate");
+  } catch (e) { ko("odds", e); }
 
   let players = prev.players || [];
   try { const s = await stats(); players = s.players; ok("stats", "Fantacalcio.it", s.url, `${players.length} giocatori`); }
@@ -306,6 +356,14 @@ async function main() {
   out.sources = sources;
   await fs.mkdir(path.dirname(OUT), { recursive: true });
   await fs.writeFile(OUT, JSON.stringify(out));
+  // copia dei dati com'erano prima del calcio d'inizio: serve a verificare i consigli quando arrivano i voti
+  const first = out.fixtures.filter(f => f.round === out.round).map(f => +new Date(f.date)).sort((a, b) => a - b)[0];
+  if (first && now.getTime() < first) {
+    await fs.mkdir("site/data/snap", { recursive: true });
+    await fs.writeFile(`site/data/snap/${out.round}.json`, JSON.stringify(out));
+    const idx = "site/data/snap/index.json"; let li = []; try { li = JSON.parse(await fs.readFile(idx, "utf8")); } catch (e) { }
+    if (!li.includes(out.round)) { li.push(out.round); li.sort((a, b) => a - b); await fs.writeFile(idx, JSON.stringify(li)); }
+  }
   log("scritto", OUT, "giornata", out.round, "giocatori", players.length);
   log("fonti", JSON.stringify(sources));
 }
