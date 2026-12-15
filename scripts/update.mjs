@@ -106,10 +106,9 @@ async function stats() {
 }
 
 /* ---------- xG (playerstats.football, primi giocatori per xG) ---------- */
-// classifiche di playerstats.football: xg, key-passes (passaggi chiave)
-async function xg(stat = "xg") {
-  const url = "https://playerstats.football/serie-a/stats/" + stat;
-  const html = await get(url); await saveRaw(stat + ".html", html);
+// playerstats.football: la classifica di lega mostra solo i primi 50,
+// quindi leggiamo anche la pagina di ogni squadra (/serie-a/<squadra>/<stat>)
+function psRows(html, forceTeam) {
   const rows = [];
   for (const tr of html.match(/<tr[\s\S]*?<\/tr>/gi) || []) {
     const nm = tr.match(/href="https:\/\/playerstats\.football\/player\/\d+"[^>]*>([\s\S]*?)<\/a>/i);
@@ -119,9 +118,28 @@ async function xg(stat = "xg") {
     const [mins, tot] = tds.slice(-3);
     const minutes = parseInt(mins.replace(/[^0-9]/g, ""), 10), x = parseFloat(tot);
     if (!Number.isFinite(minutes) || !Number.isFinite(x)) continue;
-    rows.push({ raw: txt(nm[1]), team: tm ? team(txt(tm[1])) : null, minutes, xg: x });
+    rows.push({ raw: txt(nm[1]), team: forceTeam || (tm ? team(txt(tm[1])) : null), minutes, xg: x });
   }
-  if (rows.length < 10) throw new Error("tabella xG non riconosciuta (" + rows.length + " righe)");
+  return rows;
+}
+async function xg(stat = "xg") {
+  const url = "https://playerstats.football/serie-a/stats/" + stat;
+  const html = await get(url); await saveRaw(stat + ".html", html);
+  const rows = psRows(html);
+  if (rows.length < 10) throw new Error("tabella " + stat + " non riconosciuta (" + rows.length + " righe)");
+  const slugs = new Map();
+  for (const m of html.matchAll(/href="https:\/\/playerstats\.football\/serie-a\/([a-z0-9-]+)"[^>]*>([\s\S]*?)<\/a>/gi)) if (!/^stats$/.test(m[1])) slugs.set(m[1], team(txt(m[2])));
+  const seen = new Set(rows.map(r => r.team + "|" + r.raw));
+  let teamsOk = 0;
+  for (const [sl, tm] of slugs) {
+    try {
+      const h = await get(`https://playerstats.football/serie-a/${sl}/${stat}`);
+      const rs = psRows(h, tm); if (rs.length) teamsOk++;
+      for (const r of rs) { const k = r.team + "|" + r.raw; if (!seen.has(k)) { seen.add(k); rows.push(r); } }
+    } catch (e) { log(stat, sl, e.message); }
+    await new Promise(r => setTimeout(r, 300));
+  }
+  log(stat, "righe", rows.length, "squadre lette", teamsOk, "di", slugs.size);
   return { url, rows };
 }
 
