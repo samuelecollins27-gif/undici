@@ -366,3 +366,13 @@ label.lega-in b{font:900 22px/1.1 var(--disp)}
 @media(max-width:600px){.fig .face{width:26px;height:26px}.fig .fr{gap:2px}.cd-head .face.big{width:52px;height:52px}}
 .fig:has(.face) .rl{display:none}
 .fig:has(.face) .arm{left:4px;right:auto}
+/* avviso in alto, versione più sobria */
+.hero h1{font-size:clamp(38px,5.6vw,72px);overflow-wrap:anywhere}
+.hero .sub{font-size:17px;opacity:.85}
+.demo{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin:14px 0 0;padding:12px 12px 12px 16px;border-radius:14px;background:rgba(255,255,255,.1);color:#fff;font-weight:500;max-width:640px;border:1px solid rgba(255,255,255,.18)}
+.demo p{margin:0;flex:1 1 280px;line-height:1.4}
+.demo .demo-btn{flex:none;background:var(--gold,#ffcc29);color:#0b1f44;font-weight:700;text-decoration:none;padding:9px 16px;border-radius:999px;white-space:nowrap}
+.demo .demo-btn:hover{filter:brightness(1.05)}
+.demo .demo-btn:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.demo[hidden]{display:none}
+.hero-head{display:block}.hero .sub{margin:6px 0 0}

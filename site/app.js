@@ -806,8 +806,14 @@ function renderSources() {
 function renderHeader() {
   const dates = DATA.fixtures.filter(f => f.round === DATA.round).map(f => new Date(f.date)).sort((a, b) => a - b);
   const fmt = d => d.toLocaleDateString("it-IT", { day: "numeric", month: "long" });
-  $("#title").textContent = `Chi schierare nella ${DATA.round}ª giornata`;
-  $("#subtitle").textContent = `Serie A ${DATA.season}` + (dates.length ? `, dal ${fmt(dates[0])} al ${fmt(dates[dates.length - 1])}` : "") + ". Regole Leghe Fantacalcio, modalità classic.";
+  $("#title").textContent = `Chi schiero alla ${DATA.round}ª?`;
+  let when = "";
+  if (dates.length) {
+    const a = dates[0], z = dates[dates.length - 1];
+    when = a.getMonth() === z.getMonth() ? `dal ${a.getDate()} al ${fmt(z)}` : `dal ${fmt(a)} al ${fmt(z)}`;
+    if (a.toDateString() === z.toDateString()) when = `il ${fmt(a)}`;
+  }
+  $("#subtitle").textContent = when ? `Si gioca ${when}.` : `Serie A ${DATA.season}`;
   $("#g-title").textContent = `Le partite della ${DATA.round}ª giornata`;
 }
 
