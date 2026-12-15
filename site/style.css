@@ -244,3 +244,5 @@ input[type=search]:focus,textarea:focus,select:focus,input[type=number]:focus{bo
 .cmp thead th:first-child{background:none}
 .cmp tbody th{text-align:left;font-weight:500;color:#5b6577}
 .cmp td.bt{background:#e3f4e8;color:#145c34;font-weight:700}
+.demo{margin:10px 0 0;padding:10px 14px;border-radius:12px;background:var(--gold,#ffcc29);color:#0b1f44;font-weight:600;max-width:60ch}
+.demo a{color:inherit;text-decoration:underline;text-underline-offset:3px}

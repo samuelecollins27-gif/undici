@@ -396,7 +396,9 @@ function openCompare(ka, kb) {
 }
 
 /* ---------- render ---------- */
+let SAMPLE_IDS = new Set();
 function render() {
+  const dm = $("#demo"); if (dm) dm.hidden = !(ROSA.length && SAMPLE_IDS.size && ROSA.every(r => SAMPLE_IDS.has(r.id)));
   const list = rosaPlayers().map(p => ({ p, e: evaluate(p) }));
   const best = optimize(list.filter(x => !x.p.missing));
   renderPitch(best); renderBoard(best); renderWhy(best); renderBench(best, list); renderTable(list, best);
@@ -739,6 +741,7 @@ async function start() {
   }
   PL = DATA.players.filter(p => ROLES.includes(p.role));
   BYID = new Map(PL.map(p => [p.id, p]));
+  for (const s of SAMPLE) { const [n, t] = s.split("|"); const p = findByText(n + ", " + t); if (p) SAMPLE_IDS.add(p.id); }
   if (!Array.isArray(ROSA)) { ROSA = []; for (const s of SAMPLE) { const [n, t] = s.split("|"); const p = findByText(n + ", " + t); if (p) ROSA.push({ id: p.id, name: p.name, team: p.team }); } }
   // ricollega i giocatori salvati se l'id è cambiato con l'aggiornamento dati
   for (const r of [...ROSA, ...OPP]) { const p = resolve(r); if (p && p.id !== r.id) { r.id = p.id; r.name = p.name; } }
