@@ -57,6 +57,7 @@
       <h2>La tua rosa</h2>
       <p>Cerca i giocatori e aggiungili. Cambia lo stato se sai qualcosa che le probabili non dicono ancora: il consiglio si aggiorna subito e la rosa resta salvata in questo browser.</p>
     </div>
+    <div class="lega" id="lega"></div>
     <div class="tools">
       <div class="combo" id="combo">
         <label for="q" class="vh">Cerca un giocatore</label>
@@ -71,7 +72,7 @@
       <label for="paste-t"><b>Importa la rosa da Leghe Fantacalcio.</b> Nell'app esporta la rosa in CSV e caricala con il pulsante qui sotto, oppure copia l'elenco dei giocatori e incollalo qui. Ruoli, squadre, quotazioni e altre scritte vengono ignorati: servono solo i nomi.</label>
       <textarea id="paste-t" rows="8" placeholder="P  Maignan  MIL  18&#10;D  Bremer  JUV  15&#10;A  Martinez L.  INT  35&#10;…"></textarea>
       <label class="sw"><input type="checkbox" id="paste-replace" checked> Sostituisci la rosa attuale</label>
-      <div class="row-btns"><button class="btn" id="paste-go">Importa rosa</button><label class="btn ghost" style="display:inline-flex;align-items:center">Carica file CSV dell'app<input type="file" id="paste-file" accept=".csv,text/csv,text/plain" class="vh"></label></div>
+      <div class="row-btns"><button class="btn" id="paste-go">Importa rosa</button><label class="btn ghost" style="display:inline-flex;align-items:center">Carica file CSV dell'app<input type="file" id="paste-file" accept=".csv,.xlsx,text/csv,text/plain" class="vh"></label></div>
       <p id="paste-msg" class="muted" role="status"></p>
     </div>
     <div class="counts" id="counts"></div>
@@ -90,12 +91,12 @@
   <div class="wrap">
     <div class="sec-head">
       <h2>Sfida di giornata</h2>
-      <p>Incolla la rosa del tuo avversario, copiata dall'app come la tua. Calcoliamo la sua formazione migliore con le stesse regole e ti diciamo chi è favorito.</p>
+      <p>Scegli l'avversario dal file della lega (nella sezione La tua rosa) oppure carica o incolla la sua rosa. Calcoliamo la sua formazione migliore con le stesse regole e ti diciamo chi è favorito.</p>
     </div>
     <div class="paste" style="max-width:none">
       <label for="opp-t" class="vh">Rosa dell'avversario</label>
       <textarea id="opp-t" rows="5" placeholder="Incolla qui la rosa dell'avversario"></textarea>
-      <div class="row-btns"><button class="btn" id="opp-go">Importa avversario</button><label class="btn ghost" style="display:inline-flex;align-items:center">Carica file CSV dell'avversario<input type="file" id="opp-file" accept=".csv,text/csv,text/plain" class="vh"></label><button class="btn ghost danger" id="opp-clear">Rimuovi avversario</button><span class="muted small" id="opp-count"></span></div>
+      <div class="row-btns"><button class="btn" id="opp-go">Importa avversario</button><label class="btn ghost" style="display:inline-flex;align-items:center">Carica file CSV dell'avversario<input type="file" id="opp-file" accept=".csv,.xlsx,text/csv,text/plain" class="vh"></label><button class="btn ghost danger" id="opp-clear">Rimuovi avversario</button><span class="muted small" id="opp-count"></span></div>
       <p id="opp-msg" class="muted" role="status"></p>
     </div>
     <div id="duel-out"></div>

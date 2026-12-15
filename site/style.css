@@ -329,3 +329,13 @@ details.rules-box>summary::after{content:"Apri";font-weight:600;color:var(--mute
 details.rules-box[open]>summary::after{content:"Chiudi"}
 details.rules-box>.rules{padding:0 14px 14px}
 @media(max-width:600px){details.grp .tbl td[data-l=MV],details.grp .tbl th:nth-child(4),details.grp .tbl td[data-l=xG],details.grp .tbl th:nth-child(8),details.grp .tbl td[data-l=Presenze],details.grp .tbl th:nth-child(9){display:none}}
+
+/* ---- file della lega ---- */
+.lega{margin:0 0 14px}
+.lega-in{display:flex;flex-wrap:wrap;align-items:end;gap:12px 16px;padding:16px 18px;border-radius:14px;background:light-dark(#fff8dc,#2a2610);border:1px solid light-dark(#f1dd9a,#5a4b17)}
+.lega-in>div{display:flex;flex-direction:column;gap:2px;flex:1 1 260px;min-width:0}
+.lega-in>div b{font:900 22px/1.1 var(--disp)}
+.lega-in label:not(.btn){display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600;color:var(--mute)}
+.lega-in select{min-height:42px;padding:6px 10px;border-radius:10px;background:var(--card);color:var(--ink);border:1px solid var(--line);font:inherit;font-size:15px;min-width:200px}
+.lega-in .btn{display:inline-flex;align-items:center}
+#lega-msg:empty{display:none}

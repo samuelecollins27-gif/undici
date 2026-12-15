@@ -276,6 +276,99 @@ const absIcon = p => p.abs === "inf"
   : p.abs === "squ" ? `<span class="ab squ" title="Squalificato" role="img" aria-label="Squalificato"></span>`
   : p.diff ? `<span class="ab dif" title="Diffidato: con un'ammonizione salta la prossima" role="img" aria-label="Diffidato"></span>` : "";
 
+/* ---------- file della lega (Excel "rose" scaricato dal sito di Leghe Fantacalcio) ---------- */
+async function unzip(buf, want) {
+  const dv = new DataView(buf), u8 = new Uint8Array(buf), out = {};
+  let e = u8.length - 22; while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+  if (e < 0) throw new Error("non è un file Excel valido");
+  let o = dv.getUint32(e + 16, true); const n = dv.getUint16(e + 10, true);
+  for (let i = 0; i < n; i++) {
+    const meth = dv.getUint16(o + 10, true), cs = dv.getUint32(o + 20, true), nl = dv.getUint16(o + 28, true), el = dv.getUint16(o + 30, true), cl = dv.getUint16(o + 32, true), lo = dv.getUint32(o + 42, true);
+    const name = new TextDecoder().decode(u8.subarray(o + 46, o + 46 + nl));
+    if (want.test(name)) {
+      const start = lo + 30 + dv.getUint16(lo + 26, true) + dv.getUint16(lo + 28, true), data = u8.slice(start, start + cs);
+      out[name] = meth === 0 ? new TextDecoder().decode(data) : await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).text();
+    }
+    o += 46 + nl + el + cl;
+  }
+  return out;
+}
+async function readXlsx(file) {
+  const f = await unzip(await file.arrayBuffer(), /^xl\/(sharedStrings\.xml|worksheets\/sheet1\.xml)$/);
+  const xml = t => new DOMParser().parseFromString(t || "<x/>", "application/xml");
+  const ss = [...xml(f["xl/sharedStrings.xml"]).getElementsByTagName("si")].map(si => [...si.getElementsByTagName("t")].map(t => t.textContent).join(""));
+  const rows = [];
+  for (const row of xml(f["xl/worksheets/sheet1.xml"]).getElementsByTagName("row")) {
+    const r = [];
+    for (const c of row.getElementsByTagName("c")) {
+      const ref = c.getAttribute("r") || "", col = [...ref.replace(/\d+/g, "")].reduce((a, ch) => a * 26 + ch.charCodeAt(0) - 64, 0) - 1;
+      const t = c.getAttribute("t"), v = c.getElementsByTagName("v")[0];
+      r[col] = t === "s" ? ss[+v?.textContent] : t === "inlineStr" ? [...c.getElementsByTagName("t")].map(x => x.textContent).join("") : v ? v.textContent : "";
+    }
+    rows.push(r);
+  }
+  return rows;
+}
+function parseLeague(rows) {
+  const h = rows.findIndex(r => r && r.some((v, j) => /^costo$/i.test(String(r[j + 1] || "").trim()) && String(v || "").trim()));
+  if (h < 0) return null;
+  const teams = {};
+  rows[h].forEach((v, j) => {
+    if (!/^costo$/i.test(String(rows[h][j + 1] || "").trim()) || !String(v || "").trim()) return;
+    const names = [];
+    for (let r = h + 1; r < rows.length; r++) { const x = String((rows[r] || [])[j] || "").trim(); if (!x || /^totale$/i.test(x)) break; names.push(x); }
+    if (names.length) teams[String(v).trim()] = names;
+  });
+  return Object.keys(teams).length ? teams : null;
+}
+// nomi del file della lega -> giocatori (stessi nomi di Fantacalcio.it; ruolo dalla posizione se la rosa è 3-8-8-6)
+function matchNames(names) {
+  const roleAt = i => names.length === 25 ? (i < 3 ? "P" : i < 11 ? "D" : i < 19 ? "C" : "A") : null;
+  const found = [], miss = [], seen = new Set();
+  names.forEach((n, i) => {
+    const r = roleAt(i), k = norm(n);
+    let c = PL.filter(p => norm(p.name) === k);
+    if (c.length > 1 && r) c = c.filter(p => p.role === r).concat(c.filter(p => p.role !== r));
+    const p = c.sort((a, b) => (b.pv || 0) - (a.pv || 0))[0] || findByText(n);
+    if (p && !seen.has(p.id)) { seen.add(p.id); found.push(p); } else if (!p) miss.push(n);
+  });
+  return { found, miss };
+}
+let LEGA = store.get("ff-lega", null);
+function renderLeague() {
+  const box = $("#lega"); if (!box) return;
+  const T = LEGA && LEGA.teams ? Object.keys(LEGA.teams) : [];
+  const opts = (sel, none) => `<option value="">${none}</option>` + T.map(t => `<option${t === sel ? " selected" : ""}>${esc(t)}</option>`).join("");
+  box.innerHTML = T.length ? `<div class="lega-in"><div><b>La tua lega</b><span class="muted small">${T.length} squadre · file del ${new Date(LEGA.at).toLocaleDateString("it-IT", { day: "numeric", month: "long" })}</span></div>
+      <label>La tua squadra<select id="lega-me">${opts(LEGA.me, "Scegli…")}</select></label>
+      <label>Avversario di giornata<select id="lega-opp">${opts(LEGA.opp, "Nessuno")}</select></label>
+      <label class="btn ghost sm">Aggiorna il file<input type="file" class="vh lega-file" accept=".xlsx"></label></div><p class="muted small" id="lega-msg" role="status"></p>`
+    : `<div class="lega-in"><div><b>Hai il file della tua lega?</b><span class="muted small">Sul sito di Leghe Fantacalcio (da computer) scarica il file Excel delle rose: qui scegli la tua squadra e quella del tuo avversario, senza password.</span></div>
+      <label class="btn sm">Carica il file della lega<input type="file" class="vh lega-file" accept=".xlsx"></label></div><p class="muted small" id="lega-msg" role="status"></p>`;
+}
+async function loadLeagueFile(file, msgEl) {
+  try {
+    const teams = parseLeague(await readXlsx(file));
+    if (!teams) throw new Error("non trovo le rose nel file");
+    LEGA = { teams, at: Date.now(), me: LEGA && teams[LEGA.me] ? LEGA.me : "", opp: LEGA && teams[LEGA.opp] ? LEGA.opp : "" };
+    store.set("ff-lega", LEGA); renderLeague();
+    if (LEGA.me) applyLeagueTeam("me"); if (LEGA.opp) applyLeagueTeam("opp");
+    $("#lega-msg").textContent = `Trovate ${Object.keys(teams).length} squadre. ${LEGA.me ? "" : "Scegli la tua qui sopra."}`;
+    $("#lega").scrollIntoView({ block: "nearest", behavior: "smooth" });
+  } catch (e) { (msgEl || $("#lega-msg")).textContent = "Non riesco a leggere il file: " + e.message + "."; }
+}
+function applyLeagueTeam(which) {
+  const t = LEGA[which], names = t ? LEGA.teams[t] : null;
+  if (which === "opp") {
+    OPP = names ? matchNames(names).found.map(p => ({ id: p.id, name: p.name, team: p.team })) : []; store.set("ff-rosa-opp", OPP); renderDuel();
+    $("#opp-msg").textContent = names ? `Avversario: ${t}.` : ""; return;
+  }
+  if (!names) return;
+  const r = matchNames(names);
+  ROSA = r.found.map(p => ({ id: p.id, name: p.name, team: p.team })); saveRosa(); render();
+  $("#lega-msg").textContent = `${t}: ${r.found.length} giocatori.` + (r.miss.length ? ` Non trovati: ${r.miss.join(", ")}.` : "");
+}
+
 /* ---------- import rosa dall'app ---------- */
 function parseRoster(text) {
   // CSV esportato dall'app Leghe: Ruolo;Nome;Squadra;...
@@ -707,7 +800,11 @@ function bind() {
   document.addEventListener("click", e => { if (!e.target.closest("#combo")) { $("#sugg").hidden = true; $("#q").setAttribute("aria-expanded", "false"); } });
 
   $("#paste-open").addEventListener("click", () => { const el = $("#paste"); el.hidden = !el.hidden; $("#paste-open").setAttribute("aria-expanded", String(!el.hidden)); if (!el.hidden) $("#paste-t").focus(); });
-  $("#paste-file").addEventListener("change", async e => { const f = e.target.files[0]; if (!f) return; $("#paste-t").value = await f.text(); $("#paste-go").click(); e.target.value = ""; });
+  $("#lega").addEventListener("change", e => {
+    if (e.target.classList.contains("lega-file")) { const f = e.target.files[0]; if (f) loadLeagueFile(f); e.target.value = ""; return; }
+    if (e.target.id === "lega-me" || e.target.id === "lega-opp") { const w = e.target.id === "lega-me" ? "me" : "opp"; LEGA[w] = e.target.value; store.set("ff-lega", LEGA); applyLeagueTeam(w); }
+  });
+  $("#paste-file").addEventListener("change", async e => { const f = e.target.files[0]; if (!f) return; if (/\.xlsx$/i.test(f.name)) { loadLeagueFile(f, $("#paste-msg")); e.target.value = ""; return; } $("#paste-t").value = await f.text(); $("#paste-go").click(); e.target.value = ""; });
   $("#paste-go").addEventListener("click", () => {
     const res = parseRoster($("#paste-t").value);
     if (!res.found.length) { $("#paste-msg").textContent = "Non ho riconosciuto nessun giocatore. Controlla di aver copiato i nomi della rosa."; return; }
@@ -726,7 +823,7 @@ function bind() {
     $("#opp-msg").textContent = `${res.found.length} giocatori importati.` + (res.miss.length ? ` Non trovati: ${res.miss.join(", ")}.` : "");
     renderDuel();
   });
-  $("#opp-file").addEventListener("change", async e => { const f = e.target.files[0]; if (!f) return; $("#opp-t").value = await f.text(); $("#opp-go").click(); e.target.value = ""; });
+  $("#opp-file").addEventListener("change", async e => { const f = e.target.files[0]; if (!f) return; if (/\.xlsx$/i.test(f.name)) { loadLeagueFile(f, $("#opp-msg")); e.target.value = ""; return; } $("#opp-t").value = await f.text(); $("#opp-go").click(); e.target.value = ""; });
   $("#opp-clear").addEventListener("click", () => { OPP = []; store.set("ff-rosa-opp", OPP); $("#opp-msg").textContent = ""; renderDuel(); });
   $("#sample").addEventListener("click", () => { ROSA = []; for (const s of SAMPLE) { const [n, t] = s.split("|"); const p = findByText(n + ", " + t); if (p) addPlayer(p); } saveRosa(); render(); });
   $("#clear").addEventListener("click", () => { ROSA = []; saveRosa(); render(); });
@@ -780,7 +877,7 @@ async function start() {
   saveRosa();
   try { const r = await fetch("data/storico.json", { cache: "no-cache" }); if (r.ok) VOTES = await r.json(); } catch (e) { }
   for (const r in VOTES) for (const k in VOTES[r]) if (VOTES[r][k][0] >= 50) delete VOTES[r][k]; // 55 = senza voto
-  buildContext(); renderHeader(); renderSettings(); renderFixtures(); renderSources(); bind(); render(); renderHistory(); renderVerify();
+  buildContext(); renderHeader(); renderSettings(); renderFixtures(); renderSources(); bind(); renderLeague(); render(); renderHistory(); renderVerify();
 }
 start();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
