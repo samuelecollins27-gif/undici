@@ -129,7 +129,7 @@ function psTeamRows(html, tm) {
   for (const m of html.matchAll(/data-minutes="\d+"\s+data-no="[\d.]+"\s+data-league="(\d+)"/g)) cnt[m[1]] = (cnt[m[1]] || 0) + 1;
   const lg = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0]?.[0];
   const rows = [];
-  if (!globalThis.__dbg) { globalThis.__dbg = 1; const t = {}; for (const m of html.matchAll(/(player-stat-[a-z-]+|data-[a-z0-9-]+=)/g)) t[m[1]] = (t[m[1]] || 0) + 1; const i = html.search(/>\s*0\.\d\d\s*</); log("DBGC", tm, JSON.stringify(t), JSON.stringify(html.slice(i - 900, i + 100).replace(/\s+/g, " "))); }
+  if (!globalThis.__dbg) { globalThis.__dbg = 1; for (const c of chunks.slice(0, 4)) { const nm = c.match(/\/player\/\d+"[^>]*>([\s\S]*?)<\/a>/); const av = [...c.matchAll(/class="[^"]*(player-stat-avg|player-stat-p)[^"]*"([^>]*)>([\s\S]*?)<\/div>/g)].map(m => m[1] + m[2] + "=>" + m[3]); log("DBGC", tm, nm && txt(nm[1].replace(/<svg[\s\S]*?<\/svg>/g, "")), JSON.stringify(c.slice(0, 200)).replace(/\s+/g, " "), JSON.stringify(av).replace(/\s+/g, " ").slice(0, 900)); } }
   for (const c of chunks) {
     const nm = c.match(/href="(?:https:\/\/playerstats\.football)?\/player\/\d+"[^>]*>([\s\S]*?)<\/a>/i);
     if (!nm) continue;
