@@ -472,7 +472,7 @@ function openCard(key, opener) {
   const why = [];
   if (p.abs) why.push(`${ABS[p.abs]} secondo le ultime notizie: per questo l'indice è 0.`);
   else if (m) {
-    why.push(`${d.lvl === "e" ? "Partita favorevole" : d.lvl === "h" ? "Partita complicata" : "Partita equilibrata"} ${m.home ? "in casa contro" : "in trasferta contro"} ${esc(m.opp)}: ${d.detail.map(x => x.replace(/\.$/, "")).join("; ")}.`);
+    why.push(`${m.home ? "In casa contro" : "In trasferta contro"} ${esc(m.opp)}: ${d.detail.map(x => x.replace(/\.$/, "")).join("; ")}.`);
     if (m.g.odds) { const o = m.g.odds, hw = m.home ? o.h : o.a, q = m.home ? o.q[0] : o.q[2]; why.push(`Bookmaker: vittoria di ${esc(p.team)} quotata ${f2(q)}, cioè ${pct(hw)}. Le quote pesano per il 60% sulle probabilità della partita.`); }
     why.push(p.titP != null || p.lineup ? `Probabili formazioni: gioca al ${pct(e.pp)}${p.lineup === "dub" ? ", è in ballottaggio" : p.lineup === "pan" ? ", parte dalla panchina" : ""}.` : `Probabilità di giocare stimata dalle presenze: ${pct(e.pp)}.`);
     if (p.role === "P") why.push(`Porta imbattuta prevista nel ${pct(e.cs)} dei casi: vale in media +${f2(e.cs * (S.bm.cs || 1))} di bonus. Gol subiti attesi: ${f2(m.xa)}.`);
@@ -490,7 +490,7 @@ function openCard(key, opener) {
   const R = roleRef(p.role), fac = [];
   if (m && !p.abs) {
     const sgn = (v, t) => v > t ? "up" : v < -t ? "down" : "eq";
-    fac.push(["Partita", d ? sgn(d.score - R.d, 0.08) : "eq", d ? `${LVL[d.lvl]} contro ${esc(m.opp)}${m.home ? " in casa" : " fuori"}` : ""]);
+    fac.push(["Partita", d ? sgn(d.score - R.d, 0.08) : "eq", d ? `vittoria ${pct(m.w)}, ${p.role === "P" || p.role === "D" ? `porta inviolata ${pct(e.cs)}` : `gol attesi della squadra ${f2(m.xf)}`}` : ""]);
     fac.push(["Rendimento", sgn((p.fm || 0) - R.fm, 0.15), `fantamedia ${p.fm ? f2(p.fm) : "–"}, i titolari del ruolo ${f2(R.fm)}${p.form != null ? `; forma ${f2(p.form)}` : ""}`]);
     if (p.role === "P") fac.push(["Porta imbattuta", sgn(e.cs - R.cs, 0.03), `imbattibilità prevista ${pct(e.cs)}, bonus atteso +${f2(e.cs * (S.bm.cs || 1))}; i portieri titolari ${pct(R.cs)}`]);
     else fac.push(["Bonus attesi", sgn(e.xG + e.xA - R.bo, Math.max(0.02, R.bo * 0.15)), `gol + assist attesi ${f2(e.xG + e.xA)}, i titolari del ruolo ${f2(R.bo)}`]);
@@ -504,7 +504,7 @@ function openCard(key, opener) {
     <div class="cd-body">
       <div class="cd-top"><div><div class="k">Indice di schierabilità</div><div class="duel-num">${confTxt(x.conf || 0)}<small class="of">/100</small></div><div>${tierChip(x.conf)} <span class="muted small">${inXI ? "nell'undici" : "in panchina"}</span></div></div>
         <div><div class="k">Gioca</div><div class="duel-num">${pct(e.pp)}</div><div class="muted small">probabili formazioni</div></div>
-        ${d ? `<div><div class="k">Partita</div><div><span class="chip ${d.lvl}">${LVL[d.lvl]}</span></div><div class="muted small">vittoria ${pct(m.w)}</div></div>` : ""}</div>
+        ${d ? `<div><div class="k">Vittoria ${esc(p.team)}</div><div class="duel-num">${pct(m.w)}</div><div class="muted small">${p.role === "P" || p.role === "D" ? `porta inviolata ${pct(e.cs)}` : `${f2(m.xf)} gol attesi`}</div></div>` : ""}</div>
       ${facHtml ? `<h4>Cosa conta</h4>${facHtml}<p class="muted small">Confronto con tutti i titolari probabili del suo ruolo in Serie A in questa giornata.</p>` : ""}
       <h4>Perché</h4><ul class="cd-why">${why.map(w => `<li>${w}</li>`).join("")}</ul>
       <h4>Stagione</h4>
@@ -528,7 +528,6 @@ function openCompare(ka, kb) {
   const rows = [
     ["Gioca", x => x.e.pp, pct],
     ["Vittoria della squadra", x => x.e.m ? x.e.m.w : null, pct],
-    ["Partita", x => { const d = difficulty(x.p, x.e); return d ? d.score : null; }, (v, x) => { const d = difficulty(x.p, x.e); return d ? `<span class="chip ${d.lvl}">${LVL[d.lvl]}</span>` : "–"; }],
     ...(A.p.role === "P" && B.p.role === "P" ? [] : [["Gol attesi in partita", x => x.p.role === "P" ? null : x.e.xG, v => v == null ? "–" : f2(v)],
     ["Assist attesi in partita", x => x.p.role === "P" ? null : x.e.xA, v => v == null ? "–" : f2(v)]]),
     ...(def(A) || def(B) ? [["Porta inviolata", x => def(x) ? x.e.cs : null, v => v == null ? "–" : pct(v)]] : []),
@@ -729,7 +728,7 @@ function renderWhy(best) {
     return `<li class="it${SEL === p.key ? " on" : ""}" id="w-${esc(p.key)}" tabindex="0" role="button" aria-label="Scheda di ${esc(p.name)}">
       <span class="rb ${p.role}">${p.role}</span>
       <span class="nmw"><b>${absIcon(p)}${esc(p.name)}${best.cap && best.cap.x === x ? ` <span class="cap">C</span>` : best.vice && best.vice.x === x ? ` <span class="cap v">V</span>` : ""}</b><span class="muted small">${m ? matchTxt(m) : "non gioca"} · gioca al ${pct(e.pp)}</span></span>
-      ${d ? `<span class="chip ${d.lvl}">${LVL[d.lvl].replace("Partita ", "")}</span>` : "<span></span>"}
+      <span></span>
       <span class="s">${confTxt(x.conf)}${meter(x.conf)}</span></li>`;
   }).join("") + `</ul>`;
 }
