@@ -655,3 +655,26 @@ input,select,textarea{border-radius:10px}
 .pitch{box-shadow:inset 0 0 0 10px var(--grass),inset 0 0 0 12px var(--chalk),0 24px 50px -24px rgba(0,0,0,.75),0 0 0 1px rgba(255,255,255,.06)}
 @media(max-width:600px){.fig .vs{font-size:10.5px;padding:0 2px 6px}}
 .logo-i{width:30px;height:30px;border-radius:8px;box-shadow:0 0 0 1px rgba(255,255,255,.15),0 0 14px rgba(255,197,58,.25)}
+/* classifica prevista: barra controlli */
+.cl-bar{padding:14px 16px;margin-bottom:14px;display:grid;gap:12px}
+.cl-ctl{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.tog{display:inline-flex;padding:4px;border-radius:999px;background:light-dark(#e8eef8,#081a3a);border:1px solid var(--line)}
+.tog label{cursor:pointer}
+.tog input{position:absolute;opacity:0;pointer-events:none}
+.tog span{display:block;padding:8px 16px;border-radius:999px;font-weight:700;font-size:14px;color:var(--mute);transition:background .15s,color .15s}
+.tog input:checked+span{background:var(--gold);color:#0d1b33}
+.tog input:focus-visible+span{outline:3px solid var(--gold);outline-offset:2px}
+.cl-left{display:flex;align-items:center;gap:8px;line-height:1.1}
+.cl-left b,.cl-left input{font:900 34px/1 var(--disp);color:var(--gold)}
+.cl-left input{width:74px;background:transparent;border:1px solid var(--line);border-radius:10px;padding:2px 6px;text-align:center}
+.cl-left span{font-size:12px;color:var(--mute)}
+.cl-src{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-top:12px;border-top:1px solid var(--line)}
+.chip{font-size:13px;padding:5px 10px;border-radius:999px;border:1px solid var(--line);color:var(--mute)}
+.chip.ok{color:var(--ink)}
+.chip.ok::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#3ddc84;margin-right:7px;vertical-align:1px}
+.cl-up{margin-left:auto;cursor:pointer;font-size:13px;font-weight:700;color:var(--gold);padding:5px 4px}
+.cl-up:hover{text-decoration:underline}
+.cl-hint:empty{display:none}.cl-hint{margin:0}
+@media(max-width:520px){.cl-up{margin-left:0}.tog span{padding:8px 13px}}
+
+.sec-head h2{font-size:clamp(32px,4.4vw,46px)}
