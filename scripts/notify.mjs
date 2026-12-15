@@ -19,7 +19,11 @@ let chat = process.env.TELEGRAM_CHAT_ID || (await read("config/telegram-chat.txt
 if (!chat) {
   const up = await api("getUpdates");
   const c = (up.result || []).map(u => (u.message || u.my_chat_member || {}).chat).find(Boolean);
-  if (!c) { log("nessuna chat trovata: scrivi un messaggio al bot"); process.exit(0); }
+  if (!c) {
+    const me = await api("getMe");
+    log("nessuna chat trovata: scrivi un messaggio al bot.", "token valido:", me.ok, me.ok ? "bot @" + me.result.username : (me.description || ""), "aggiornamenti:", (up.result || []).length, up.ok ? "" : up.description || "");
+    process.exit(0);
+  }
   chat = String(c.id); await fs.mkdir("config", { recursive: true }); await fs.writeFile("config/telegram-chat.txt", chat + "\n");
   await api("sendMessage", { chat_id: chat, text: "Fantaformazione collegato: ti scrivo quando cambiano le probabili dei tuoi giocatori." });
   log("chat salvata");
