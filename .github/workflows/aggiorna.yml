@@ -51,6 +51,11 @@ jobs:
           git add site/data/data.json
           git diff --cached --quiet || git commit -m "Aggiorna dati $(date -u +%Y-%m-%dT%H:%MZ)"
           git push
+      - name: Versione dei file, per non usare copie vecchie nel browser
+        run: |
+          V=$(git rev-parse --short HEAD)-$(date -u +%H%M)
+          sed -i "s|href=\"style.css\"|href=\"style.css?v=$V\"|; s|src=\"app.js\"|src=\"app.js?v=$V\"|" site/index.html
+          grep -o 'app.js?v=[^"]*' site/index.html
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
