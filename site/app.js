@@ -342,10 +342,57 @@ function openCard(key, opener) {
       <h4>Perché</h4><ul class="cd-why">${why.map(w => `<li>${w}</li>`).join("")}</ul>
       <h4>Stagione</h4>
       <div class="cd-stats">${stat("Presenze", nd(p.pv))}${stat("Media voto", p.mv ? f2(p.mv) : nd(null))}${stat("Fantamedia", p.fm ? f2(p.fm) : nd(null))}${stat("Gol", nd(p.gf))}${stat("Assist", nd(p.ass))}${stat("Rigori", p.rigT ? `${p.rigS || 0}/${p.rigT}` : "0")}${stat("Ammonizioni", nd(p.amm))}${stat("Espulsioni", nd(p.esp))}${p.role === "P" ? stat("Gol subiti", nd(p.gs)) + stat("Rigori parati", nd(p.rp)) : ""}${stat("xG", p.xg != null ? f1(p.xg) : nd(null), "Gol attesi in stagione")}${stat("xA", p.xa != null ? f1(p.xa) : nd(null), "Assist attesi in stagione")}${stat("Occasioni create", nd(p.kp), "Passaggi che portano a un tiro")}${stat("Minuti", nd(p.xgMin), "Minuti giocati in Serie A")}</div>
+      <div class="cmp-pick"><label for="cmp-sel">Confronta con un altro giocatore della rosa</label>
+        <select id="cmp-sel"><option value="">Scegli…</option>${all.filter(y => y !== x).sort((a, b) => (b.p.role === p.role) - (a.p.role === p.role) || ROLES.indexOf(a.p.role) - ROLES.indexOf(b.p.role) || b.e.pts - a.e.pts).map(y => `<option value="${esc(y.p.key)}">${y.p.role} · ${esc(y.p.name)}</option>`).join("")}</select></div>
     </div>`;
-  const dlg = $("#card-dlg"); dlg.showModal(); $("#card-x").focus();
+  const dlg = $("#card-dlg"); if (!dlg.open) dlg.showModal(); $("#card-x").focus();
   $("#card-x").onclick = () => dlg.close();
-  dlg._opener = opener;
+  $("#cmp-sel").onchange = ev => { if (ev.target.value) openCompare(key, ev.target.value); };
+  if (opener) dlg._opener = opener;
+}
+
+// confronto diretto tra due giocatori
+function openCompare(ka, kb) {
+  const all = (LAST && LAST.list) || [];
+  const A = all.find(y => y.p.key === ka), B = all.find(y => y.p.key === kb); if (!A || !B) return;
+  const pr = ncdf((A.e.pts - B.e.pts) / 1.3), win = pr >= 0.5 ? A : B, wp = Math.max(pr, 1 - pr);
+  const ctx = x => { const m = x.e.m; return m ? `${m.home ? "in casa contro" : "in trasferta contro"} ${esc(m.opp)}` : "non gioca questa giornata"; };
+  const def = x => x.p.role === "P" || x.p.role === "D";
+  const rows = [
+    ["Gioca", x => x.e.pp, pct],
+    ["Vittoria della squadra", x => x.e.m ? x.e.m.w : null, pct],
+    ["Partita", x => { const d = difficulty(x.p, x.e); return d ? d.score : null; }, (v, x) => { const d = difficulty(x.p, x.e); return d ? `<span class="chip ${d.lvl}">${LVL[d.lvl]}</span>` : "–"; }],
+    ["Gol attesi in partita", x => x.e.xG, f2],
+    ["Assist attesi in partita", x => x.e.xA, f2],
+    ...(def(A) || def(B) ? [["Porta inviolata", x => def(x) ? x.e.cs : null, v => v == null ? "–" : pct(v)]] : []),
+    ["Media voto", x => x.p.mv, v => v ? f2(v) : "–"],
+    ["Fantamedia", x => x.p.fm, v => v ? f2(v) : "–"],
+    ["Presenze", x => x.p.pv, v => v ?? "–"],
+    ["Gol", x => x.p.gf, v => v ?? 0],
+    ["Assist", x => x.p.ass, v => v ?? 0],
+    ["xG stagione", x => x.p.xg, v => v != null ? f1(v) : "–"],
+    ["xA stagione", x => x.p.xa, v => v != null ? f1(v) : "–"],
+    ["Occasioni create", x => x.p.kp, v => v ?? "–"],
+    ["Ammonizioni", x => x.p.amm != null ? -x.p.amm : null, (v, x) => x.p.amm ?? 0],
+  ];
+  const cell = (r, x, o) => { const v = r[1](x), w = r[1](o); const better = v != null && w != null && v > w + 1e-9; return `<td class="${better ? "bt" : ""}">${r[2](v, x)}</td>`; };
+  const head = x => { const c = COLORS[x.p.team] || ["#0b3d91", "#fff"]; return `<th style="background:${c[0]};color:${c[1]}"><span class="rb ${x.p.role}">${x.p.role}</span> ${absIcon(x.p)}${esc(x.p.name)}<div class="small">${ctx(x)}</div></th>`; };
+  const why = [];
+  if (A.e.pp !== B.e.pp && Math.abs(A.e.pp - B.e.pp) >= 0.1) why.push(`${esc((A.e.pp > B.e.pp ? A : B).p.name)} ha più probabilità di giocare (${pct(Math.max(A.e.pp, B.e.pp))} contro ${pct(Math.min(A.e.pp, B.e.pp))}).`);
+  if (Math.abs(A.e.fv - B.e.fv) >= 0.15) why.push(`Se giocano tutti e due, ${esc((A.e.fv > B.e.fv ? A : B).p.name)} dovrebbe prendere un fantavoto più alto: tra voto e bonus attesi fa circa ${f1(Math.abs(A.e.fv - B.e.fv))} punti in più.`);
+  if (Math.abs(A.e.xG + A.e.xA - B.e.xG - B.e.xA) >= 0.05) why.push(`${esc((A.e.xG + A.e.xA > B.e.xG + B.e.xA ? A : B).p.name)} ha più occasioni di bonus in questa partita (gol e assist attesi).`);
+  $("#card").innerHTML = `<div class="cd-head" style="background:var(--azz,#0b3d91);color:#fff"><div><h3>Confronto</h3><div>${esc(A.p.name)} o ${esc(B.p.name)}?</div></div>
+      <button class="cd-x" id="card-x" aria-label="Chiudi">×</button></div>
+    <div class="cd-body">
+      <div class="cmp-verdict"><div class="duel-num">${pct(wp)}</div><div><b>Schiera ${esc(win.p.name)}</b><div class="muted small">${wp < 0.58 ? "È quasi un testa a testa: la differenza è piccola." : wp < 0.75 ? "Scelta abbastanza chiara." : "Scelta netta."}</div></div></div>
+      ${why.length ? `<ul class="cd-why">${why.map(w => `<li>${w}</li>`).join("")}</ul>` : ""}
+      <div class="cmp-wrap"><table class="cmp"><thead><tr><th></th>${head(A)}${head(B)}</tr></thead>
+      <tbody>${rows.map(r => `<tr><th scope="row">${r[0]}</th>${cell(r, A, B)}${cell(r, B, A)}</tr>`).join("")}</tbody></table></div>
+      <p class="muted small">In verde il valore migliore. La percentuale in alto dice quanto siamo sicuri della scelta, con gli stessi calcoli dei consigli.</p>
+      <div class="row-btns"><button class="btn ghost" id="cmp-a">Scheda di ${esc(A.p.name)}</button><button class="btn ghost" id="cmp-b">Scheda di ${esc(B.p.name)}</button></div>
+    </div>`;
+  $("#card-x").onclick = () => $("#card-dlg").close(); $("#card-x").focus();
+  $("#cmp-a").onclick = () => openCard(ka); $("#cmp-b").onclick = () => openCard(kb);
 }
 
 /* ---------- render ---------- */

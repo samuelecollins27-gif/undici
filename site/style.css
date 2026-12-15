@@ -231,3 +231,16 @@ input[type=search]:focus,textarea:focus,select:focus,input[type=number]:focus{bo
 .chip.e,.chip.m,.chip.h{line-height:1.5}
 .m .odds{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:8px;font-size:.8rem;color:var(--muted,#5b6577)}
 .m .odds b{color:inherit;font-weight:700;font-variant-numeric:tabular-nums}
+/* confronto */
+.cmp-pick{margin-top:18px;display:grid;gap:6px}
+.cmp-pick label{font-weight:600;font-size:.9rem}
+.cmp-pick select{font:inherit;padding:10px 12px;border-radius:10px;border:1px solid #cfd6e4;background:#fff}
+.cmp-verdict{display:flex;align-items:center;gap:16px;padding:14px 16px;border-radius:14px;background:#eef6f0;margin-bottom:10px}
+.cmp-verdict .duel-num{color:var(--grass,#1d7a46)}
+.cmp-wrap{overflow-x:auto;margin:10px 0}
+.cmp{width:100%;border-collapse:separate;border-spacing:0;font-size:.92rem}
+.cmp th,.cmp td{padding:8px 10px;text-align:center;border-bottom:1px solid #e6e9f0;font-variant-numeric:tabular-nums}
+.cmp thead th{border-radius:10px 10px 0 0;font-weight:700;vertical-align:bottom;min-width:120px}
+.cmp thead th:first-child{background:none}
+.cmp tbody th{text-align:left;font-weight:500;color:#5b6577}
+.cmp td.bt{background:#e3f4e8;color:#145c34;font-weight:700}
