@@ -116,7 +116,9 @@ function evaluate(p) {
   const am = avgMin(p), minF = am ? clamp(am / 90, 0.3, 1) : 0.85;
   const pv = p.pv || 0, K = 4;
   const teamRate = (DATA.teams[p.team]?.gf || 0) / (DATA.teams[p.team]?.gp || 1) || CTX.avg;
-  const mult = clamp(m.xf / teamRate, 0.4, 2.2); // quanto è più facile/difficile del solito
+  // quanto è più facile/difficile del solito: la media gol della squadra viene avvicinata a quella del campionato,
+  // altrimenti chi gioca in un attacco prolifico viene penalizzato troppo in ogni partita appena più dura
+  const mult = clamp(m.xf / (0.6 * teamRate + 0.4 * CTX.avg), 0.5, 1.8);
   // gol a partita: stagione (pesata) e xG se disponibili
   let gpm = (( p.gf || 0) + b.g * K) / (pv + K);
   if (p.xg != null && p.xgMin > 90) {
