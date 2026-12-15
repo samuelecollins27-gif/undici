@@ -129,7 +129,7 @@ async function fotmob() {
   if (!season) throw new Error("stagione FotMob non trovata");
   const list = async st => {
     const j = JSON.parse(await get(`https://data.fotmob.com/stats/55/season/${season}/${st}.json`));
-    return (j.TopLists?.[0]?.StatList || []).map(r => ({ raw: r.ParticipantName, team: team(r.TeamName), minutes: r.MinutesPlayed, v: r.StatValue }));
+    return (j.TopLists?.[0]?.StatList || []).map(r => ({ raw: r.ParticipantName, id: r.ParticiantId ?? r.ParticipantId ?? null, team: team(r.TeamName), minutes: r.MinutesPlayed, v: r.StatValue }));
   };
   const [mins, xg, xa, cc] = [await list("mins_played"), await list("expected_goals"), await list("expected_assists"), await list("total_att_assist")];
   if (mins.length < 100) throw new Error("elenco minuti FotMob troppo corto (" + mins.length + ")");
@@ -295,11 +295,14 @@ async function main() {
     const vx = val(fm.xg), va = val(fm.xa), vc = val(fm.cc);
     for (const r of fm.mins) {
       const p = findP(r.team, r.raw); if (!p || p.xgMin != null) continue;
-      p.xgMin = p.xaMin = p.kpMin = r.minutes;
+      p.xgMin = p.xaMin = p.kpMin = r.minutes; if (r.id) p.fmid = r.id;
       p.xg = vx.get(p) ?? 0; p.xa = va.get(p) ?? 0; p.kp = vc.get(p) ?? 0;
       cnt.xg++;
     }
     const miss = fm.mins.filter(r => r.minutes >= 400 && !findP(r.team, r.raw)).map(r => r.raw + " (" + r.team + ")");
+    const withId = players.filter(p => p.fmid);
+    log("foto fotmob: giocatori con id", withId.length);
+    if (withId[0]) { try { const r = await fetch(`https://images.fotmob.com/image_resources/playerimages/${withId[0].fmid}.png`, { method: "HEAD" }); log("foto fotmob prova", withId[0].name, r.status, r.headers.get("content-type")); } catch (e) { log("foto fotmob prova", e.message); } }
     log("fotmob non abbinati con 400+ minuti", miss.length, miss.join(", "));
     ok("xg", "FotMob", fm.url, `${cnt.xg} giocatori abbinati (xG, xA, occasioni create)`);
     ok("kp", "FotMob", fm.url, `occasioni create per ${cnt.xg} giocatori`);

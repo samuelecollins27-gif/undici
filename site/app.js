@@ -17,6 +17,8 @@ const CAP_BANDS = [[-Infinity, -1], [5.5, -0.5], [6, 0], [6.5, 0.5], [7, 1]];
 // medie di ruolo usate quando un giocatore ha poche presenze
 const BASE = { P: { g: 0, a: 0, amm: 0.04, mv: 6.1 }, D: { g: 0.04, a: 0.05, amm: 0.2, mv: 6.0 }, C: { g: 0.09, a: 0.1, amm: 0.2, mv: 6.0 }, A: { g: 0.25, a: 0.1, amm: 0.1, mv: 6.0 } };
 const STATUS = { tit: [0.92, "Titolare"], dub: [0.55, "Ballottaggio"], pan: [0.2, "Panchina"], out: [0, "Fuori"] };
+/* foto del giocatore da FotMob; se manca o non si carica resta lo spazio vuoto */
+const face = (p, cls = "face") => p && p.fmid ? `<img class="${cls}" src="https://images.fotmob.com/image_resources/playerimages/${encodeURIComponent(p.fmid)}.png" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()">` : "";
 const COLORS = {
   Atalanta: ["#1e71b8", "#000"], Bologna: ["#1a2f48", "#a21c26"], Cagliari: ["#002350", "#a50044"], Como: ["#1c3e72", "#fff"], Cremonese: ["#a1001c", "#9aa0a6"],
   Empoli: ["#00579c", "#fff"], Fiorentina: ["#482e92", "#fff"], Frosinone: ["#1a4fa0", "#fbe500"], Genoa: ["#ad0000", "#002550"], Inter: ["#0068a8", "#000"],
@@ -471,7 +473,7 @@ function openCard(key, opener) {
   const ARW = { up: ["▲", "aiuta"], down: ["▼", "pesa"], eq: ["●", "nella media"] };
   const facHtml = fac.length ? `<ul class="fac">${fac.map(([l, k, t]) => `<li class="${k}"><span class="fa" aria-label="${ARW[k][1]}">${ARW[k][0]}</span><b>${l}</b><span class="muted small">${t}</span></li>`).join("")}</ul>` : "";
   const c = COLORS[p.team] || ["#0b3d91", "#fff"];
-  $("#card").innerHTML = `<div class="cd-head" style="background:${c[0]};color:${c[1]}"><span class="rb ${p.role}">${p.role}</span><div><h3>${absIcon(p)}${esc(p.name)}</h3><div>${esc(p.team)}${m ? (m.home ? " in casa contro " : " in trasferta contro ") + esc(m.opp) : ""}</div></div>
+  $("#card").innerHTML = `<div class="cd-head" style="background:${c[0]};color:${c[1]}">${face(p, "face big")}<span class="rb ${p.role}">${p.role}</span><div><h3>${absIcon(p)}${esc(p.name)}</h3><div>${esc(p.team)}${m ? (m.home ? " in casa contro " : " in trasferta contro ") + esc(m.opp) : ""}</div></div>
       <button class="cd-x" id="card-x" aria-label="Chiudi">×</button></div>
     <div class="cd-body">
       <div class="cd-top"><div><div class="k">Indice di schierabilità</div><div class="duel-num">${confTxt(x.conf || 0)}<small class="of">/100</small></div><div>${tierChip(x.conf)} <span class="muted small">${inXI ? "nell'undici" : "in panchina"}</span></div></div>
@@ -670,7 +672,7 @@ function fig(x, best) {
   return `<button class="fig${SEL === p.key ? " on" : ""}" data-k="${esc(p.key)}" aria-label="${esc(p.name)}, indice ${confTxt(x.conf)} su 100, ${TIER(x.conf)[1]}, gioca al ${pct(x.e.pp)}">
     <span class="tm" style="background:${c[0]};color:${c[1]}">${m ? esc(short(p.team)) + " vs " + esc(short(m.opp)) : esc(p.team)}</span>
     <span class="rl">${p.role}</span>${isC ? '<span class="arm" title="Capitano">C</span>' : isV ? '<span class="arm v" title="Vice">V</span>' : ""}
-    <span class="pts">${confTxt(x.conf)}</span><span class="lab">${tierChip(x.conf)}</span><span class="nm">${absIcon(p)}${esc(p.name)}</span>
+    <span class="fr">${face(p)}<span class="pts">${confTxt(x.conf)}</span></span><span class="lab">${tierChip(x.conf)}</span><span class="nm">${absIcon(p)}${esc(p.name)}</span>
     <span class="vs">${m ? "gioca al " + pct(x.e.pp) : "non gioca"}</span></button>`;
 }
 function renderPitch(best) {
