@@ -88,7 +88,7 @@
   <div class="wrap">
     <div class="sec-head">
       <h2>Regole della tua lega</h2>
-      <p>Partono dai valori di default di Leghe Fantacalcio. Se la tua lega li ha cambiati, correggili qui.</p>
+      <p>Sono impostate come la tua lega su Leghe Fantacalcio: bonus e malus classici, modificatore difesa a sette fasce con il portiere e fattore capitano. Se cambiano, correggili qui.</p>
     </div>
     <div class="rules">
       <fieldset class="card">
@@ -99,10 +99,10 @@
         <legend>Opzioni</legend>
         <label class="sw"><input type="checkbox" id="o-cs"> Bonus porta imbattuta al portiere</label>
         <label class="sw"><input type="checkbox" id="o-md"> Modificatore difesa</label>
-        <p class="muted small">Con almeno 4 difensori: media dei voti puri di portiere e 3 migliori difensori. Da 6 a 6,49 +1, da 6,5 a 6,99 +3, da 7 in su +6.</p>
+        <p class="muted small">Con almeno 4 difensori schierati: media dei voti (senza bonus e malus) del portiere e dei 3 migliori difensori, applicata alla tua squadra. Sotto 6 nessun bonus, poi +1 da 6, +2 da 6,25, +3 da 6,5, +4 da 6,75, +5 da 7, +6 da 7,25.</p>
         <label class="lbl" for="o-cap">Capitano</label>
         <select id="o-cap">
-          <option value="leghe">Modificatore capitano (bonus o malus dal voto)</option>
+          <option value="leghe">Fattore capitano (bonus o malus dal voto)</option>
           <option value="doppio">Bonus del capitano raddoppiati</option>
           <option value="no">Nessun capitano</option>
         </select>
@@ -113,7 +113,7 @@
         <div class="mods" id="mods"></div>
         <label class="lbl" for="o-home">Fattore campo</label>
         <input id="o-home" type="number" step="0.01" min="1" max="1.4">
-        <button class="btn ghost" id="reset">Ripristina default Leghe</button>
+        <button class="btn ghost" id="reset">Ripristina le regole della lega</button>
       </fieldset>
     </div>
     <details class="how">

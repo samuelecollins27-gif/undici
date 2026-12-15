@@ -11,8 +11,9 @@ const DEFAULTS = {
 };
 const BM_LABELS = [["gol", "Gol segnato (anche su rigore)"], ["ass", "Assist"], ["amm", "Ammonizione"], ["esp", "Espulsione"], ["rigSb", "Rigore sbagliato"], ["rigPar", "Rigore parato"], ["golSub", "Gol subito (portiere)"], ["cs", "Porta imbattuta (portiere)"]];
 // modificatore difesa standard e modificatore capitano Leghe
-const MD_BANDS = [[6, 1], [6.5, 3], [7, 6]];
-const CAP_BANDS = [[-Infinity, -2.5], [4, -2], [4.5, -1.5], [5, -1], [5.5, -0.5], [6, 0], [6.5, 0.5], [7, 1], [7.5, 1.5], [8, 2], [8.5, 2.5]];
+// valori della lega di sam (Leghe Fantacalcio)
+const MD_BANDS = [[-Infinity, 0], [6, 1], [6.25, 2], [6.5, 3], [6.75, 4], [7, 5], [7.25, 6]];
+const CAP_BANDS = [[-Infinity, -1], [5.5, -0.5], [6, 0], [6.5, 0.5], [7, 1]];
 // medie di ruolo usate quando un giocatore ha poche presenze
 const BASE = { P: { g: 0, a: 0, amm: 0.04, mv: 6.1 }, D: { g: 0.04, a: 0.05, amm: 0.2, mv: 6.0 }, C: { g: 0.09, a: 0.1, amm: 0.2, mv: 6.0 }, A: { g: 0.25, a: 0.1, amm: 0.1, mv: 6.0 } };
 const STATUS = { tit: [0.92, "Titolare"], dub: [0.55, "Ballottaggio"], pan: [0.2, "Panchina"], out: [0, "Fuori"] };
@@ -322,7 +323,7 @@ function renderSettings() {
   capHelp();
 }
 function capHelp() {
-  $("#cap-help").textContent = S.cap === "leghe" ? "Sul voto puro del capitano: da 6,5 +0,5 fino a +2,5 da 8,5; sotto il 6 malus fino a −2,5. Suggeriamo chi ha il voto atteso più alto e più sicuro." : S.cap === "doppio" ? "Bonus e malus del capitano contano doppio: suggeriamo chi ha più bonus attesi." : "";
+  $("#cap-help").textContent = S.cap === "leghe" ? "Sul voto del capitano (senza bonus e malus): 5 o meno −1, 5,5 −0,5, 6 nessun effetto, 6,5 +0,5, 7 o più +1. Se il capitano non prende voto conta il vice. Non raddoppia bonus e malus. Suggeriamo chi ha il voto previsto più alto e più sicuro." : S.cap === "doppio" ? "Bonus e malus del capitano contano doppio: suggeriamo chi ha più bonus attesi." : "";
 }
 function saveSettings() { store.set("ff-settings", S); buildContext(); renderFixtures(); render(); }
 
