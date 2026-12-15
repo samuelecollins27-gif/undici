@@ -135,6 +135,7 @@ async function xg(stat = "xg") {
     try {
       const h = await get(`https://playerstats.football/serie-a/${sl}/${stat}`);
       const rs = psRows(h, tm); if (rs.length) teamsOk++;
+      else if (!teamsOk && sl === [...slugs.keys()][0]) { const i = h.indexOf("/player/"); log(stat, "DBG", sl, h.length, (h.match(/<tr/gi)||[]).length, JSON.stringify(h.slice(Math.max(0,i-1500), i+1500))); }
       for (const r of rs) { const k = r.team + "|" + r.raw; if (!seen.has(k)) { seen.add(k); rows.push(r); } }
     } catch (e) { log(stat, sl, e.message); }
     await new Promise(r => setTimeout(r, 300));
