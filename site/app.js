@@ -356,6 +356,50 @@ function render() {
   LAST = { best, list }; renderDuel(); saveHistory(best, list);
 }
 
+/* ---------- verifica del modello: dati salvati prima della giornata contro i voti veri ---------- */
+async function renderVerify() {
+  const el = $("#verify-out"); if (!el) return;
+  let idx = [];
+  try { const r = await fetch("data/snap/index.json", { cache: "no-cache" }); if (r.ok) idx = await r.json(); } catch (e) { }
+  const rounds = idx.filter(r => VOTES[r]).sort((a, b) => b - a).slice(0, 8);
+  if (!rounds.length) {
+    el.innerHTML = `<p class="muted">Prima di ogni giornata il sito salva i dati che usa per i consigli. Quando escono i voti li confronta con quello che era successo davvero, su tutti i giocatori della Serie A. La prima verifica arriva dopo la ${DATA.round}ª giornata.</p>`;
+    return;
+  }
+  const keep = { DATA, CTX }, res = [];
+  for (const r of rounds) {
+    try {
+      const snap = await (await fetch(`data/snap/${r}.json`, { cache: "no-cache" })).json();
+      DATA = snap; buildContext();
+      const V = VOTES[r], rows = [];
+      for (const p of snap.players) { if (!ROLES.includes(p.role) || !CTX.games[p.team]) continue; const e = evaluate(p); rows.push({ p, e, v: p.fid && V[p.fid] ? V[p.fid][1] : null }); }
+      const sure = rows.filter(x => x.e.pp >= 0.7), out = rows.filter(x => x.e.pp <= 0.3);
+      let ok = 0, n = 0;
+      for (const ro of ROLES) {
+        const pl = rows.filter(x => x.p.role === ro && x.v != null);
+        for (let i = 0; i < pl.length; i++) for (let j = i + 1; j < pl.length; j++) {
+          const a = pl[i], b = pl[j]; if (Math.abs(a.e.fv - b.e.fv) < 0.25 || a.v === b.v) continue;
+          n++; if ((a.e.fv > b.e.fv) === (a.v > b.v)) ok++;
+        }
+      }
+      // i 30 più consigliati contro gli altri che hanno giocato
+      const played = rows.filter(x => x.v != null).sort((a, b) => b.e.pts - a.e.pts);
+      const top = played.slice(0, 30), avgV = l => l.reduce((s, x) => s + x.v, 0) / (l.length || 1);
+      res.push({ r, pairs: n ? ok / n : null, n, sureP: sure.length ? sure.filter(x => x.v != null).length / sure.length : null, outP: out.length ? out.filter(x => x.v != null).length / out.length : null, top: avgV(top), all: avgV(played), cnt: played.length });
+    } catch (e) { }
+  }
+  DATA = keep.DATA; buildContext();
+  if (!res.length) { el.innerHTML = `<p class="muted">Non riesco a leggere i dati salvati delle giornate passate.</p>`; return; }
+  const avg = k => { const l = res.filter(x => x[k] != null); return l.reduce((s, x) => s + x[k], 0) / (l.length || 1); };
+  el.innerHTML = `<div class="ver-sum">
+      <div><div class="k">Testa a testa indovinati</div><div class="duel-num">${pct(avg("pairs"))}</div><div class="muted small">tra due giocatori dello stesso ruolo, quello che consigliavamo ha preso un fantavoto più alto. A caso sarebbe il 50%.</div></div>
+      <div><div class="k">Titolari previsti che hanno giocato</div><div class="duel-num">${pct(avg("sureP"))}</div><div class="muted small">giocatori che davamo in campo almeno al 70%.</div></div>
+      <div><div class="k">Fantavoto dei 30 più consigliati</div><div class="duel-num">${f2(avg("top"))}</div><div class="muted small">contro ${f2(avg("all"))} di media di tutti quelli che hanno giocato.</div></div>
+    </div>
+    <table class="tbl ver"><thead><tr><th>Giornata</th><th class="n">Testa a testa</th><th class="n">Titolari giusti</th><th class="n">Top 30</th><th class="n">Media</th><th class="n">Giocatori</th></tr></thead><tbody>
+    ${res.map(x => `<tr><td>${x.r}ª</td><td class="n">${x.pairs != null ? pct(x.pairs) : "–"}</td><td class="n">${x.sureP != null ? pct(x.sureP) : "–"}</td><td class="n">${f2(x.top)}</td><td class="n">${f2(x.all)}</td><td class="n">${x.cnt}</td></tr>`).join("")}</tbody></table>`;
+}
+
 /* ---------- storico: consigli contro voti reali ---------- */
 let HIST = store.get("ff-history", {}), VOTES = {};
 function saveHistory(best, list) {
@@ -653,7 +697,8 @@ async function start() {
   store.set("ff-rosa-opp", OPP);
   saveRosa();
   try { const r = await fetch("data/storico.json", { cache: "no-cache" }); if (r.ok) VOTES = await r.json(); } catch (e) { }
-  buildContext(); renderHeader(); renderSettings(); renderFixtures(); renderSources(); bind(); render(); renderHistory();
+  for (const r in VOTES) for (const k in VOTES[r]) if (VOTES[r][k][0] >= 50) delete VOTES[r][k]; // 55 = senza voto
+  buildContext(); renderHeader(); renderSettings(); renderFixtures(); renderSources(); bind(); render(); renderHistory(); renderVerify();
 }
 start();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});

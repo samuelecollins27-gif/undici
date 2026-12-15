@@ -189,7 +189,7 @@ async function votes() {
     const g = tr.match(/player-grade[^"]*" data-value="([^"]*)"[\s\S]*?player-fanta-grade[^"]*" data-value="([^"]*)"/i);
     if (!l || !g) continue;
     const v = num(g[1]), fv = num(g[2]);
-    if (v == null || v === 0) continue; // senza voto
+    if (v == null || v === 0 || v >= 50) continue; // senza voto (Fantacalcio.it usa 55 per s.v.)
     players[fidOf(l[1], l[2])] = [v, fv];
   }
   if (Object.keys(players).length < 100) throw new Error("voti non riconosciuti: " + Object.keys(players).length);
