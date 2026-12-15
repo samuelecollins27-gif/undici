@@ -29,6 +29,9 @@ jobs:
       - name: Scarica i dati
         if: github.event_name != 'push'
         run: npm run update
+      - name: Struttura delle pagine (debug)
+        if: always() && github.event_name != 'push'
+        run: node scripts/debug.mjs || true
       - name: Salva le pagine scaricate (per controlli)
         if: always() && github.event_name != 'push'
         uses: actions/upload-artifact@v4
