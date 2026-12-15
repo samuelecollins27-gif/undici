@@ -480,7 +480,14 @@ async function loadLeagueFile(file, msgEl) {
     if (st) { applyStandings(st); const m = msgEl && msgEl.isConnected ? msgEl : $("#lega-msg"); if (m && m.id !== "cl-msg") m.textContent = `Classifica caricata: la trovi nella sezione Classifica.`; return; }
     const teams = parseLeague(rows);
     if (!teams) throw new Error("non trovo le rose nel file");
-    LEGA = { teams, costs, pts: (LEGA && LEGA.pts) || {}, fp: (LEGA && LEGA.fp) || {}, stAt: LEGA && LEGA.stAt, stG: LEGA && LEGA.stG, cal: LEGA && LEGA.cal, calAt: LEGA && LEGA.calAt, at: Date.now(), me: LEGA && teams[LEGA.me] ? LEGA.me : "", opp: LEGA && teams[LEGA.opp] ? LEGA.opp : "" };
+    // stessa lega (file aggiornato) se ha più di metà delle squadre in comune; altrimenti si riparte da zero
+    const oldT = LEGA && LEGA.teams ? Object.keys(LEGA.teams) : [], newT = Object.keys(teams);
+    const same = oldT.length && oldT.filter(t => teams[t]).length * 2 > Math.max(oldT.length, newT.length);
+    const keep = same ? LEGA : {};
+    LEGA = { teams, costs, pts: keep.pts || {}, fp: keep.fp || {}, stAt: keep.stAt, stG: keep.stG, cal: keep.cal, calAt: keep.calAt, at: Date.now(), me: keep.me && teams[keep.me] ? keep.me : "", opp: keep.opp && teams[keep.opp] ? keep.opp : "" };
+    if (!LEGA.me && MODE === "lega") { setMode("top"); ROSA = topRoster(); render(); }
+    if (!LEGA.opp) { OPP = []; store.set("ff-rosa-opp", OPP); }
+    const cl = $("#cl-out"); if (cl) cl.dataset.kind = "";
     store.set("ff-lega", LEGA);
     if (LEGA.me && MODE === "lega") applyLeagueTeam("me");
     if (LEGA.opp) applyLeagueTeam("opp");
