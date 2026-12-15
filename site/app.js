@@ -421,6 +421,44 @@ function parseStandings(rows) {
   }
   return Object.keys(out.pts).length ? out : null;
 }
+// calendario esportato da Leghe: blocchi "Nª Giornata lega" / "Mª Giornata serie a", righe casa, punti, punti, fuori, risultato
+function parseCalendar(rows) {
+  const out = [];
+  for (let r = 0; r < rows.length; r++) {
+    const row = rows[r] || [];
+    row.forEach((v, c) => {
+      const m = String(v || "").match(/(\d+)\s*ª?\s*giornata lega/i); if (!m) return;
+      const sm = String(row[c + 2] || "").match(/(\d+)\s*ª?\s*giornata serie a/i);
+      for (let k = r + 1; k < rows.length; k++) {
+        const x = rows[k] || [], h = String(x[c] || "").trim(), a = String(x[c + 3] || "").trim();
+        if (!h || /giornata/i.test(h) || !a) break;
+        const res = String(x[c + 4] || "").trim(), played = /^\d+\s*-\s*\d+$/.test(res);
+        out.push({ lr: +m[1], sr: sm ? +sm[1] : null, h, a, hs: played ? num(x[c + 1]) : null, as: played ? num(x[c + 2]) : null, played });
+      }
+    });
+  }
+  return out.length >= 5 ? out : null;
+}
+function applyCalendar(cal) {
+  LEGA = LEGA || { teams: null };
+  const T = LEGA.teams ? Object.keys(LEGA.teams) : [];
+  const key = n => T.find(t => norm(t) === norm(n)) || n;
+  LEGA.cal = cal.map(m => ({ ...m, h: key(m.h), a: key(m.a) })); LEGA.calAt = Date.now(); LEGA.oppRound = null;
+  store.set("ff-lega", LEGA);
+  autoOpponent();
+  const el = $("#cl-out"); if (el) el.dataset.kind = "";
+  renderStandings();
+}
+// avversario e campo della giornata presi dal calendario della lega
+function autoOpponent() {
+  if (!LEGA || !LEGA.cal || !LEGA.me || !DATA || LEGA.oppRound === DATA.round) return;
+  const m = LEGA.cal.find(x => x.sr === DATA.round && (x.h === LEGA.me || x.a === LEGA.me)); if (!m) return;
+  const opp = m.h === LEGA.me ? m.a : m.h;
+  if (!LEGA.teams || !LEGA.teams[opp]) return;
+  LEGA.opp = opp; LEGA.oppRound = DATA.round; store.set("ff-lega", LEGA);
+  store.set("ff-venue", m.h === LEGA.me ? "casa" : "fuori");
+  applyLeagueTeam("opp"); renderLeague();
+}
 function applyStandings(st) {
   LEGA = LEGA || { teams: null };
   const T = LEGA.teams ? Object.keys(LEGA.teams) : Object.keys(st.pts);
@@ -437,10 +475,12 @@ async function loadLeagueFile(file, msgEl) {
   try {
     const rows = await readXlsx(file);
     const st = parseStandings(rows);
+    const cal = parseCalendar(rows);
+    if (cal) { applyCalendar(cal); const m = msgEl && msgEl.isConnected ? msgEl : $("#lega-msg"); if (m) m.textContent = `Calendario caricato: ${cal.filter(x => !x.played).length} partite da giocare.`; return; }
     if (st) { applyStandings(st); const m = msgEl && msgEl.isConnected ? msgEl : $("#lega-msg"); if (m && m.id !== "cl-msg") m.textContent = `Classifica caricata: la trovi nella sezione Classifica.`; return; }
     const teams = parseLeague(rows);
     if (!teams) throw new Error("non trovo le rose nel file");
-    LEGA = { teams, costs, pts: (LEGA && LEGA.pts) || {}, fp: (LEGA && LEGA.fp) || {}, stAt: LEGA && LEGA.stAt, stG: LEGA && LEGA.stG, at: Date.now(), me: LEGA && teams[LEGA.me] ? LEGA.me : "", opp: LEGA && teams[LEGA.opp] ? LEGA.opp : "" };
+    LEGA = { teams, costs, pts: (LEGA && LEGA.pts) || {}, fp: (LEGA && LEGA.fp) || {}, stAt: LEGA && LEGA.stAt, stG: LEGA && LEGA.stG, cal: LEGA && LEGA.cal, calAt: LEGA && LEGA.calAt, at: Date.now(), me: LEGA && teams[LEGA.me] ? LEGA.me : "", opp: LEGA && teams[LEGA.opp] ? LEGA.opp : "" };
     store.set("ff-lega", LEGA);
     if (LEGA.me && MODE === "lega") applyLeagueTeam("me");
     if (LEGA.opp) applyLeagueTeam("opp");
@@ -464,7 +504,7 @@ function applyLeagueTeam(which) {
 function chooseMe(v) {
   if (v === "__top") { setMode("top"); ROSA = topRoster(); render(); renderLeague(); return; }
   if (v === "__custom") { setMode("custom"); ROSA = store.get("ff-rosa", []); render(); renderLeague(); return; }
-  LEGA.me = v; store.set("ff-lega", LEGA); applyLeagueTeam("me"); renderLeague();
+  LEGA.me = v; LEGA.oppRound = null; store.set("ff-lega", LEGA); applyLeagueTeam("me"); renderLeague(); autoOpponent();
 }
 window.FF = Object.assign(window.FF || {}, { importText(text) { const r = parseRoster(text); setMode("custom"); ROSA = r.found.map(p => ({ id: p.id, name: p.name, team: p.team })); saveRosa(); render(); return r.found.length; } });
 
@@ -736,7 +776,7 @@ function renderDuel() {
     <div class="muted small" style="margin-top:6px">${best.mo} · capitano ${esc(best.cap ? best.cap.x.p.name : "–")}</div>
     <ol class="duel-xi">${best.xi.map(x => `<li><span class="rb ${x.p.role}" style="width:22px;height:22px;font-size:12px">${x.p.role}</span>${absIcon(x.p)}${esc(x.p.name)} <span class="muted small">${x.e.m ? "contro " + esc(short(x.e.m.opp)) + (x.e.m.home ? " in casa" : " fuori") : ""} · ${pct(x.e.pp)}</span></li>`).join("")}</ol></div>`;
   el.innerHTML = `<div class="duel-bar" role="img" aria-label="Probabilità di vittoria ${pct(pw)}"><div style="width:${pw * 100}%"><b>Tu ${pct(pw)}</b></div><div><b>Avversario ${pct(1 - pw)}</b></div></div>
-    <p class="muted small">Probabilità che il tuo punteggio superi il suo, con entrambe le formazioni consigliate. Il risultato in gol dipende dalle soglie: ${f1(S.g1)} punti per il primo gol, poi uno ogni ${f1(S.gStep)}.</p>
+    <p class="muted small">Probabilità che il tuo punteggio superi il suo, con entrambe le formazioni consigliate. Il risultato in gol dipende dalle soglie: ${String(S.g1).replace(".", ",")} punti per il primo gol, poi uno ogni ${String(S.gStep).replace(".", ",")}.</p>
     ${S.fc ? `<label class="lbl" for="venue">Nella sfida di Fantacalcio giochi</label><select id="venue"><option value="casa"${venue === "casa" ? " selected" : ""}>In casa (+${f1(S.fc)} a te)</option><option value="fuori"${venue === "fuori" ? " selected" : ""}>Fuori casa (+${f1(S.fc)} all'avversario)</option><option value="neutro"${venue === "neutro" ? " selected" : ""}>Campo neutro</option></select>` : ""}
     <div class="duel">${side("La tua squadra", mine, a, ga)}${side("Avversario", ob, b, gb)}</div>`;
   const vs = $("#venue"); if (vs) vs.onchange = () => { store.set("ff-venue", vs.value); renderDuel(); };
@@ -998,7 +1038,7 @@ async function start() {
   saveRosa();
   try { const r = await fetch("data/storico.json", { cache: "no-cache" }); if (r.ok) VOTES = await r.json(); } catch (e) { }
   for (const r in VOTES) for (const k in VOTES[r]) if (VOTES[r][k][0] >= 50) delete VOTES[r][k]; // 55 = senza voto
-  buildContext(); if (MODE === "top") ROSA = topRoster(); renderHeader(); renderSettings(); renderFixtures(); renderSources(); bind(); bindMarket(); renderLeague(); render(); renderHistory(); renderVerify();
+  buildContext(); if (MODE === "top") ROSA = topRoster(); renderHeader(); renderSettings(); renderFixtures(); renderSources(); bind(); bindMarket(); renderLeague(); autoOpponent(); render(); renderHistory(); renderVerify();
 }
 start();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
@@ -1149,7 +1189,9 @@ function renderStandings() {
   const el = $("#cl-out"); if (!el || !DATA) return;
   if (!LEGA || !LEGA.teams) { el.innerHTML = `<p class="muted">Carica il file della tua lega nella sezione <a href="#rosa">La tua rosa</a> per vedere la classifica prevista.</p>`; return; }
   const rosters = leagueRosters(), T = Object.keys(rosters);
-  const left = CL.left ?? Math.max(0, 38 - DATA.round + 1);
+  const todo = (LEGA.cal || []).filter(m => !m.played && T.includes(m.h) && T.includes(m.a));
+  const calRounds = [...new Set(todo.map(m => m.lr))].sort((a, b) => a - b).map(r => todo.filter(m => m.lr === r));
+  const left = todo.length ? calRounds.length : (CL.left ?? Math.max(0, 38 - DATA.round + 1));
   const str = Object.fromEntries(T.map(t => [t, teamStrength(rosters[t])]));
   const pts = LEGA.pts || {}, fp = LEGA.fp || {};
   // con la classifica di Leghe: livello tarato sui fantapunti veri (modificatori e capitano compresi) e 40% di peso al rendimento reale
@@ -1166,13 +1208,14 @@ function renderStandings() {
   for (let k = 0; k < N; k++) {
     const P = Object.fromEntries(T.map(t => [t, +pts[t] || 0])), F = Object.fromEntries(T.map(t => [t, +fp[t] || 0]));
     for (let g = 0; g < left; g++) {
-      const sh = T.slice().sort(() => rnd() - 0.5);
-      for (let i = 0; i + 1 < sh.length; i += 2) {
-        const a = sh[i], b = sh[i + 1], sa = str[a] + SD * gauss(), sb = str[b] + SD * gauss();
+      let pairs;
+      if (todo.length) pairs = calRounds[g].map(m => [m.h, m.a]);
+      else { const sh = T.slice().sort(() => rnd() - 0.5); pairs = []; for (let i = 0; i + 1 < sh.length; i += 2) pairs.push([sh[i], sh[i + 1]]); if (sh.length % 2) F[sh[sh.length - 1]] += str[sh[sh.length - 1]]; }
+      for (const [a, b] of pairs) {
+        const sa = str[a] + SD * gauss() + (S.fc || 0), sb = str[b] + SD * gauss();
         F[a] += sa; F[b] += sb;
         if (CL.kind === "h2h") { const ga = goals(sa), gb = goals(sb); if (ga > gb) P[a] += 3; else if (gb > ga) P[b] += 3; else { P[a]++; P[b]++; } }
       }
-      if (sh.length % 2) F[sh[sh.length - 1]] += str[sh[sh.length - 1]];
     }
     const key = t => CL.kind === "h2h" ? P[t] * 1e4 + F[t] : F[t];
     const rank = T.slice().sort((a, b) => key(b) - key(a));
@@ -1189,14 +1232,14 @@ function renderStandings() {
   el.innerHTML = `
     <div class="cl-set">
       <label>Tipo di lega <select id="cl-kind"><option value="h2h"${CL.kind === "h2h" ? " selected" : ""}>Scontri diretti</option><option value="tot"${CL.kind === "tot" ? " selected" : ""}>Punti totali</option></select></label>
-      <label>Giornate rimaste <input type="number" id="cl-left" min="0" max="38" value="${left}"></label>
+      <label>Giornate rimaste <input type="number" id="cl-left" min="0" max="38" value="${left}"${todo.length ? " disabled title=\"Dal calendario della lega\"" : ""}></label>
     </div>
-    <div class="cl-file"><label class="btn ghost sm">Carica la classifica di Leghe<input type="file" accept=".xlsx" id="cl-file" hidden></label><span class="muted small" id="cl-msg">${LEGA.stAt ? `Classifica aggiornata al ${new Date(LEGA.stAt).toLocaleDateString("it-IT", { day: "numeric", month: "long" })}${LEGA.stG ? `, ${LEGA.stG} giornate giocate` : ""}.` : "Sul sito di Leghe, nella pagina della classifica, scarica l'Excel e caricalo qui."}</span></div>
+    <div class="cl-file"><label class="btn ghost sm">Carica classifica o calendario di Leghe<input type="file" accept=".xlsx" id="cl-file" hidden></label><span class="muted small" id="cl-msg">${LEGA.stAt ? `Classifica aggiornata al ${new Date(LEGA.stAt).toLocaleDateString("it-IT", { day: "numeric", month: "long" })}${LEGA.stG ? `, ${LEGA.stG} giornate giocate` : ""}.` : "Sul sito di Leghe scarica l'Excel della classifica e quello del calendario e caricali qui."}${LEGA.calAt ? ` Calendario caricato, ${todo.length} partite da giocare.` : ""}</span></div>
     <details class="card cl-now"${missing ? " open" : ""}><summary>Classifica di oggi <span class="muted small">puoi anche correggere i punti a mano</span></summary>
       <div class="cl-in">${T.map(t => `<div class="cl-row"><b>${esc(t)}</b>${CL.kind === "h2h" ? `<label>Punti <input class="mini" type="number" data-cl="pts" data-t="${esc(t)}" value="${pts[t] ?? ""}"></label>` : ""}<label>Fantapunti <input class="mini" type="number" step="0.5" data-cl="fp" data-t="${esc(t)}" value="${fp[t] ?? ""}"></label></div>`).join("")}</div>
     </details>
     <div id="cl-proj">${proj}</div>
-    <p class="muted small">La forza della rosa sono i fantapunti attesi a giornata: l'undici migliore della rosa di oggi (fantamedia, minuti giocati e forma) mescolato con i fantapunti fatti finora. Il calendario della lega non è nel file, quindi ogni giornata simuliamo un avversario a caso, ${N} volte.</p>`;
+    <p class="muted small">La forza della rosa sono i fantapunti attesi a giornata: l'undici migliore della rosa di oggi (fantamedia, minuti giocati e forma) mescolato con i fantapunti fatti finora. ${todo.length ? `Le partite che restano sono quelle del calendario della lega: ogni giornata la simuliamo ${N} volte.` : `Senza il calendario della lega ogni giornata simuliamo un avversario a caso, ${N} volte. Carica l'Excel del calendario di Leghe per usare quello vero.`}</p>`;
 }
 function bindMarket() {
   const mk = $("#mercato"); if (!mk) return;
