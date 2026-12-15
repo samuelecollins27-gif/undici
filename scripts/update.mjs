@@ -150,6 +150,7 @@ async function main() {
   const ko = (k, e) => { log(k, "FALLITO:", e.message); sources[k] = { ...(sources[k] || {}), ok: false, note: "ultimo tentativo fallito, dati precedenti", at: stamp }; };
 
   let out = { ...prev, season, updated: stamp, seed: false };
+  delete sources.standings;
 
   try { const f = await fixtures(); Object.assign(out, { round: f.round, fixtures: f.fixtures, teams: f.teams }); ok("fixtures", "fixturedownload.com", f.url, `${f.round}ª giornata`); }
   catch (e) { ko("fixtures", e); if (!prev.fixtures) throw e; }
@@ -166,8 +167,8 @@ async function main() {
     const words = s.split("-");
     let cand = players.filter(p => (!tm || p.team === tm) && words.includes(surname(p.name)));
     // "Martinez L." vale solo per un nome che inizia con L
-    const ini = p => (p.name.match(/\b([A-Z])\.$/) || [])[1];
-    if (cand.length > 1) cand = cand.filter(p => !ini(p) || words[0].startsWith(ini(p).toLowerCase()));
+    const ini = p => { const m = p.name.match(/\s([A-Z][A-Za-z.]*\.)$/); return m ? m[1].split(".")[0].toLowerCase() : null; };
+    if (cand.length > 1) cand = cand.filter(p => !ini(p) || words[0].startsWith(ini(p)));
     return cand.sort((a, b) => (b.pv || 0) - (a.pv || 0))[0];
   };
 
