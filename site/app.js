@@ -847,7 +847,8 @@ function renderBoard(best) {
   el.innerHTML = `
     <div class="big"><div><div class="k">Modulo consigliato</div><div class="num">${best.mo}</div></div></div>
     <div><div class="k">Capitano consigliato</div><div class="v">${capTxt}<small>${capSub}</small></div></div>
-    <div><div class="k">Modificatore difesa</div><div class="v">${S.md ? (mdOn ? (best.mdP != null ? pct(best.mdP) : "–") : "Non attivo") : "Disattivato"}<small>${S.md ? (mdOn ? "probabilità che scatti almeno +1" : "serve una difesa a 4 o a 5") : "attivalo nelle regole"}</small></div></div>`;
+    <div><div class="k">Modificatore difesa</div><div class="v">${S.md ? (mdOn ? (best.mdP != null ? pct(best.mdP) : "–") : "Non attivo") : "Disattivato"}<small>${S.md ? (mdOn ? "probabilità che scatti almeno +1" : "serve una difesa a 4 o a 5") : "attivalo nelle regole"}</small></div></div>
+    <button type="button" class="share-btn" id="share-xi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7.5 7.5 12 3l4.5 4.5M5 12v7.5h14V12"/></svg>Condividi la formazione</button>`;
 }
 const meter = c => `<span class="mt" aria-hidden="true"><i style="width:${Math.round(clamp(c || 0, 0, 1) * 100)}%"></i></span>`;
 function renderWhy(best) {
@@ -1331,6 +1332,70 @@ function openCard2(key, opener) {
 }
 
 /* ---------- schermate: una sezione alla volta, scelta dall'indirizzo (#rosa, #sfida…) ---------- */
+/* ---------- condividi la formazione: immagine del campo ---------- */
+async function shareLineup() {
+  const best = LAST && LAST.best; if (!best) return;
+  const btn = $("#share-xi"); if (btn) btn.disabled = true;
+  try {
+    try { await document.fonts.load('900 40px "Big Shoulders Display"'); await document.fonts.load('700 20px Figtree'); } catch (e) { }
+    const W = 1080, H = 1350, cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+    const g = cv.getContext("2d"), D = '"Big Shoulders Display","Arial Narrow",Impact,sans-serif', B = 'Figtree,system-ui,sans-serif';
+    const rr = (x, y, w, h, r) => { g.beginPath(); g.roundRect(x, y, w, h, r); };
+    // cielo notturno e luci
+    let gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, "#0a1a44"); gr.addColorStop(1, "#050b1c"); g.fillStyle = gr; g.fillRect(0, 0, W, H);
+    gr = g.createRadialGradient(W / 2, -80, 40, W / 2, -80, 700); gr.addColorStop(0, "rgba(255,214,90,.28)"); gr.addColorStop(1, "rgba(255,214,90,0)"); g.fillStyle = gr; g.fillRect(0, 0, W, 600);
+    // intestazione
+    const icon = new Image(); icon.src = "icon-180.png"; try { await icon.decode(); g.save(); rr(60, 56, 84, 84, 20); g.clip(); g.drawImage(icon, 60, 56, 84, 84); g.restore(); } catch (e) { }
+    const who = MODE === "lega" && LEGA && LEGA.me ? LEGA.me : "La formazione di Undici";
+    g.fillStyle = "#fff"; g.font = `900 58px ${D}`; g.textBaseline = "alphabetic"; g.fillText(who.toUpperCase().slice(0, 26), 166, 108);
+    g.fillStyle = "#a3b3d1"; g.font = `600 30px ${B}`; g.fillText(`${DATA.round}ª giornata di Serie A`, 168, 146);
+    g.textAlign = "right"; g.fillStyle = "#ffcc29"; g.font = `900 96px ${D}`; g.fillText(best.mo, W - 60, 140); g.textAlign = "left";
+    // campo
+    const px = 50, py = 190, pw = W - 100, ph = 980;
+    rr(px, py, pw, ph, 36); g.fillStyle = "#1c7a3e"; g.fill();
+    g.save(); rr(px, py, pw, ph, 36); g.clip();
+    for (let i = 0; i < 10; i++) if (i % 2) { g.fillStyle = "rgba(255,255,255,.05)"; g.fillRect(px, py + i * ph / 10, pw, ph / 10); }
+    g.strokeStyle = "rgba(255,255,255,.55)"; g.lineWidth = 4;
+    g.strokeRect(px + 24, py + 24, pw - 48, ph - 48);
+    g.beginPath(); g.moveTo(px + 24, py + ph / 2); g.lineTo(px + pw - 24, py + ph / 2); g.stroke();
+    g.beginPath(); g.arc(W / 2, py + ph / 2, 110, 0, 2 * Math.PI); g.stroke();
+    g.strokeRect(W / 2 - 220, py + ph - 24 - 170, 440, 170); g.strokeRect(W / 2 - 220, py + 24, 440, 170);
+    g.restore();
+    // giocatori: attacco in alto, portiere in basso
+    const rows = ["A", "C", "D", "P"].map(r => best.xi.filter(x => x.p.role === r));
+    const cw = 196, ch = 196;
+    rows.forEach((row, ri) => {
+      const y = py + 40 + ri * (ph - 80 - ch) / 3, n = row.length, gap = Math.min(24, (pw - 40 - n * cw) / Math.max(1, n - 1));
+      const tot = n * cw + (n - 1) * gap; let x = W / 2 - tot / 2;
+      for (const it of row) {
+        const p = it.p, c = COLORS[p.team] || ["#0b3d91", "#fff"], isC = best.cap && best.cap.x === it, isV = best.vice && best.vice.x === it;
+        g.save(); g.shadowColor = "rgba(0,0,0,.35)"; g.shadowBlur = 18; g.shadowOffsetY = 6; rr(x, y, cw, ch, 22); g.fillStyle = "#fffdf7"; g.fill(); g.restore();
+        if (isC) { rr(x - 3, y - 3, cw + 6, ch + 6, 24); g.strokeStyle = "#ffcc29"; g.lineWidth = 6; g.stroke(); }
+        g.save(); rr(x, y, cw, ch, 22); g.clip(); g.fillStyle = c[0]; g.fillRect(x, y, cw, 44); g.restore();
+        const lum = h => { const n = parseInt((h || "#000").slice(1).padEnd(6, "0").slice(0, 6), 16); return (0.299 * (n >> 16) + 0.587 * (n >> 8 & 255) + 0.114 * (n & 255)) / 255; };
+        g.fillStyle = Math.abs(lum(c[0]) - lum(c[1])) < 0.3 ? (lum(c[0]) > 0.6 ? "#0d1b33" : "#fff") : c[1]; g.font = `800 22px ${B}`; g.textAlign = "center";
+        const m = it.e.m; g.fillText(m ? `${short(p.team)} vs ${short(m.opp)}` : p.team, x + cw / 2, y + 31);
+        g.fillStyle = "#0d1b33"; g.font = `900 72px ${D}`; g.fillText(confTxt(it.conf), x + cw / 2, y + 118);
+        let nm = p.name; g.font = `800 26px ${B}`; while (g.measureText(nm).width > cw - 20 && nm.length > 3) nm = nm.slice(0, -1); if (nm !== p.name) nm = nm.slice(0, -1) + "…";
+        g.fillText(nm, x + cw / 2, y + 154);
+        g.fillStyle = "#53627c"; g.font = `600 20px ${B}`; g.fillText(m ? `gioca al ${pct(it.e.pp)}` : "non gioca", x + cw / 2, y + 180);
+        if (isC || isV) { g.beginPath(); g.arc(x + cw - 26, y + 70, 21, 0, 2 * Math.PI); g.fillStyle = isC ? "#ffcc29" : "#cfd8e6"; g.fill(); g.fillStyle = "#0d1b33"; g.font = `900 26px ${D}`; g.fillText(isC ? "C" : "V", x + cw - 26, y + 79); }
+        g.textAlign = "left"; x += cw + gap;
+      }
+    });
+    // piede
+    g.fillStyle = "#a3b3d1"; g.font = `600 26px ${B}`;
+    g.fillText(best.cap && S.cap !== "no" ? `Capitano ${best.cap.x.p.name}${best.vice ? `, vice ${best.vice.x.p.name}` : ""}` : "", 60, H - 112);
+    g.fillStyle = "#ffcc29"; g.font = `800 26px ${B}`; g.fillText(location.host + location.pathname.replace(/index\.html$/, ""), 60, H - 66);
+    g.textAlign = "right"; g.fillStyle = "#6f80a3"; g.font = `600 22px ${B}`; g.fillText("indice di schierabilità da 0 a 100", W - 60, H - 66); g.textAlign = "left";
+    const blob = await new Promise(r => cv.toBlob(r, "image/png"));
+    const file = new File([blob], `undici-${DATA.round}a-giornata.png`, { type: "image/png" });
+    const text = `La mia formazione per la ${DATA.round}ª giornata, fatta con Undici: ${location.origin}${location.pathname.replace(/index\.html$/, "")}`;
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], text }); } catch (e) { } }
+    else { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = file.name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
+  } finally { if (btn) btn.disabled = false; }
+}
+document.addEventListener("click", e => { if (e.target.closest("#share-xi")) shareLineup(); });
 const VIEW_TAB = { regole: "impostazioni", fonti: "impostazioni", altro: "impostazioni" };
 function route() {
   const secs = [...document.querySelectorAll("main > section[data-view]")], views = secs.map(x => x.dataset.view);
