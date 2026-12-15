@@ -106,9 +106,10 @@ async function stats() {
 }
 
 /* ---------- xG (playerstats.football, primi giocatori per xG) ---------- */
-async function xg() {
-  const url = "https://playerstats.football/serie-a/stats/xg";
-  const html = await get(url); await saveRaw("xg.html", html);
+// classifiche di playerstats.football: xg, key-passes (passaggi chiave)
+async function xg(stat = "xg") {
+  const url = "https://playerstats.football/serie-a/stats/" + stat;
+  const html = await get(url); await saveRaw(stat + ".html", html);
   const rows = [];
   for (const tr of html.match(/<tr[\s\S]*?<\/tr>/gi) || []) {
     const nm = tr.match(/href="https:\/\/playerstats\.football\/player\/\d+"[^>]*>([\s\S]*?)<\/a>/i);
@@ -153,6 +154,27 @@ async function lineups() {
   return { url, map, absent, warned };
 }
 
+/* ---------- voti della giornata (fantacalcio.it) ---------- */
+async function votes() {
+  const url = "https://www.fantacalcio.it/voti-fantacalcio-serie-a";
+  const html = await get(url); await saveRaw("voti.html", html);
+  const t = (html.match(/<title>([\s\S]*?)<\/title>/i) || [])[1] || "";
+  const h = html.match(/(\d{1,2})\s*(?:ª|a|°|&#xAA;|&#xB0;|&ordf;)?\s*giornata/i);
+  const round = parseInt((t.match(/(\d{1,2})\s*(?:ª|a|°|&#xAA;|&#xB0;)?\s*giornata/i) || h || [])[1], 10);
+  if (!round) throw new Error("giornata dei voti non trovata");
+  const players = {};
+  for (const tr of html.match(/<tr>\s*<td>\s*<div class="player-item cell">[\s\S]*?<\/tr>/gi) || []) {
+    const l = tr.match(/serie-a\/squadre\/([^/"]+)\/([^/"]+)\/\d+/i);
+    const g = tr.match(/player-grade[^"]*" data-value="([^"]*)"[\s\S]*?player-fanta-grade[^"]*" data-value="([^"]*)"/i);
+    if (!l || !g) continue;
+    const v = num(g[1]), fv = num(g[2]);
+    if (v == null || v === 0) continue; // senza voto
+    players[fidOf(l[1], l[2])] = [v, fv];
+  }
+  if (Object.keys(players).length < 100) throw new Error("voti non riconosciuti: " + Object.keys(players).length);
+  return { url, round, players };
+}
+
 /* ---------- unione ---------- */
 async function main() {
   let prev = {};
@@ -186,11 +208,18 @@ async function main() {
   };
 
   try {
-    const x = await xg(); let n = 0;
+    const x = await xg("xg"); let n = 0;
     for (const p of players) { p.xg = null; p.xgMin = null; }
     for (const r of x.rows) { const p = findP(r.team, r.raw); if (p) { p.xg = r.xg; p.xgMin = r.minutes; n++; } }
     ok("xg", "playerstats.football", x.url, `${n} giocatori abbinati`);
   } catch (e) { ko("xg", e); }
+
+  try {
+    const x = await xg("key-passes"); let n = 0;
+    for (const p of players) { p.kp = null; p.kpMin = null; }
+    for (const r of x.rows) { const p = findP(r.team, r.raw); if (p) { p.kp = r.xg; p.kpMin = r.minutes; n++; } }
+    ok("kp", "playerstats.football", x.url, `${n} giocatori abbinati`);
+  } catch (e) { ko("kp", e); }
 
   try {
     const l = await lineups(); let n = 0;
@@ -217,6 +246,16 @@ async function main() {
   const topPen = {};
   for (const p of players) if ((p.rigT || 0) > 0 && (!topPen[p.team] || p.rigT > topPen[p.team].rigT)) topPen[p.team] = p;
   for (const p of players) p.rigorista = topPen[p.team] === p;
+
+  // voti reali dell'ultima giornata giocata, per lo storico
+  try {
+    const v = await votes();
+    const H = "site/data/storico.json";
+    let st = {}; try { st = JSON.parse(await fs.readFile(H, "utf8")); } catch (e) { }
+    st[v.round] = v.players;
+    await fs.writeFile(H, JSON.stringify(st));
+    ok("votes", "Fantacalcio.it", v.url, `${v.round}ª giornata, ${Object.keys(v.players).length} voti`);
+  } catch (e) { ko("votes", e); }
 
   out.players = players;
   out.sources = sources;

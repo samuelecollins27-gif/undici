@@ -202,3 +202,11 @@ input[type=search]:focus,textarea:focus,select:focus,input[type=number]:focus{bo
 .duel-num{font:900 48px/1 var(--disp)}
 .duel-xi{list-style:none;padding:0;margin:12px 0 0;display:grid;gap:6px}
 .duel-xi li{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+
+/* storico */
+.hist{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin-bottom:14px}
+.hist-h{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline}
+.hist-h h3{font-size:28px}
+.hist-n{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:12px 0}
+.hist-n .k,.duel-side .k{font-size:14px;color:var(--mute)}
+.hist .duel-xi{grid-template-columns:repeat(auto-fill,minmax(220px,1fr))}

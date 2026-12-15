@@ -104,7 +104,11 @@ function evaluate(p) {
     const xgpm = (p.xg / (p.xgMin / 90)) * 0.85;
     gpm = pv ? 0.5 * gpm + 0.5 * xgpm : xgpm;
   }
-  const apm = ((p.ass || 0) + b.a * K) / (pv + K);
+  let apm = ((p.ass || 0) + b.a * K) / (pv + K);
+  if (p.kp != null && p.kpMin > 90) { // circa 1 passaggio chiave su 8 diventa assist
+    const kpa = (p.kp / (p.kpMin / 90)) * 0.12 * 0.85;
+    apm = pv ? 0.6 * apm + 0.4 * kpa : kpa;
+  }
   const xG = gpm * mult, xA = apm * mult;
   const cs = Math.exp(-m.xa);
   const res = 0.3 * (m.w - m.l);
@@ -259,7 +263,53 @@ function render() {
   const list = rosaPlayers().map(p => ({ p, e: evaluate(p) }));
   const best = optimize(list.filter(x => !x.p.missing));
   renderPitch(best); renderBoard(best); renderWhy(best); renderBench(best, list); renderTable(list, best);
-  LAST = { best, list }; renderDuel();
+  LAST = { best, list }; renderDuel(); saveHistory(best, list);
+}
+
+/* ---------- storico: consigli contro voti reali ---------- */
+let HIST = store.get("ff-history", {}), VOTES = {};
+function saveHistory(best, list) {
+  if (!best || !DATA) return;
+  const first = DATA.fixtures.filter(f => f.round === DATA.round).map(f => Date.parse(f.date)).sort((a, b) => a - b)[0];
+  if (!first || Date.now() > first) return; // a giornata iniziata il consiglio resta quello salvato
+  const inXI = new Set(best.xi.map(x => x.p.key));
+  const pack = x => ({ fid: x.p.fid || null, name: x.p.name, role: x.p.role, conf: Math.round((x.conf || 0) * 100) });
+  HIST[DATA.round] = { at: new Date().toISOString(), mo: best.mo, cap: best.cap ? best.cap.x.p.name : null,
+    xi: best.xi.map(pack), bench: ROLES.flatMap(r => best.by[r].filter(x => !inXI.has(x.p.key))).map(pack) };
+  store.set("ff-history", HIST);
+}
+function renderHistory() {
+  const el = $("#hist-out"); if (!el) return;
+  const rounds = Object.keys(HIST).map(Number).filter(r => VOTES[r]).sort((a, b) => b - a);
+  if (!rounds.length) {
+    el.innerHTML = `<p class="muted">Ancora niente da confrontare. Il sito salva il consiglio che vedi prima dell'inizio di ogni giornata e, quando escono i voti, lo confronta con la formazione migliore che avresti potuto schierare. Il primo confronto arriva dopo la ${DATA.round}ª giornata.</p>`;
+    return;
+  }
+  el.innerHTML = rounds.map(r => {
+    const h = HIST[r], V = VOTES[r];
+    const fv = x => (x.fid && V[x.fid]) ? V[x.fid][1] : null;
+    const used = new Set(); let tot = 0, subs = [];
+    const rows = h.xi.map(x => {
+      let v = fv(x), sub = null;
+      if (v == null) { sub = h.bench.find(b => b.role === x.role && !used.has(b.name) && fv(b) != null); if (sub) { used.add(sub.name); v = fv(sub); } }
+      tot += v ?? 0;
+      return `<li><span class="rb ${x.role}" style="width:22px;height:22px;font-size:12px">${x.role}</span>${esc(x.name)}${sub ? ` <span class="muted small">→ entra ${esc(sub.name)}</span>` : ""}<b style="margin-left:auto">${v != null ? f1(v) : "s.v."}</b></li>`;
+    });
+    // la migliore formazione col senno di poi, tra i giocatori della rosa che hanno preso voto
+    const all = [...h.xi, ...h.bench].filter(x => fv(x) != null);
+    let bestTot = 0, bestMo = "";
+    for (const mo of S.mods) { const [d, c, a] = mo.split("-").map(Number), need = { P: 1, D: d, C: c, A: a }; let t = 0, ok = true;
+      for (const ro of ROLES) { const v = all.filter(x => x.role === ro).map(fv).sort((p, q) => q - p).slice(0, need[ro]); if (v.length < need[ro]) ok = false; t += v.reduce((s, x) => s + x, 0); }
+      if (ok && t > bestTot) { bestTot = t; bestMo = mo; } }
+    const gap = bestTot - tot;
+    const missed = h.bench.filter(b => fv(b) != null).sort((a, b) => fv(b) - fv(a)).slice(0, 3);
+    return `<div class="hist"><div class="hist-h"><h3>${r}ª giornata</h3><span class="muted small">consiglio: ${esc(h.mo)}${h.cap ? ", capitano " + esc(h.cap) : ""}</span></div>
+      <div class="hist-n"><div><div class="k">Fantavoti dell'undici consigliato</div><div class="duel-num">${f1(tot)}</div></div>
+      <div><div class="k">Migliore possibile col senno di poi${bestMo ? " (" + bestMo + ")" : ""}</div><div class="duel-num">${f1(bestTot)}</div></div>
+      <div><div class="k">Differenza</div><div class="duel-num" style="color:${gap < 3 ? "var(--ok)" : "var(--bad)"}">${gap <= 0.05 ? "0" : "−" + f1(gap)}</div></div></div>
+      <ol class="duel-xi">${rows.join("")}</ol>
+      ${missed.length ? `<p class="muted small">Migliori in panchina: ${missed.map(b => `${esc(b.name)} ${f1(fv(b))}`).join(", ")}</p>` : ""}</div>`;
+  }).join("");
 }
 let LAST = null;
 
@@ -330,7 +380,7 @@ function renderWhy(best) {
       <span class="muted small">${m ? (m.home ? "in casa con " : "in trasferta a ") + esc(m.opp) : ""}</span></div>
       <div class="s">${confTxt(x.conf)}<small>consigliato</small></div>
       <div class="d">${diff(p, e)} · vittoria ${pct(m.w)} · gioca al ${pct(e.pp)}${p.role === "P" || p.role === "D" ? ` · porta inviolata ${pct(e.cs)}` : ` · gol attesi ${f2(e.xG)}`}${p.rigorista ? " · rigorista" : ""}</div>
-      <div class="bk"><span>MV <b>${p.mv ? f2(p.mv) : "–"}</b></span><span>FM <b>${p.fm ? f2(p.fm) : "–"}</b></span><span>Gol <b>${p.gf ?? 0}</b></span><span>Assist <b>${p.ass ?? 0}</b></span><span>Presenze <b>${p.pv ?? "–"}</b></span>${p.xg != null ? `<span>xG <b>${f1(p.xg)}</b></span>` : ""}</div></div>`;
+      <div class="bk"><span>MV <b>${p.mv ? f2(p.mv) : "–"}</b></span><span>FM <b>${p.fm ? f2(p.fm) : "–"}</b></span><span>Gol <b>${p.gf ?? 0}</b></span><span>Assist <b>${p.ass ?? 0}</b></span><span>Presenze <b>${p.pv ?? "–"}</b></span>${p.xg != null ? `<span>xG <b>${f1(p.xg)}</b></span>` : ""}${p.kp != null ? `<span>Passaggi chiave <b>${p.kp}</b></span>` : ""}</div></div>`;
   }).join("");
 }
 function renderBench(best, list) {
@@ -383,7 +433,7 @@ function renderSources() {
   const d = new Date(DATA.updated);
   $("#upd").textContent = `Ultimo aggiornamento: ${d.toLocaleString("it-IT", { dateStyle: "long", timeStyle: "short" })}. I dati si aggiornano da soli ogni giorno.` + (DATA.seed ? " Questi sono i dati iniziali inseriti a mano." : "");
   const s = DATA.sources || {};
-  const names = { fixtures: "Calendario e risultati", stats: "Voti, fantamedie, gol e cartellini", xg: "Expected goals", lineups: "Probabili formazioni" };
+  const names = { fixtures: "Calendario e risultati", stats: "Voti, fantamedie, gol e cartellini", xg: "Expected goals", kp: "Passaggi chiave", lineups: "Probabili formazioni, infortunati e squalificati", votes: "Voti delle giornate giocate (storico)" };
   $("#src").innerHTML = Object.entries(names).map(([k, n]) => { const x = s[k] || {}; return `<li><b><span class="dot${x.ok ? "" : " ko"}"></span>${n}</b><span class="muted small">${x.url ? `<a href="${esc(x.url)}" rel="noopener">${esc(x.name || x.url)}</a>` : esc(x.name || "non disponibile")}${x.note ? " · " + esc(x.note) : ""}</span></li>`; }).join("");
 }
 
@@ -505,7 +555,8 @@ async function start() {
   for (const r of [...ROSA, ...OPP]) { const p = resolve(r); if (p && p.id !== r.id) { r.id = p.id; r.name = p.name; } }
   store.set("ff-rosa-opp", OPP);
   saveRosa();
-  buildContext(); renderHeader(); renderSettings(); renderFixtures(); renderSources(); bind(); render();
+  try { const r = await fetch("data/storico.json", { cache: "no-cache" }); if (r.ok) VOTES = await r.json(); } catch (e) { }
+  buildContext(); renderHeader(); renderSettings(); renderFixtures(); renderSources(); bind(); render(); renderHistory();
 }
 start();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
