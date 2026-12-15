@@ -32,7 +32,7 @@
     <div class="hero-head">
       <h1 id="title">La tua formazione per la giornata</h1>
       <p class="sub" id="subtitle">Caricamento dei dati…</p>
-      <p class="demo" id="demo" hidden>Questa è una rosa di esempio. <a href="#rosa">Carica la tua rosa</a> dall'app o cerca i tuoi giocatori: resta salvata solo su questo dispositivo.</p>
+      <p class="demo" id="demo" hidden>Questa è la squadra consigliata della giornata, scelta tra tutti i giocatori della Serie A. <a href="#rosa">Carica il file della tua lega</a> per vedere la tua.</p>
     </div>
 
     <div class="hero-grid">
@@ -55,7 +55,7 @@
   <div class="wrap">
     <div class="sec-head">
       <h2>La tua rosa</h2>
-      <p>Cerca i giocatori e aggiungili. Cambia lo stato se sai qualcosa che le probabili non dicono ancora: il consiglio si aggiorna subito e la rosa resta salvata in questo browser.</p>
+      <p>Scegli la tua squadra dal file della lega, oppure guarda la squadra consigliata della giornata. Tocca lo stato di un giocatore se sai qualcosa che le probabili non dicono ancora.</p>
     </div>
     <div class="lega" id="lega"></div>
     <div class="tools">
@@ -64,16 +64,6 @@
         <input id="q" type="search" autocomplete="off" placeholder="Cerca un giocatore o una squadra, es. Malen" role="combobox" aria-expanded="false" aria-controls="sugg" aria-autocomplete="list">
         <ul id="sugg" role="listbox" hidden></ul>
       </div>
-      <button class="btn ghost" id="paste-open" aria-expanded="false" aria-controls="paste">Importa dall'app</button>
-      <button class="btn ghost" id="sample">Rosa di esempio</button>
-      <button class="btn ghost danger" id="clear">Svuota rosa</button>
-    </div>
-    <div id="paste" class="paste" hidden>
-      <label for="paste-t"><b>Importa la rosa da Leghe Fantacalcio.</b> Nell'app esporta la rosa in CSV e caricala con il pulsante qui sotto, oppure copia l'elenco dei giocatori e incollalo qui. Ruoli, squadre, quotazioni e altre scritte vengono ignorati: servono solo i nomi.</label>
-      <textarea id="paste-t" rows="8" placeholder="P  Maignan  MIL  18&#10;D  Bremer  JUV  15&#10;A  Martinez L.  INT  35&#10;…"></textarea>
-      <label class="sw"><input type="checkbox" id="paste-replace" checked> Sostituisci la rosa attuale</label>
-      <div class="row-btns"><button class="btn" id="paste-go">Importa rosa</button><label class="btn ghost" style="display:inline-flex;align-items:center">Carica file CSV dell'app<input type="file" id="paste-file" accept=".csv,.xlsx,text/csv,text/plain" class="vh"></label></div>
-      <p id="paste-msg" class="muted" role="status"></p>
     </div>
     <div class="counts" id="counts"></div>
     <div class="rosa-bar">
@@ -91,14 +81,10 @@
   <div class="wrap">
     <div class="sec-head">
       <h2>Sfida di giornata</h2>
-      <p>Scegli l'avversario dal file della lega (nella sezione La tua rosa) oppure carica o incolla la sua rosa. Calcoliamo la sua formazione migliore con le stesse regole e ti diciamo chi è favorito.</p>
+      <p>Scegli il tuo avversario di giornata tra le squadre della lega. Calcoliamo la sua formazione migliore con le stesse regole e ti diciamo chi è favorito.</p>
     </div>
-    <div class="paste" style="max-width:none">
-      <label for="opp-t" class="vh">Rosa dell'avversario</label>
-      <textarea id="opp-t" rows="5" placeholder="Incolla qui la rosa dell'avversario"></textarea>
-      <div class="row-btns"><button class="btn" id="opp-go">Importa avversario</button><label class="btn ghost" style="display:inline-flex;align-items:center">Carica file CSV dell'avversario<input type="file" id="opp-file" accept=".csv,.xlsx,text/csv,text/plain" class="vh"></label><button class="btn ghost danger" id="opp-clear">Rimuovi avversario</button><span class="muted small" id="opp-count"></span></div>
-      <p id="opp-msg" class="muted" role="status"></p>
-    </div>
+    <div class="lega-opp" id="sfida-pick"></div>
+    <p id="opp-msg" class="muted" role="status"></p>
     <div id="duel-out"></div>
   </div>
 </section>

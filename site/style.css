@@ -339,3 +339,8 @@ details.rules-box>.rules{padding:0 14px 14px}
 .lega-in select{min-height:42px;padding:6px 10px;border-radius:10px;background:var(--card);color:var(--ink);border:1px solid var(--line);font:inherit;font-size:15px;min-width:200px}
 .lega-in .btn{display:inline-flex;align-items:center}
 #lega-msg:empty{display:none}
+
+.lega-opp{margin:0 0 8px}
+label.lega-in{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;max-width:560px}
+label.lega-in b{font:900 22px/1.1 var(--disp)}
+#lega-me{min-width:280px}

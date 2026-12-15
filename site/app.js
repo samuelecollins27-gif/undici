@@ -255,8 +255,9 @@ function rosaPlayers(arr = ROSA) {
   }
   return out;
 }
-function saveRosa() { store.set("ff-rosa", ROSA); }
+function saveRosa() { if (MODE !== "top") store.set("ff-rosa", ROSA); }
 function addPlayer(p) {
+  if (MODE === "top") { setMode("custom"); setTimeout(renderLeague); }
   if (ROSA.some(r => r.id === p.id)) return false;
   ROSA.push({ id: p.id, name: p.name, team: p.team }); saveRosa(); return true;
 }
@@ -335,39 +336,59 @@ function matchNames(names) {
   return { found, miss };
 }
 let LEGA = store.get("ff-lega", null);
+// "top": squadra consigliata della giornata · "lega": una squadra del file della lega · "custom": rosa salvata nel browser
+let MODE = store.get("ff-mode", null);
+const ROLE_N = { P: 3, D: 8, C: 8, A: 6 };
+function topRoster() {
+  const all = PL.filter(p => CTX.games[p.team] && !p.abs).map(p => ({ p, e: evaluate(p) }));
+  return ROLES.flatMap(r => all.filter(x => x.p.role === r).sort((a, b) => b.e.pts - a.e.pts).slice(0, ROLE_N[r])).map(x => ({ id: x.p.id, name: x.p.name, team: x.p.team }));
+}
+function setMode(m) { MODE = m; store.set("ff-mode", m); }
 function renderLeague() {
   const box = $("#lega"); if (!box) return;
   const T = LEGA && LEGA.teams ? Object.keys(LEGA.teams) : [];
-  const opts = (sel, none) => `<option value="">${none}</option>` + T.map(t => `<option${t === sel ? " selected" : ""}>${esc(t)}</option>`).join("");
-  box.innerHTML = T.length ? `<div class="lega-in"><div><b>La tua lega</b><span class="muted small">${T.length} squadre · file del ${new Date(LEGA.at).toLocaleDateString("it-IT", { day: "numeric", month: "long" })}</span></div>
-      <label>La tua squadra<select id="lega-me">${opts(LEGA.me, "Scegli…")}</select></label>
-      <label>Avversario di giornata<select id="lega-opp">${opts(LEGA.opp, "Nessuno")}</select></label>
-      <label class="btn ghost sm">Aggiorna il file<input type="file" class="vh lega-file" accept=".xlsx"></label></div><p class="muted small" id="lega-msg" role="status"></p>`
-    : `<div class="lega-in"><div><b>Hai il file della tua lega?</b><span class="muted small">Sul sito di Leghe Fantacalcio (da computer) scarica il file Excel delle rose: qui scegli la tua squadra e quella del tuo avversario, senza password.</span></div>
-      <label class="btn sm">Carica il file della lega<input type="file" class="vh lega-file" accept=".xlsx"></label></div><p class="muted small" id="lega-msg" role="status"></p>`;
+  const me = MODE === "lega" && LEGA && LEGA.me ? LEGA.me : MODE === "custom" ? "__custom" : "__top";
+  const meOpts = `<option value="__top"${me === "__top" ? " selected" : ""}>⭐ Squadra consigliata della giornata</option>`
+    + (MODE === "custom" ? `<option value="__custom" selected>Rosa salvata in questo browser</option>` : "")
+    + (T.length ? `<optgroup label="Squadre della lega">${T.map(t => `<option${t === me ? " selected" : ""}>${esc(t)}</option>`).join("")}</optgroup>` : "");
+  box.innerHTML = `<div class="lega-in"><div><b>${T.length ? "La tua lega" : "Hai il file della tua lega?"}</b><span class="muted small">${T.length ? `${T.length} squadre · file del ${new Date(LEGA.at).toLocaleDateString("it-IT", { day: "numeric", month: "long" })}` : "Sul sito di Leghe Fantacalcio (da computer) scarica il file Excel delle rose e caricalo qui: poi scegli la tua squadra e il tuo avversario, senza password."}</span></div>
+      <label>Squadra<select id="lega-me">${meOpts}</select></label>
+      <label class="btn ${T.length ? "ghost " : ""}sm">${T.length ? "Aggiorna il file" : "Carica il file della lega"}<input type="file" class="vh lega-file" accept=".xlsx"></label></div><p class="muted small" id="lega-msg" role="status"></p>`;
+  const sp = $("#sfida-pick");
+  if (sp) sp.innerHTML = T.length ? `<label class="lega-in"><span><b>Avversario di giornata</b></span><select id="lega-opp"><option value="">Nessuno</option>${T.filter(t => t !== LEGA.me || MODE !== "lega").map(t => `<option${t === LEGA.opp ? " selected" : ""}>${esc(t)}</option>`).join("")}</select></label>`
+    : `<p class="muted">Carica il file della tua lega nella sezione <a href="#rosa">La tua rosa</a> e qui potrai scegliere il tuo avversario.</p>`;
 }
 async function loadLeagueFile(file, msgEl) {
   try {
     const teams = parseLeague(await readXlsx(file));
     if (!teams) throw new Error("non trovo le rose nel file");
     LEGA = { teams, at: Date.now(), me: LEGA && teams[LEGA.me] ? LEGA.me : "", opp: LEGA && teams[LEGA.opp] ? LEGA.opp : "" };
-    store.set("ff-lega", LEGA); renderLeague();
-    if (LEGA.me) applyLeagueTeam("me"); if (LEGA.opp) applyLeagueTeam("opp");
-    $("#lega-msg").textContent = `Trovate ${Object.keys(teams).length} squadre. ${LEGA.me ? "" : "Scegli la tua qui sopra."}`;
-    $("#lega").scrollIntoView({ block: "nearest", behavior: "smooth" });
+    store.set("ff-lega", LEGA);
+    if (LEGA.me && MODE === "lega") applyLeagueTeam("me");
+    if (LEGA.opp) applyLeagueTeam("opp");
+    renderLeague();
+    $("#lega-msg").textContent = `Trovate ${Object.keys(teams).length} squadre. ${MODE === "lega" && LEGA.me ? "" : "Scegli la tua qui sopra."}`;
+    const sel = $("#lega-me"); if (sel && MODE !== "lega") sel.focus();
   } catch (e) { (msgEl || $("#lega-msg")).textContent = "Non riesco a leggere il file: " + e.message + "."; }
 }
 function applyLeagueTeam(which) {
   const t = LEGA[which], names = t ? LEGA.teams[t] : null;
   if (which === "opp") {
     OPP = names ? matchNames(names).found.map(p => ({ id: p.id, name: p.name, team: p.team })) : []; store.set("ff-rosa-opp", OPP); renderDuel();
-    $("#opp-msg").textContent = names ? `Avversario: ${t}.` : ""; return;
+    $("#opp-msg").textContent = ""; return;
   }
   if (!names) return;
   const r = matchNames(names);
+  setMode("lega");
   ROSA = r.found.map(p => ({ id: p.id, name: p.name, team: p.team })); saveRosa(); render();
-  $("#lega-msg").textContent = `${t}: ${r.found.length} giocatori.` + (r.miss.length ? ` Non trovati: ${r.miss.join(", ")}.` : "");
+  const m = $("#lega-msg"); if (m) m.textContent = r.miss.length ? `Non trovati: ${r.miss.join(", ")}.` : "";
 }
+function chooseMe(v) {
+  if (v === "__top") { setMode("top"); ROSA = topRoster(); render(); renderLeague(); return; }
+  if (v === "__custom") { setMode("custom"); ROSA = store.get("ff-rosa", []); render(); renderLeague(); return; }
+  LEGA.me = v; store.set("ff-lega", LEGA); applyLeagueTeam("me"); renderLeague();
+}
+window.FF = Object.assign(window.FF || {}, { importText(text) { const r = parseRoster(text); setMode("custom"); ROSA = r.found.map(p => ({ id: p.id, name: p.name, team: p.team })); saveRosa(); render(); return r.found.length; } });
 
 /* ---------- import rosa dall'app ---------- */
 function parseRoster(text) {
@@ -496,13 +517,13 @@ function openCompare(ka, kb) {
 }
 
 /* ---------- render ---------- */
-let SAMPLE_IDS = new Set();
+
 function render() {
-  const dm = $("#demo"); if (dm) dm.hidden = !(ROSA.length && SAMPLE_IDS.size && ROSA.every(r => SAMPLE_IDS.has(r.id)));
+  const dm = $("#demo"); if (dm) dm.hidden = MODE !== "top";
   const list = rosaPlayers().map(p => ({ p, e: evaluate(p) }));
   const best = optimize(list.filter(x => !x.p.missing));
   renderPitch(best); renderBoard(best); renderWhy(best); renderBench(best, list); renderTable(list, best);
-  LAST = { best, list }; renderDuel(); saveHistory(best, list);
+  LAST = { best, list }; renderDuel(); if (MODE !== "top") saveHistory(best, list);
 }
 
 /* ---------- verifica del modello: dati salvati prima della giornata contro i voti veri ---------- */
@@ -595,7 +616,7 @@ function renderHistory() {
   }).join("");
 }
 let LAST = null;
-window.FF = { get last() { return LAST; } }; // usato dal promemoria Telegram
+window.FF = window.FF || {}; Object.defineProperty(window.FF, "last", { get: () => LAST }); // usato dal promemoria Telegram
 
 /* ---------- sfida contro l'avversario ---------- */
 // punteggio di squadra previsto: chi non gioca viene sostituito da un panchinaro da circa 5,5
@@ -610,7 +631,6 @@ function renderDuel() {
   const mine = LAST && LAST.best;
   const ol = rosaPlayers(OPP).filter(p => !p.missing).map(p => ({ p, e: evaluate(p) }));
   const ob = optimize(ol);
-  $("#opp-count").textContent = OPP.length ? `${OPP.length} giocatori nella rosa avversaria` : "";
   if (!OPP.length) { el.innerHTML = `<p class="muted">Importa la rosa del tuo avversario di giornata per vedere chi è favorito.</p>`; return; }
   if (!mine || !ob) { el.innerHTML = `<p class="muted">Servono due rose complete per un modulo ammesso.</p>`; return; }
   const a = teamScore(mine), b = teamScore(ob), SD = 9;
@@ -799,34 +819,12 @@ function bind() {
   $("#sugg").addEventListener("mousedown", e => { const li = e.target.closest("li[data-i]"); if (li) { e.preventDefault(); pick(+li.dataset.i); } });
   document.addEventListener("click", e => { if (!e.target.closest("#combo")) { $("#sugg").hidden = true; $("#q").setAttribute("aria-expanded", "false"); } });
 
-  $("#paste-open").addEventListener("click", () => { const el = $("#paste"); el.hidden = !el.hidden; $("#paste-open").setAttribute("aria-expanded", String(!el.hidden)); if (!el.hidden) $("#paste-t").focus(); });
   $("#lega").addEventListener("change", e => {
     if (e.target.classList.contains("lega-file")) { const f = e.target.files[0]; if (f) loadLeagueFile(f); e.target.value = ""; return; }
-    if (e.target.id === "lega-me" || e.target.id === "lega-opp") { const w = e.target.id === "lega-me" ? "me" : "opp"; LEGA[w] = e.target.value; store.set("ff-lega", LEGA); applyLeagueTeam(w); }
+    if (e.target.id === "lega-me") chooseMe(e.target.value);
   });
-  $("#paste-file").addEventListener("change", async e => { const f = e.target.files[0]; if (!f) return; if (/\.xlsx$/i.test(f.name)) { loadLeagueFile(f, $("#paste-msg")); e.target.value = ""; return; } $("#paste-t").value = await f.text(); $("#paste-go").click(); e.target.value = ""; });
-  $("#paste-go").addEventListener("click", () => {
-    const res = parseRoster($("#paste-t").value);
-    if (!res.found.length) { $("#paste-msg").textContent = "Non ho riconosciuto nessun giocatore. Controlla di aver copiato i nomi della rosa."; return; }
-    if ($("#paste-replace").checked) ROSA = [];
-    let ok = 0; for (const p of res.found) if (addPlayer(p)) ok++;
-    saveRosa(); render();
-    $("#paste-msg").innerHTML = `<b>${ok} giocatori importati.</b>` + (res.miss.length ? ` Non trovati: ${res.miss.map(esc).join(", ")}. Aggiungili con la ricerca qui sopra.` : "");
-    $("#paste-t").value = "";
-  });
+  $("#sfida-pick").addEventListener("change", e => { if (e.target.id === "lega-opp") { LEGA.opp = e.target.value; store.set("ff-lega", LEGA); applyLeagueTeam("opp"); } });
 
-  $("#opp-go").addEventListener("click", () => {
-    const res = parseRoster($("#opp-t").value);
-    if (!res.found.length) { $("#opp-msg").textContent = "Non ho riconosciuto nessun giocatore."; return; }
-    OPP = res.found.map(p => ({ id: p.id, name: p.name, team: p.team })); store.set("ff-rosa-opp", OPP);
-    $("#opp-t").value = "";
-    $("#opp-msg").textContent = `${res.found.length} giocatori importati.` + (res.miss.length ? ` Non trovati: ${res.miss.join(", ")}.` : "");
-    renderDuel();
-  });
-  $("#opp-file").addEventListener("change", async e => { const f = e.target.files[0]; if (!f) return; if (/\.xlsx$/i.test(f.name)) { loadLeagueFile(f, $("#opp-msg")); e.target.value = ""; return; } $("#opp-t").value = await f.text(); $("#opp-go").click(); e.target.value = ""; });
-  $("#opp-clear").addEventListener("click", () => { OPP = []; store.set("ff-rosa-opp", OPP); $("#opp-msg").textContent = ""; renderDuel(); });
-  $("#sample").addEventListener("click", () => { ROSA = []; for (const s of SAMPLE) { const [n, t] = s.split("|"); const p = findByText(n + ", " + t); if (p) addPlayer(p); } saveRosa(); render(); });
-  $("#clear").addEventListener("click", () => { ROSA = []; saveRosa(); render(); });
   $("#rosa-t").addEventListener("change", e => {
     const tr = e.target.closest("tr[data-k]"); if (!tr) return; const r = ROSA.find(x => x.id === tr.dataset.k); if (!r) return;
     if (e.target.dataset.f === "st") { if (e.target.value) r.st = e.target.value; else delete r.st; }
@@ -869,15 +867,15 @@ async function start() {
   }
   PL = DATA.players.filter(p => ROLES.includes(p.role));
   BYID = new Map(PL.map(p => [p.id, p]));
-  for (const s of SAMPLE) { const [n, t] = s.split("|"); const p = findByText(n + ", " + t); if (p) SAMPLE_IDS.add(p.id); }
-  if (!Array.isArray(ROSA)) { ROSA = []; for (const s of SAMPLE) { const [n, t] = s.split("|"); const p = findByText(n + ", " + t); if (p) ROSA.push({ id: p.id, name: p.name, team: p.team }); } }
+  if (!MODE) setMode(Array.isArray(ROSA) && ROSA.length ? "custom" : "top");
+  if (!Array.isArray(ROSA)) ROSA = [];
   // ricollega i giocatori salvati se l'id è cambiato con l'aggiornamento dati
   for (const r of [...ROSA, ...OPP]) { const p = resolve(r); if (p && p.id !== r.id) { r.id = p.id; r.name = p.name; } }
   store.set("ff-rosa-opp", OPP);
   saveRosa();
   try { const r = await fetch("data/storico.json", { cache: "no-cache" }); if (r.ok) VOTES = await r.json(); } catch (e) { }
   for (const r in VOTES) for (const k in VOTES[r]) if (VOTES[r][k][0] >= 50) delete VOTES[r][k]; // 55 = senza voto
-  buildContext(); renderHeader(); renderSettings(); renderFixtures(); renderSources(); bind(); renderLeague(); render(); renderHistory(); renderVerify();
+  buildContext(); if (MODE === "top") ROSA = topRoster(); renderHeader(); renderSettings(); renderFixtures(); renderSources(); bind(); renderLeague(); render(); renderHistory(); renderVerify();
 }
 start();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});

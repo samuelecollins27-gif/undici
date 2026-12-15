@@ -63,8 +63,7 @@ const ev = async x => (await send("Runtime.evaluate", { expression: x, returnByV
 await send("Page.navigate", { url: `http://127.0.0.1:${PORT}/` }); await sleep(3500);
 const out = await ev(`(async () => {
   const t = await (await fetch("/__rosa.csv")).text();
-  document.querySelector("#paste-replace") && (document.querySelector("#paste-replace").checked = true);
-  document.querySelector("#paste-t").value = t; document.querySelector("#paste-go").click();
+  window.FF.importText(t);
   await new Promise(r => setTimeout(r, 800));
   const L = window.FF.last, b = L.best; if (!b) return { err: "nessuna formazione" };
   const inXI = new Set(b.xi);
@@ -74,7 +73,7 @@ const out = await ev(`(async () => {
   return { mo: b.mo, cap: b.cap ? b.cap.x.p.name : null, vice: b.vice ? b.vice.x.p.name : null, xi: b.xi.map(one), bench };
 })()`);
 ws.close(); proc.kill(); srv.close();
-const r = out.value;
+const r = out && out.value; if (!r) { log("risultato vuoto", JSON.stringify(out).slice(0, 400)); process.exit(1); }
 if (!r || r.err) { log("calcolo non riuscito", JSON.stringify(out).slice(0, 500)); process.exit(1); }
 
 const esc = s => String(s).replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
