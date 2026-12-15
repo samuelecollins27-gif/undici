@@ -1,0 +1,408 @@
+"use strict";
+{
+/* ---------- costanti ---------- */
+const ROLES = ["P", "D", "C", "A"];
+const MODULES = ["3-4-3", "3-5-2", "4-3-3", "4-4-2", "4-5-1", "5-3-2", "5-4-1"];
+const ROLE_NAME = { P: "Portieri", D: "Difensori", C: "Centrocampisti", A: "Attaccanti" };
+// valori di default Leghe Fantacalcio (classic)
+const DEFAULTS = {
+  bm: { gol: 3, ass: 1, amm: -0.5, esp: -1, rigSb: -3, rigPar: 3, golSub: -1, cs: 1 },
+  cs: true, md: true, cap: "leghe", home: 1.12, mods: MODULES.slice()
+};
+const BM_LABELS = [["gol", "Gol segnato (anche su rigore)"], ["ass", "Assist"], ["amm", "Ammonizione"], ["esp", "Espulsione"], ["rigSb", "Rigore sbagliato"], ["rigPar", "Rigore parato"], ["golSub", "Gol subito (portiere)"], ["cs", "Porta imbattuta (portiere)"]];
+// modificatore difesa standard e modificatore capitano Leghe
+const MD_BANDS = [[6, 1], [6.5, 3], [7, 6]];
+const CAP_BANDS = [[-Infinity, -2.5], [4, -2], [4.5, -1.5], [5, -1], [5.5, -0.5], [6, 0], [6.5, 0.5], [7, 1], [7.5, 1.5], [8, 2], [8.5, 2.5]];
+// medie di ruolo usate quando un giocatore ha poche presenze
+const BASE = { P: { g: 0, a: 0, amm: 0.04, mv: 6.1 }, D: { g: 0.04, a: 0.05, amm: 0.2, mv: 6.0 }, C: { g: 0.09, a: 0.1, amm: 0.2, mv: 6.0 }, A: { g: 0.25, a: 0.1, amm: 0.1, mv: 6.0 } };
+const STATUS = { tit: [0.92, "Titolare"], dub: [0.55, "Ballottaggio"], pan: [0.2, "Panchina"], out: [0, "Fuori"] };
+const COLORS = {
+  Atalanta: ["#1e71b8", "#000"], Bologna: ["#1a2f48", "#a21c26"], Cagliari: ["#002350", "#a50044"], Como: ["#1c3e72", "#fff"], Cremonese: ["#a1001c", "#9aa0a6"],
+  Empoli: ["#00579c", "#fff"], Fiorentina: ["#482e92", "#fff"], Frosinone: ["#1a4fa0", "#fbe500"], Genoa: ["#ad0000", "#002550"], Inter: ["#0068a8", "#000"],
+  Juventus: ["#111", "#fff"], Lazio: ["#87d8f7", "#0d1b33"], Lecce: ["#d71920", "#ffd700"], Milan: ["#c8102e", "#000"], Monza: ["#e4002b", "#fff"],
+  Napoli: ["#12a0d7", "#fff"], Parma: ["#1b4594", "#ffd200"], Pisa: ["#003e7e", "#111"], Roma: ["#8e1f2f", "#f0bc42"], Sassuolo: ["#00a752", "#111"],
+  Torino: ["#881f19", "#fff"], Udinese: ["#111", "#fff"], Venezia: ["#111", "#ff6a13"], Verona: ["#1a3b7a", "#ffd700"], Palermo: ["#e5a1b9", "#111"], Sampdoria: ["#1b5497", "#fff"]
+};
+const SAMPLE = ["Svilar|Roma", "Maignan|Milan", "Okoye|Udinese", "Bremer|Juventus", "Dimarco|Inter", "Di Lorenzo|Napoli", "Ndicka|Roma", "Nuno Tavares|Lazio", "Zappacosta|Atalanta", "Solet|Udinese", "Tomori|Milan", "McTominay|Napoli", "Barella|Inter", "Frattesi|Lazio", "Paz|Como", "Koopmeiners|Juventus", "Calò|Frosinone", "Pessina|Monza", "Ekkelenkamp|Udinese", "Malen|Roma", "Martinez L.|Inter", "Krstovic|Atalanta", "Thuram|Inter", "Zaccagni|Lazio", "Varela|Monza"];
+
+/* ---------- utilità ---------- */
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const nf = (d) => new Intl.NumberFormat("it-IT", { minimumFractionDigits: d, maximumFractionDigits: d });
+const f1 = n => nf(1).format(n), f2 = n => nf(2).format(n);
+const sgn = n => (n > 0 ? "+" : "") + f2(n);
+const pct = n => Math.round(n * 100) + "%";
+const norm = s => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const short = t => (t || "").slice(0, 3).toUpperCase();
+const store = {
+  get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
+};
+const pois = (l, k) => { let p = Math.exp(-l); for (let i = 1; i <= k; i++) p *= l / i; return p; };
+// CDF normale (Abramowitz-Stegun)
+const ncdf = x => { const t = 1 / (1 + 0.2316419 * Math.abs(x)); const d = 0.3989423 * Math.exp(-x * x / 2); const p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274)))); return x > 0 ? 1 - p : p; };
+// valore atteso di una funzione a fasce con voto ~ N(mu, sd)
+const bandEV = (mu, sd, bands) => { let ev = 0; for (let i = 0; i < bands.length; i++) { const lo = bands[i][0], hi = i + 1 < bands.length ? bands[i + 1][0] : Infinity; const p = (hi === Infinity ? 1 : ncdf((hi - mu) / sd)) - (lo === -Infinity ? 0 : ncdf((lo - mu) / sd)); ev += p * bands[i][1]; } return ev; };
+
+/* ---------- stato ---------- */
+let DATA = null, PL = [], BYID = new Map(), CTX = {};
+let S = Object.assign(structuredClone(DEFAULTS), store.get("ff-settings", {}));
+S.bm = Object.assign({}, DEFAULTS.bm, S.bm || {});
+let ROSA = store.get("ff-rosa", null); // [{id,name,team,st?,role?}]
+let SEL = null;
+
+/* ---------- modello squadre ---------- */
+function buildContext() {
+  const T = DATA.teams, names = Object.keys(T);
+  let gf = 0, gp = 0;
+  for (const t of names) { gf += T[t].gf; gp += T[t].gp; }
+  const avg = gp ? gf / gp : 1.35;
+  const rate = (t, k) => {
+    const x = T[t]; if (!x || !x.gp) return 1;
+    const season = x[k] / x.gp;
+    const l5 = x.l5gp ? x["l5" + k] / x.l5gp : season;
+    return (0.7 * season + 0.3 * l5) / avg;
+  };
+  const games = {};
+  for (const f of DATA.fixtures) {
+    if (f.round !== DATA.round) continue;
+    const H = S.home || 1;
+    const lh = clamp(avg * rate(f.home, "gf") * rate(f.away, "ga") * H, 0.2, 4.5);
+    const la = clamp(avg * rate(f.away, "gf") * rate(f.home, "ga") / H, 0.2, 4.5);
+    let w = 0, d = 0, l = 0;
+    for (let i = 0; i < 10; i++) for (let j = 0; j < 10; j++) { const p = pois(lh, i) * pois(la, j); if (i > j) w += p; else if (i === j) d += p; else l += p; }
+    const g = { f, lh, la, w, d, l };
+    games[f.home] = { g, home: true, opp: f.away, xf: lh, xa: la, w, d, l, date: f.date };
+    games[f.away] = { g, home: false, opp: f.home, xf: la, xa: lh, w: l, d, l: w, date: f.date };
+  }
+  CTX = { avg, rate, games };
+}
+
+/* ---------- modello giocatore ---------- */
+function playProb(p) {
+  const st = p.st || p.lineup;
+  if (st && STATUS[st]) return STATUS[st][0];
+  const t = DATA.teams[p.team];
+  if (p.pv != null && t && t.gp) return clamp((p.pv / t.gp) * 0.95, 0.05, 0.85);
+  return 0.5;
+}
+
+function evaluate(p) {
+  const m = CTX.games[p.team], b = BASE[p.role] || BASE.C, bm = S.bm;
+  const pp = playProb(p);
+  if (!m) return { pts: 0, fv: 0, pure: 0, bonus: 0, pp, m: null, parts: [], note: "Non gioca in questa giornata" };
+  const pv = p.pv || 0, K = 4;
+  const teamRate = (DATA.teams[p.team]?.gf || 0) / (DATA.teams[p.team]?.gp || 1) || CTX.avg;
+  const mult = clamp(m.xf / teamRate, 0.4, 2.2); // quanto è più facile/difficile del solito
+  // gol a partita: stagione (pesata) e xG se disponibili
+  let gpm = (( p.gf || 0) + b.g * K) / (pv + K);
+  if (p.xg != null && p.xgMin > 90) {
+    const xgpm = (p.xg / (p.xgMin / 90)) * 0.85;
+    gpm = pv ? 0.5 * gpm + 0.5 * xgpm : xgpm;
+  }
+  const apm = ((p.ass || 0) + b.a * K) / (pv + K);
+  const xG = gpm * mult, xA = apm * mult;
+  const cs = Math.exp(-m.xa);
+  const res = 0.3 * (m.w - m.l);
+  const mv = p.mv ? (p.mv * pv + b.mv * 3) / (pv + 3) : b.mv;
+  let pure = mv + res;
+  if (p.role === "P") pure += 0.3 * (cs - 0.3);
+  if (p.role === "D") pure += 0.25 * (cs - 0.3);
+  const parts = [["Voto", pure]];
+  parts.push(["Gol", xG * bm.gol], ["Assist", xA * bm.ass]);
+  const amm = ((p.amm || 0) + b.amm * K) / (pv + K), espR = ((p.esp || 0) + 0.01 * K) / (pv + K);
+  parts.push(["Cartellini", amm * bm.amm + espR * bm.esp]);
+  if (p.rigT) { const miss = ((p.rigT - (p.rigS || 0)) + 0) / (pv + K); if (miss > 0) parts.push(["Rigori sbagliati", miss * bm.rigSb]); }
+  if (p.role === "P") {
+    parts.push(["Gol subiti", m.xa * bm.golSub]);
+    if (S.cs) parts.push(["Porta imbattuta", cs * bm.cs]);
+    const rp = ((p.rp || 0) + 0.02 * K) / (pv + K);
+    parts.push(["Rigori parati", rp * bm.rigPar]);
+  }
+  const bonus = parts.slice(1).reduce((s, x) => s + x[1], 0);
+  const fv = pure + bonus;
+  return { pts: fv * pp, fv, pure, bonus, pp, m, parts, xG, xA, cs, mult };
+}
+
+function diff(p, e) {
+  const m = e.m; if (!m) return "";
+  let k, label;
+  if (p.role === "P" || p.role === "D") { k = m.xa; label = k < 1 ? "facile" : k > 1.5 ? "difficile" : "media"; return `<span class="chip ${k < 1 ? "e" : k > 1.5 ? "h" : "m"}">Difesa ${label}</span>gol subiti attesi ${f1(k)}`; }
+  k = e.mult; label = k > 1.12 ? "facile" : k < 0.88 ? "difficile" : "media";
+  return `<span class="chip ${k > 1.12 ? "e" : k < 0.88 ? "h" : "m"}">Partita ${label}</span>la squadra segna ${pct(k)} del solito`;
+}
+
+/* ---------- ottimizzazione ---------- */
+function mdEV(xi) {
+  const gk = xi.find(x => x.p.role === "P"); const ds = xi.filter(x => x.p.role === "D");
+  if (!gk || ds.length < 4) return 0;
+  const top = ds.map(x => x.e.pure).sort((a, b) => b - a).slice(0, 3);
+  const mu = (gk.e.pure + top.reduce((s, x) => s + x, 0)) / 4;
+  const prob = [gk, ...ds.slice(0, 4)].reduce((s, x) => s * x.e.pp, 1);
+  return bandEV(mu, 0.38, MD_BANDS) * clamp(prob * 1.3, 0, 1);
+}
+function capEV(x) {
+  if (S.cap === "leghe") return bandEV(x.e.pure, 0.65, CAP_BANDS) * x.e.pp;
+  if (S.cap === "doppio") return Math.max(0, x.e.bonus) * x.e.pp;
+  return 0;
+}
+function optimize(list) {
+  const by = {}; for (const r of ROLES) by[r] = list.filter(x => x.p.role === r).sort((a, b) => b.e.pts - a.e.pts);
+  let best = null;
+  for (const mo of MODULES.filter(m => S.mods.includes(m))) {
+    const [d, c, a] = mo.split("-").map(Number), need = { P: 1, D: d, C: c, A: a };
+    if (ROLES.some(r => by[r].length < need[r])) continue;
+    const xi = ROLES.flatMap(r => by[r].slice(0, need[r]));
+    const base = xi.reduce((s, x) => s + x.e.pts, 0);
+    const md = S.md ? mdEV(xi) : 0;
+    const caps = S.cap === "no" ? [] : xi.map(x => ({ x, v: capEV(x) })).sort((a, b) => b.v - a.v);
+    const cap = caps[0] || null, vice = caps[1] || null;
+    const tot = base + md + (cap ? cap.v : 0);
+    if (!best || tot > best.tot) best = { mo, xi, base, md, cap, vice, tot, need, by };
+  }
+  return best;
+}
+
+/* ---------- rosa ---------- */
+function resolve(entry) {
+  if (BYID.has(entry.id)) return BYID.get(entry.id);
+  const n = norm(entry.name), t = entry.team;
+  const cands = PL.filter(p => (!t || p.team === t) && (norm(p.name) === n || norm(p.name).startsWith(n.split(" ")[0] + " ") || n.startsWith(norm(p.name).split(" ")[0])));
+  return cands.length ? cands[0] : null;
+}
+function rosaPlayers() {
+  const out = [];
+  for (const r of ROSA) {
+    const base = resolve(r);
+    const p = base ? Object.assign({}, base) : { id: r.id, name: r.name, team: r.team, role: r.role || "C", missing: true };
+    if (r.st) p.st = r.st;
+    if (r.role) p.role = r.role;
+    p.key = r.id;
+    out.push(p);
+  }
+  return out;
+}
+function saveRosa() { store.set("ff-rosa", ROSA); }
+function addPlayer(p) {
+  if (ROSA.some(r => r.id === p.id)) return false;
+  ROSA.push({ id: p.id, name: p.name, team: p.team }); saveRosa(); return true;
+}
+function findByText(txt) {
+  const [a, b] = txt.split(",").map(s => s.trim());
+  const n = norm(a), t = b ? norm(b) : null;
+  const pool = PL.filter(p => !t || norm(p.team).startsWith(t));
+  return pool.find(p => norm(p.name) === n) || pool.find(p => norm(p.name).startsWith(n)) || pool.find(p => norm(p.name).split(" ").includes(n)) || null;
+}
+
+/* ---------- render ---------- */
+function render() {
+  const list = rosaPlayers().map(p => ({ p, e: evaluate(p) }));
+  const best = optimize(list.filter(x => !x.p.missing));
+  renderPitch(best); renderBoard(best); renderWhy(best); renderBench(best, list); renderTable(list, best);
+}
+
+function fig(x, best) {
+  const p = x.p, c = COLORS[p.team] || ["#0b3d91", "#fff"], m = x.e.m;
+  const isC = best.cap && best.cap.x === x, isV = best.vice && best.vice.x === x;
+  return `<button class="fig${SEL === p.key ? " on" : ""}" data-k="${esc(p.key)}" aria-label="${esc(p.name)}, ${f1(x.e.pts)} punti attesi">
+    <span class="tm" style="background:${c[0]};color:${c[1]}">${esc(p.team)}</span>
+    <span class="rl">${p.role}</span>${isC ? '<span class="arm" title="Capitano">C</span>' : isV ? '<span class="arm v" title="Vice">V</span>' : ""}
+    <span class="pts">${f1(x.e.pts)}</span><span class="nm">${esc(p.name)}</span>
+    <span class="vs">${m ? (m.home ? "vs " : "@ ") + esc(short(m.opp)) + " · " + pct(x.e.pp) : "non gioca"}</span></button>`;
+}
+function renderPitch(best) {
+  const el = $("#pitch"); el.querySelectorAll(".prow,.empty-p").forEach(n => n.remove());
+  if (!best) {
+    el.insertAdjacentHTML("beforeend", `<div class="empty-p"><b>Serve una rosa completa.</b><br>Per un modulo ti servono almeno 1 portiere, 3 difensori, 3 centrocampisti e 1 attaccante in base ai moduli ammessi. Aggiungi giocatori qui sotto o carica la rosa di esempio.</div>`);
+    return;
+  }
+  el.insertAdjacentHTML("beforeend", ["A", "C", "D", "P"].map(r => `<div class="prow">${best.xi.filter(x => x.p.role === r).map(x => fig(x, best)).join("")}</div>`).join(""));
+}
+function renderBoard(best) {
+  const el = $("#board");
+  if (!best) { el.innerHTML = `<div class="big"><span class="k">Punti attesi</span><span class="num">–</span></div>`; return; }
+  const capTxt = S.cap === "no" ? "Disattivato" : esc(best.cap.x.p.name);
+  const capSub = S.cap === "no" ? "" : `${sgn(best.cap.v)} attesi · vice ${esc(best.vice ? best.vice.x.p.name : "–")}`;
+  el.innerHTML = `
+    <div class="big"><div><div class="k">Punti attesi della formazione</div><div class="num">${f1(best.tot)}</div></div>
+      <div style="text-align:right"><div class="k">Modulo</div><div class="v" style="font-size:44px">${best.mo}</div></div></div>
+    <div><div class="k">Capitano consigliato</div><div class="v">${capTxt}<small>${capSub}</small></div></div>
+    <div><div class="k">Modificatore difesa</div><div class="v">${S.md ? (best.need.D >= 4 ? sgn(best.md) : "Non attivo") : "Disattivato"}<small>${S.md ? (best.need.D >= 4 ? "valore atteso con questa difesa" : "serve una difesa a 4 o a 5") : "attivalo nelle regole"}</small></div></div>`;
+}
+function renderWhy(best) {
+  const el = $("#why");
+  if (!best) { el.innerHTML = `<h3>Perché questi undici</h3><p class="muted">Qui vedrai il motivo di ogni scelta.</p>`; return; }
+  el.innerHTML = `<h3>Perché questi undici</h3><p class="muted small" style="margin:0 0 6px">Tocca una figurina per evidenziare il giocatore.</p>` + best.xi.map(x => {
+    const p = x.p, e = x.e, m = e.m;
+    return `<div class="it${SEL === p.key ? " on" : ""}" id="w-${esc(p.key)}">
+      <div><span class="rb ${p.role}" style="display:inline-grid;width:24px;height:24px;font-size:13px;vertical-align:-5px;margin-right:6px">${p.role}</span><b>${esc(p.name)}</b>
+      <span class="muted small">${m ? (m.home ? "in casa con " : "in trasferta a ") + esc(m.opp) : ""}</span></div>
+      <div class="s">${f1(e.pts)}</div>
+      <div class="d">${diff(p, e)} · vittoria ${pct(m.w)} · gioca al ${pct(e.pp)}${p.role === "P" || p.role === "D" ? ` · porta inviolata ${pct(e.cs)}` : ` · gol attesi ${f2(e.xG)}`}${p.rigorista ? " · rigorista" : ""}</div>
+      <div class="bk">${e.parts.filter(([k, v]) => k === "Voto" || Math.abs(v) >= 0.01).map(([k, v]) => `<span class="${v < 0 ? "neg" : ""}">${k} <b>${k === "Voto" ? f2(v) : sgn(v)}</b></span>`).join("")}<span>fantavoto <b>${f2(e.fv)}</b></span></div></div>`;
+  }).join("");
+}
+function renderBench(best, list) {
+  const el = $("#bench");
+  if (!best) { el.innerHTML = ""; return; }
+  const inXI = new Set(best.xi.map(x => x.p.key));
+  const bench = ROLES.flatMap(r => best.by[r].filter(x => !inXI.has(x.p.key)));
+  el.innerHTML = bench.length ? `<b>Panchina in ordine</b><ol>${bench.map(x => `<li>${esc(x.p.name)} <span>(${x.p.role}, ${f1(x.e.pts)})</span></li>`).join("")}</ol>` : "";
+}
+function renderTable(list, best) {
+  const c = { P: 0, D: 0, C: 0, A: 0 }; list.forEach(x => c[x.p.role]++);
+  const need = { P: 3, D: 8, C: 8, A: 6 };
+  $("#counts").innerHTML = `<span>${list.length} giocatori</span>` + ROLES.map(r => `<span class="${c[r] < (r === "P" ? 1 : 3) ? "warn" : ""}">${c[r]} ${ROLE_NAME[r].toLowerCase()}</span>`).join("");
+  const tb = $("#rosa-t tbody");
+  if (!list.length) { tb.innerHTML = `<tr class="empty-r"><td colspan="10">La rosa è vuota. Cerca un giocatore qui sopra, incolla l'elenco della tua squadra o carica la rosa di esempio.</td></tr>`; return; }
+  const inXI = new Set(best ? best.xi.map(x => x.p.key) : []);
+  tb.innerHTML = ROLES.map(r => {
+    const rows = list.filter(x => x.p.role === r).sort((a, b) => b.e.pts - a.e.pts);
+    if (!rows.length) return "";
+    return `<tr class="grp"><td colspan="10">${ROLE_NAME[r]}</td></tr>` + rows.map(x => {
+      const p = x.p, m = x.e.m, st = p.st || p.lineup || "";
+      return `<tr data-k="${esc(p.key)}">
+        <td data-l="Giocatore"><div class="pn"><span class="rb ${p.role}">${p.role}</span><div><b>${esc(p.name)}</b>${inXI.has(p.key) ? " <span class=\"chip e\" style=\"font-size:11px\">in campo</span>" : ""}<small>${esc(p.team)}${p.missing ? " · non trovato nei dati" : ""}</small></div></div></td>
+        <td data-l="Partita">${m ? (m.home ? "vs " : "@ ") + esc(m.opp) : "–"}</td>
+        <td data-l="Stato"><select data-f="st" aria-label="Stato di ${esc(p.name)}"><option value="">Automatico (${pct(x.e.pp)})</option>${Object.entries(STATUS).map(([k, v]) => `<option value="${k}"${p.st === k ? " selected" : ""}>${v[1]}</option>`).join("")}</select>${!p.st && p.lineup ? `<small class="muted" style="display:block">probabili: ${STATUS[p.lineup] ? STATUS[p.lineup][1].toLowerCase() : esc(p.lineup)}</small>` : ""}</td>
+        <td class="n" data-l="MV">${p.mv ? f2(p.mv) : "–"}</td>
+        <td class="n" data-l="FM">${p.fm ? f2(p.fm) : "–"}</td>
+        <td class="n" data-l="Gol">${p.gf ?? "–"}</td>
+        <td class="n" data-l="Assist">${p.ass ?? "–"}</td>
+        <td class="n" data-l="xG">${p.xg != null ? f1(p.xg) : "–"}</td>
+        <td data-l="Punti attesi"><span class="pts-c">${f1(x.e.pts)}</span></td>
+        <td><button class="x" data-del aria-label="Rimuovi ${esc(p.name)}">×</button></td></tr>`;
+    }).join("");
+  }).join("");
+}
+
+function renderFixtures() {
+  const seen = new Set(), out = [];
+  for (const [t, g] of Object.entries(CTX.games)) { if (seen.has(g.g)) continue; seen.add(g.g); out.push(g.g); }
+  out.sort((a, b) => (a.f.date || "").localeCompare(b.f.date || ""));
+  const form = t => (DATA.teams[t]?.form || "").slice(-5).split("").map(c => `<i class="${c}">${c}</i>`).join("");
+  const fmt = d => d ? new Date(d).toLocaleString("it-IT", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
+  $("#fx").innerHTML = out.map(g => `<div class="m"><div class="t"><span>${esc(g.f.home)}</span><span class="xg">${f1(g.lh)} – ${f1(g.la)}</span><span>${esc(g.f.away)}</span></div>
+    <div class="dt">${esc(fmt(g.f.date))} · gol attesi</div>
+    <div class="pb" role="img" aria-label="Vittoria ${esc(g.f.home)} ${pct(g.w)}, pareggio ${pct(g.d)}, vittoria ${esc(g.f.away)} ${pct(g.l)}"><div class="w" style="width:${g.w * 100}%">${pct(g.w)}</div><div class="d" style="width:${g.d * 100}%">${pct(g.d)}</div><div class="l" style="width:${g.l * 100}%">${pct(g.l)}</div></div>
+    <div class="frm"><span>${form(g.f.home)}</span><span>${form(g.f.away)}</span></div></div>`).join("") || `<p class="muted">Nessuna partita trovata per la prossima giornata.</p>`;
+}
+
+function renderSources() {
+  const d = new Date(DATA.updated);
+  $("#upd").textContent = `Ultimo aggiornamento: ${d.toLocaleString("it-IT", { dateStyle: "long", timeStyle: "short" })}. I dati si aggiornano da soli ogni giorno.` + (DATA.seed ? " Questi sono i dati iniziali inseriti a mano." : "");
+  const s = DATA.sources || {};
+  const names = { fixtures: "Calendario e risultati", stats: "Voti, fantamedie, gol e cartellini", xg: "Expected goals", lineups: "Probabili formazioni" };
+  $("#src").innerHTML = Object.entries(names).map(([k, n]) => { const x = s[k] || {}; return `<li><b><span class="dot${x.ok ? "" : " ko"}"></span>${n}</b><span class="muted small">${x.url ? `<a href="${esc(x.url)}" rel="noopener">${esc(x.name || x.url)}</a>` : esc(x.name || "non disponibile")}${x.note ? " · " + esc(x.note) : ""}</span></li>`; }).join("");
+}
+
+function renderHeader() {
+  const dates = DATA.fixtures.filter(f => f.round === DATA.round).map(f => new Date(f.date)).sort((a, b) => a - b);
+  const fmt = d => d.toLocaleDateString("it-IT", { day: "numeric", month: "long" });
+  $("#title").textContent = `Chi schierare nella ${DATA.round}ª giornata`;
+  $("#subtitle").textContent = `Serie A ${DATA.season}` + (dates.length ? `, dal ${fmt(dates[0])} al ${fmt(dates[dates.length - 1])}` : "") + ". Regole Leghe Fantacalcio, modalità classic.";
+  $("#g-title").textContent = `Le partite della ${DATA.round}ª giornata`;
+}
+
+/* ---------- impostazioni ---------- */
+function renderSettings() {
+  $("#bm").innerHTML = BM_LABELS.map(([k, l]) => `<label>${l}<input type="number" step="0.5" data-bm="${k}" value="${S.bm[k]}"></label>`).join("");
+  $("#mods").innerHTML = MODULES.map(m => `<label><input type="checkbox" data-mod="${m}"${S.mods.includes(m) ? " checked" : ""}>${m}</label>`).join("");
+  $("#o-cs").checked = S.cs; $("#o-md").checked = S.md; $("#o-cap").value = S.cap; $("#o-home").value = S.home;
+  capHelp();
+}
+function capHelp() {
+  $("#cap-help").textContent = S.cap === "leghe" ? "Sul voto puro del capitano: da 6,5 +0,5 fino a +2,5 da 8,5; sotto il 6 malus fino a −2,5. Suggeriamo chi ha il voto atteso più alto e più sicuro." : S.cap === "doppio" ? "Bonus e malus del capitano contano doppio: suggeriamo chi ha più bonus attesi." : "";
+}
+function saveSettings() { store.set("ff-settings", S); buildContext(); renderFixtures(); render(); }
+
+/* ---------- ricerca ---------- */
+let SUG = [], ACT = -1;
+function suggest() {
+  const q = norm($("#q").value), box = $("#sugg");
+  if (!q) { box.hidden = true; $("#q").setAttribute("aria-expanded", "false"); return; }
+  const inR = new Set(ROSA.map(r => r.id));
+  const words = q.split(" ");
+  SUG = PL.map(p => { const n = norm(p.name), t = norm(p.team); let s = 0;
+      if (n.startsWith(q)) s = 3; else if (n.split(" ").some(w => w.startsWith(q))) s = 2; else if (words.every(w => (n + " " + t).includes(w))) s = 1;
+      return { p, s }; })
+    .filter(x => x.s).sort((a, b) => b.s - a.s || (b.p.fm || 0) - (a.p.fm || 0)).slice(0, 12).map(x => x.p);
+  ACT = SUG.length ? 0 : -1;
+  box.innerHTML = SUG.length ? SUG.map((p, i) => `<li role="option" id="s-${i}" data-i="${i}" aria-selected="${i === ACT}" class="${inR.has(p.id) ? "in" : ""}"><span class="rb ${p.role}">${p.role}</span><span><b>${esc(p.name)}</b> <span class="muted">${esc(p.team)}</span></span><span class="muted small">${inR.has(p.id) ? "già in rosa" : p.fm ? "FM " + f2(p.fm) : ""}</span></li>`).join("")
+    : `<li class="no">Nessun giocatore trovato. Prova con il cognome o il nome della squadra.</li>`;
+  box.hidden = false; $("#q").setAttribute("aria-expanded", "true");
+  $("#q").setAttribute("aria-activedescendant", ACT >= 0 ? "s-" + ACT : "");
+}
+function moveAct(d) {
+  if (!SUG.length) return; ACT = (ACT + d + SUG.length) % SUG.length;
+  document.querySelectorAll("#sugg li[role=option]").forEach((li, i) => li.setAttribute("aria-selected", i === ACT));
+  const li = document.getElementById("s-" + ACT); if (li) li.scrollIntoView({ block: "nearest" });
+  $("#q").setAttribute("aria-activedescendant", "s-" + ACT);
+}
+function pick(i) {
+  const p = SUG[i]; if (!p) return;
+  addPlayer(p); $("#q").value = ""; $("#sugg").hidden = true; $("#q").setAttribute("aria-expanded", "false"); $("#q").focus(); render();
+}
+
+/* ---------- eventi ---------- */
+function bind() {
+  $("#q").addEventListener("input", suggest);
+  $("#q").addEventListener("focus", () => { if ($("#q").value) suggest(); });
+  $("#q").addEventListener("keydown", e => {
+    if (e.key === "ArrowDown") { e.preventDefault(); if ($("#sugg").hidden) suggest(); else moveAct(1); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); moveAct(-1); }
+    else if (e.key === "Enter") { e.preventDefault(); if (ACT >= 0) pick(ACT); }
+    else if (e.key === "Escape") { $("#sugg").hidden = true; $("#q").setAttribute("aria-expanded", "false"); }
+  });
+  $("#sugg").addEventListener("mousedown", e => { const li = e.target.closest("li[data-i]"); if (li) { e.preventDefault(); pick(+li.dataset.i); } });
+  document.addEventListener("click", e => { if (!e.target.closest("#combo")) { $("#sugg").hidden = true; $("#q").setAttribute("aria-expanded", "false"); } });
+
+  $("#paste-open").addEventListener("click", () => { const el = $("#paste"); el.hidden = !el.hidden; $("#paste-open").setAttribute("aria-expanded", String(!el.hidden)); if (!el.hidden) $("#paste-t").focus(); });
+  $("#paste-go").addEventListener("click", () => {
+    const lines = $("#paste-t").value.split(/\n/).map(s => s.trim()).filter(Boolean); let ok = 0; const miss = [];
+    for (const l of lines) { const p = findByText(l); if (p) { if (addPlayer(p)) ok++; } else miss.push(l); }
+    $("#paste-msg").textContent = `${ok} aggiunti.` + (miss.length ? ` Non trovati: ${miss.join(", ")}.` : "");
+    if (!miss.length) $("#paste-t").value = ""; render();
+  });
+  $("#sample").addEventListener("click", () => { ROSA = []; for (const s of SAMPLE) { const [n, t] = s.split("|"); const p = findByText(n + ", " + t); if (p) addPlayer(p); } saveRosa(); render(); });
+  $("#clear").addEventListener("click", () => { ROSA = []; saveRosa(); render(); });
+  $("#rosa-t").addEventListener("change", e => {
+    const tr = e.target.closest("tr[data-k]"); if (!tr) return; const r = ROSA.find(x => x.id === tr.dataset.k); if (!r) return;
+    if (e.target.dataset.f === "st") { if (e.target.value) r.st = e.target.value; else delete r.st; }
+    saveRosa(); render();
+  });
+  $("#rosa-t").addEventListener("click", e => { if (!e.target.closest("[data-del]")) return; const k = e.target.closest("tr").dataset.k; ROSA = ROSA.filter(r => r.id !== k); saveRosa(); render(); });
+  $("#pitch").addEventListener("click", e => {
+    const b = e.target.closest(".fig"); if (!b) return; SEL = SEL === b.dataset.k ? null : b.dataset.k; render();
+    const w = document.getElementById("w-" + SEL); if (w) w.scrollIntoView({ block: "nearest" });
+  });
+  $("#bm").addEventListener("input", e => { const k = e.target.dataset.bm; if (!k) return; const v = parseFloat(e.target.value); if (!isNaN(v)) { S.bm[k] = v; saveSettings(); } });
+  $("#mods").addEventListener("change", e => { const m = e.target.dataset.mod; if (!m) return; S.mods = MODULES.filter(x => x === m ? e.target.checked : S.mods.includes(x)); saveSettings(); });
+  $("#o-cs").addEventListener("change", e => { S.cs = e.target.checked; saveSettings(); });
+  $("#o-md").addEventListener("change", e => { S.md = e.target.checked; saveSettings(); });
+  $("#o-cap").addEventListener("change", e => { S.cap = e.target.value; capHelp(); saveSettings(); });
+  $("#o-home").addEventListener("input", e => { const v = parseFloat(e.target.value); if (v >= 1 && v <= 1.4) { S.home = v; saveSettings(); } });
+  $("#reset").addEventListener("click", () => { S = structuredClone(DEFAULTS); renderSettings(); saveSettings(); });
+}
+
+/* ---------- avvio ---------- */
+async function start() {
+  try {
+    const r = await fetch("data/data.json", { cache: "no-cache" });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    DATA = await r.json();
+  } catch (e) {
+    $("#subtitle").textContent = "Non riesco a caricare i dati (" + e.message + "). Ricarica la pagina tra poco.";
+    return;
+  }
+  PL = DATA.players.filter(p => ROLES.includes(p.role));
+  BYID = new Map(PL.map(p => [p.id, p]));
+  if (!Array.isArray(ROSA)) { ROSA = []; for (const s of SAMPLE) { const [n, t] = s.split("|"); const p = findByText(n + ", " + t); if (p) ROSA.push({ id: p.id, name: p.name, team: p.team }); } }
+  // ricollega i giocatori salvati se l'id è cambiato con l'aggiornamento dati
+  for (const r of ROSA) { const p = resolve(r); if (p && p.id !== r.id) { r.id = p.id; r.name = p.name; } }
+  saveRosa();
+  buildContext(); renderHeader(); renderSettings(); renderFixtures(); renderSources(); bind(); render();
+}
+start();
+}

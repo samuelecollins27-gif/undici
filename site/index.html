@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fantaformazione</title>
+<meta name="claude:search" content="Sito per il fantacalcio che consiglia la formazione da schierare in Serie A con le regole di Leghe Fantacalcio. Inserisci la tua rosa e ottieni modulo, undici titolare, panchina, capitano consigliato e modificatore difesa, con il punteggio spiegato da avversario, forma, xG, media voto e probabili formazioni. Il campo mostra i giocatori come figurine.">
+<meta name="description" content="Chi schierare al fantacalcio: formazione consigliata con regole Leghe Fantacalcio, capitano e modificatore difesa.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;900&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="bar">
+  <div class="wrap bar-in">
+    <a class="logo" href="#top" aria-label="Fantaformazione, inizio pagina"><span class="ball" aria-hidden="true"></span>Fantaformazione</a>
+    <nav class="nav" aria-label="Sezioni">
+      <a href="#rosa">Rosa</a><a href="#giornata">Giornata</a><a href="#regole">Regole</a><a href="#fonti">Dati</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+<section class="hero">
+  <div class="wrap hero-in">
+    <div class="hero-head">
+      <h1 id="title">La tua formazione per la giornata</h1>
+      <p class="sub" id="subtitle">Caricamento dei dati…</p>
+    </div>
+
+    <div class="hero-grid">
+      <div class="pitch-box">
+        <div class="pitch" id="pitch" aria-label="Formazione consigliata sul campo">
+          <div class="line half"></div><div class="line circle"></div><div class="line box-b"></div><div class="line box-t"></div>
+        </div>
+        <div class="bench" id="bench"></div>
+      </div>
+
+      <aside class="side">
+        <div class="board" id="board" aria-live="polite"></div>
+        <div class="why" id="why"></div>
+      </aside>
+    </div>
+  </div>
+</section>
+
+<section id="rosa" class="sec">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2>La tua rosa</h2>
+      <p>Cerca i giocatori e aggiungili. Cambia lo stato se sai qualcosa che le probabili non dicono ancora: il consiglio si aggiorna subito e la rosa resta salvata in questo browser.</p>
+    </div>
+    <div class="tools">
+      <div class="combo" id="combo">
+        <label for="q" class="vh">Cerca un giocatore</label>
+        <input id="q" type="search" autocomplete="off" placeholder="Cerca un giocatore o una squadra, es. Malen" role="combobox" aria-expanded="false" aria-controls="sugg" aria-autocomplete="list">
+        <ul id="sugg" role="listbox" hidden></ul>
+      </div>
+      <button class="btn ghost" id="paste-open" aria-expanded="false" aria-controls="paste">Incolla elenco</button>
+      <button class="btn ghost" id="sample">Rosa di esempio</button>
+      <button class="btn ghost danger" id="clear">Svuota rosa</button>
+    </div>
+    <div id="paste" class="paste" hidden>
+      <label for="paste-t">Un giocatore per riga, come lo scrivi nella tua app (puoi aggiungere la squadra dopo una virgola).</label>
+      <textarea id="paste-t" rows="6" placeholder="Malen&#10;Martinez L., Inter&#10;McTominay"></textarea>
+      <div class="row-btns"><button class="btn" id="paste-go">Aggiungi alla rosa</button><span id="paste-msg" class="muted" role="status"></span></div>
+    </div>
+    <div class="counts" id="counts"></div>
+    <div class="scroll"><table class="tbl" id="rosa-t">
+      <thead><tr><th>Giocatore</th><th>Partita</th><th>Stato</th><th title="Media voto">MV</th><th title="Fantamedia">FM</th><th>Gol</th><th>Assist</th><th>xG</th><th>Punti attesi</th><th><span class="vh">Rimuovi</span></th></tr></thead>
+      <tbody></tbody>
+    </table></div>
+  </div>
+</section>
+
+<section id="giornata" class="sec alt">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2 id="g-title">Le partite della giornata</h2>
+      <p>Gol attesi e probabilità dal modello: attacco e difesa della stagione, pesati con le ultime cinque, più il fattore campo.</p>
+    </div>
+    <div class="fx" id="fx"></div>
+  </div>
+</section>
+
+<section id="regole" class="sec">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2>Regole della tua lega</h2>
+      <p>Partono dai valori di default di Leghe Fantacalcio. Se la tua lega li ha cambiati, correggili qui.</p>
+    </div>
+    <div class="rules">
+      <fieldset class="card">
+        <legend>Bonus e malus</legend>
+        <div id="bm"></div>
+      </fieldset>
+      <fieldset class="card">
+        <legend>Opzioni</legend>
+        <label class="sw"><input type="checkbox" id="o-cs"> Bonus porta imbattuta al portiere</label>
+        <label class="sw"><input type="checkbox" id="o-md"> Modificatore difesa</label>
+        <p class="muted small">Con almeno 4 difensori: media dei voti puri di portiere e 3 migliori difensori. Da 6 a 6,49 +1, da 6,5 a 6,99 +3, da 7 in su +6.</p>
+        <label class="lbl" for="o-cap">Capitano</label>
+        <select id="o-cap">
+          <option value="leghe">Modificatore capitano (bonus o malus dal voto)</option>
+          <option value="doppio">Bonus del capitano raddoppiati</option>
+          <option value="no">Nessun capitano</option>
+        </select>
+        <p class="muted small" id="cap-help"></p>
+      </fieldset>
+      <fieldset class="card">
+        <legend>Moduli ammessi</legend>
+        <div class="mods" id="mods"></div>
+        <label class="lbl" for="o-home">Fattore campo</label>
+        <input id="o-home" type="number" step="0.01" min="1" max="1.4">
+        <button class="btn ghost" id="reset">Ripristina default Leghe</button>
+      </fieldset>
+    </div>
+    <details class="how">
+      <summary>Come calcoliamo i punti attesi</summary>
+      <ul>
+        <li><b>Voto puro atteso</b>: media voto del giocatore (pesata con il numero di presenze), più un ritocco per il risultato atteso della squadra. Portieri e difensori guadagnano se la porta inviolata è probabile.</li>
+        <li><b>Gol e assist</b>: gol e assist a partita in stagione, mescolati con gli xG quando ci sono, e moltiplicati per quanto è facile la partita: difesa avversaria, attacco della propria squadra, casa o trasferta.</li>
+        <li><b>Malus</b>: ammonizioni, espulsioni e rigori sbagliati con la frequenza stagionale del giocatore. Per i portieri, gol subiti attesi e rigori parati.</li>
+        <li><b>Probabilità di giocare</b>: dalle probabili formazioni. Titolare 92%, ballottaggio 55%, panchina 20%. Senza probabili, dalle presenze in stagione.</li>
+        <li><b>Punti attesi</b> = fantavoto atteso × probabilità di giocare. Il modulo scelto è quello che, tra quelli ammessi, somma più punti contando anche modificatore difesa e capitano.</li>
+      </ul>
+    </details>
+  </div>
+</section>
+
+<section id="fonti" class="sec alt">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2>Da dove arrivano i dati</h2>
+      <p id="upd"></p>
+    </div>
+    <ul class="src" id="src"></ul>
+  </div>
+</section>
+</main>
+
+<footer class="foot"><div class="wrap">Fantaformazione è uno strumento non ufficiale: i punti attesi sono stime, la scelta finale è tua.</div></footer>
+
+<script src="app.js"></script>
+</body>
+</html>
