@@ -71,7 +71,7 @@
     </div>
     <div class="counts" id="counts"></div>
     <div class="scroll"><table class="tbl" id="rosa-t">
-      <thead><tr><th>Giocatore</th><th>Partita</th><th>Stato</th><th title="Media voto in stagione">MV</th><th title="Fantamedia in stagione">FM</th><th>Gol</th><th>Assist</th><th>xG</th><th title="Voto più bonus e malus previsti se gioca">Fantavoto previsto</th><th><span class="vh">Rimuovi</span></th></tr></thead>
+      <thead><tr><th>Giocatore</th><th>Partita</th><th>Stato</th><th title="Media voto in stagione">MV</th><th title="Fantamedia in stagione">FM</th><th>Gol</th><th>Assist</th><th>xG</th><th title="Quanto ti consigliamo di schierarlo">Consiglio</th><th><span class="vh">Rimuovi</span></th></tr></thead>
       <tbody></tbody>
     </table></div>
   </div>
@@ -127,8 +127,8 @@
         <li><b>Gol e assist</b>: gol e assist a partita in stagione, mescolati con gli xG quando ci sono, e moltiplicati per quanto è facile la partita: difesa avversaria, attacco della propria squadra, casa o trasferta.</li>
         <li><b>Malus</b>: ammonizioni, espulsioni e rigori sbagliati con la frequenza stagionale del giocatore. Per i portieri, gol subiti attesi e rigori parati.</li>
         <li><b>Probabilità di giocare</b>: la percentuale di titolarità delle probabili formazioni di Fantacalcio.it. Se la cambi a mano: titolare 92%, ballottaggio 55%, panchina 20%, fuori 0%. Senza probabili, dalle presenze in stagione.</li>
-        <li><b>Fantavoto previsto</b>: voto puro previsto più bonus e malus previsti, se il giocatore gioca. È il numero grande sulle figurine.</li>
-        <li><b>Scelta dell'undici</b>: per ogni giocatore moltiplichiamo il fantavoto previsto per la probabilità che giochi, e scegliamo il modulo che somma di più contando anche modificatore difesa e capitano. Il <b>punteggio previsto della squadra</b> è quella somma: con la soglia di Leghe, a 66 punti si segna il primo gol e di solito uno in più ogni 6 punti.</li>
+        <li><b>Percentuale di consiglio</b>: per ogni giocatore stimiamo il rendimento della partita, moltiplicato per la probabilità che giochi. Poi lo confrontiamo con il compagno di ruolo più vicino: chi è nell'undici lo confrontiamo con il primo escluso, chi è in panchina con l'ultimo dentro. 50% vuol dire testa a testa, sopra il 50% è da schierare, sotto è meglio lasciarlo fuori.</li>
+        <li><b>Modulo</b>: scegliamo quello, tra i moduli ammessi, in cui i titolari rendono di più nel complesso, contando anche modificatore difesa e capitano.</li>
       </ul>
     </details>
   </div>
@@ -145,7 +145,7 @@
 </section>
 </main>
 
-<footer class="foot"><div class="wrap">Fantaformazione è uno strumento non ufficiale: fantavoti e punteggi previsti sono stime, la scelta finale è tua.</div></footer>
+<footer class="foot"><div class="wrap">Fantaformazione è uno strumento non ufficiale: le percentuali sono stime, la scelta finale è tua.</div></footer>
 
 <script src="app.js"></script>
 </body>

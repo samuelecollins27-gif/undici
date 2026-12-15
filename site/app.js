@@ -163,8 +163,29 @@ function optimize(list) {
     const tot = base + md + (cap ? cap.v : 0);
     if (!best || tot > best.tot) best = { mo, xi, base, md, cap, vice, tot, need, by };
   }
+  if (best) confidence(best, list);
   return best;
 }
+
+// percentuale di consiglio: quanto è netta la scelta rispetto all'alternativa più vicina dello stesso ruolo
+function confidence(best, list) {
+  const SD = 1.3;
+  for (const x of list) x.conf = 0;
+  for (const r of ROLES) {
+    const all = best.by[r], k = best.need[r];
+    const xi = all.slice(0, k), out = all.slice(k);
+    for (const x of xi) {
+      if (!x.e.m || x.e.pp === 0) { x.conf = 0; continue; }
+      x.conf = out.length ? ncdf((x.e.pts - out[0].e.pts) / SD) : x.e.pp;
+    }
+    for (const x of out) x.conf = (!x.e.m || x.e.pp === 0) ? 0 : ncdf((x.e.pts - xi[xi.length - 1].e.pts) / SD);
+  }
+  if (best.md !== undefined) {
+    const gk = best.xi.find(x => x.p.role === "P"), ds = best.xi.filter(x => x.p.role === "D");
+    if (gk && ds.length >= 4) { const top = ds.map(x => x.e.pure).sort((a, b) => b - a).slice(0, 3); const mu = (gk.e.pure + top.reduce((s, v) => s + v, 0)) / 4; best.mdP = 1 - ncdf((6 - mu) / 0.38); }
+  }
+}
+const confTxt = c => Math.round(c * 100) + "%";
 
 /* ---------- rosa ---------- */
 function resolve(entry) {
@@ -242,10 +263,10 @@ function render() {
 function fig(x, best) {
   const p = x.p, c = COLORS[p.team] || ["#0b3d91", "#fff"], m = x.e.m;
   const isC = best.cap && best.cap.x === x, isV = best.vice && best.vice.x === x;
-  return `<button class="fig${SEL === p.key ? " on" : ""}" data-k="${esc(p.key)}" aria-label="${esc(p.name)}, fantavoto previsto ${f1(x.e.fv)}, gioca al ${pct(x.e.pp)}">
+  return `<button class="fig${SEL === p.key ? " on" : ""}" data-k="${esc(p.key)}" aria-label="${esc(p.name)}, consigliato al ${confTxt(x.conf)}, gioca al ${pct(x.e.pp)}">
     <span class="tm" style="background:${c[0]};color:${c[1]}">${m ? esc(short(p.team)) + (m.home ? " vs " : " @ ") + esc(short(m.opp)) : esc(p.team)}</span>
     <span class="rl">${p.role}</span>${isC ? '<span class="arm" title="Capitano">C</span>' : isV ? '<span class="arm v" title="Vice">V</span>' : ""}
-    <span class="pts">${f1(x.e.fv)}</span><span class="lab">fantavoto</span><span class="nm">${absIcon(p)}${esc(p.name)}</span>
+    <span class="pts">${confTxt(x.conf)}</span><span class="lab">consigliato</span><span class="nm">${absIcon(p)}${esc(p.name)}</span>
     <span class="vs">${m ? "gioca al " + pct(x.e.pp) : "non gioca"}</span></button>`;
 }
 function renderPitch(best) {
@@ -258,26 +279,26 @@ function renderPitch(best) {
 }
 function renderBoard(best) {
   const el = $("#board");
-  if (!best) { el.innerHTML = `<div class="big"><span class="k">Punteggio previsto della squadra</span><span class="num">–</span></div>`; return; }
+  if (!best) { el.innerHTML = `<div class="big"><span class="k">Modulo consigliato</span><span class="num">–</span></div>`; return; }
   const capTxt = S.cap === "no" ? "Disattivato" : esc(best.cap.x.p.name);
-  const capSub = S.cap === "no" ? "" : `bonus capitano previsto ${sgn(best.cap.v)} · vice ${esc(best.vice ? best.vice.x.p.name : "–")}`;
+  const capSub = S.cap === "no" ? "" : `vice ${esc(best.vice ? best.vice.x.p.name : "–")} · voto previsto più alto e sicuro`;
+  const mdOn = S.md && best.need.D >= 4;
   el.innerHTML = `
-    <div class="big"><div><div class="k">Punteggio previsto della squadra</div><div class="num">${f1(best.tot)}</div><div class="k">${best.tot >= 66 ? `sopra i 66 punti del primo gol (${Math.floor((best.tot - 66) / 6) + 1} gol previsti)` : "sotto i 66 punti del primo gol"}</div></div>
-      <div style="text-align:right"><div class="k">Modulo</div><div class="v" style="font-size:44px">${best.mo}</div></div></div>
+    <div class="big"><div><div class="k">Modulo consigliato</div><div class="num">${best.mo}</div></div></div>
     <div><div class="k">Capitano consigliato</div><div class="v">${capTxt}<small>${capSub}</small></div></div>
-    <div><div class="k">Modificatore difesa</div><div class="v">${S.md ? (best.need.D >= 4 ? sgn(best.md) : "Non attivo") : "Disattivato"}<small>${S.md ? (best.need.D >= 4 ? "valore atteso con questa difesa" : "serve una difesa a 4 o a 5") : "attivalo nelle regole"}</small></div></div>`;
+    <div><div class="k">Modificatore difesa</div><div class="v">${S.md ? (mdOn ? (best.mdP != null ? confTxt(best.mdP) : "–") : "Non attivo") : "Disattivato"}<small>${S.md ? (mdOn ? "probabilità che scatti almeno +1" : "serve una difesa a 4 o a 5") : "attivalo nelle regole"}</small></div></div>`;
 }
 function renderWhy(best) {
   const el = $("#why");
   if (!best) { el.innerHTML = `<h3>Perché questi undici</h3><p class="muted">Qui vedrai il motivo di ogni scelta.</p>`; return; }
-  el.innerHTML = `<h3>Perché questi undici</h3><p class="muted small" style="margin:0 0 6px">Il numero grande è il <b>fantavoto previsto</b>: voto più bonus e malus che ci aspettiamo se il giocatore scende in campo. Per scegliere teniamo conto anche della probabilità che giochi, quindi a volte un fantavoto più alto resta in panchina. Tocca una figurina per evidenziare il giocatore.</p>` + best.xi.map(x => {
+  el.innerHTML = `<h3>Perché questi undici</h3><p class="muted small" style="margin:0 0 6px">La percentuale dice quanto ti consigliamo di schierarlo rispetto al compagno di ruolo che resterebbe fuori: 50% è un testa a testa, 90% è una scelta netta. Tiene conto di avversario, casa o trasferta, rendimento in stagione, xG e probabilità di giocare. Tocca una figurina per evidenziare il giocatore.</p>` + best.xi.map(x => {
     const p = x.p, e = x.e, m = e.m;
     return `<div class="it${SEL === p.key ? " on" : ""}" id="w-${esc(p.key)}">
       <div><span class="rb ${p.role}" style="display:inline-grid;width:24px;height:24px;font-size:13px;vertical-align:-5px;margin-right:6px">${p.role}</span><b>${esc(p.name)}</b>
       <span class="muted small">${m ? (m.home ? "in casa con " : "in trasferta a ") + esc(m.opp) : ""}</span></div>
-      <div class="s">${f1(e.fv)}<small>fantavoto previsto</small></div>
+      <div class="s">${confTxt(x.conf)}<small>consigliato</small></div>
       <div class="d">${diff(p, e)} · vittoria ${pct(m.w)} · gioca al ${pct(e.pp)}${p.role === "P" || p.role === "D" ? ` · porta inviolata ${pct(e.cs)}` : ` · gol attesi ${f2(e.xG)}`}${p.rigorista ? " · rigorista" : ""}</div>
-      <div class="bk">${e.parts.filter(([k, v]) => k === "Voto" || Math.abs(v) >= 0.01).map(([k, v]) => `<span class="${v < 0 ? "neg" : ""}">${k} <b>${k === "Voto" ? f2(v) : sgn(v)}</b></span>`).join("")}<span>= fantavoto previsto <b>${f2(e.fv)}</b></span></div></div>`;
+      <div class="bk"><span>MV <b>${p.mv ? f2(p.mv) : "–"}</b></span><span>FM <b>${p.fm ? f2(p.fm) : "–"}</b></span><span>Gol <b>${p.gf ?? 0}</b></span><span>Assist <b>${p.ass ?? 0}</b></span><span>Presenze <b>${p.pv ?? "–"}</b></span>${p.xg != null ? `<span>xG <b>${f1(p.xg)}</b></span>` : ""}</div></div>`;
   }).join("");
 }
 function renderBench(best, list) {
@@ -285,7 +306,7 @@ function renderBench(best, list) {
   if (!best) { el.innerHTML = ""; return; }
   const inXI = new Set(best.xi.map(x => x.p.key));
   const bench = ROLES.flatMap(r => best.by[r].filter(x => !inXI.has(x.p.key)));
-  el.innerHTML = bench.length ? `<b>Panchina in ordine</b><ol>${bench.map(x => `<li>${absIcon(x.p)}${esc(x.p.name)} <span>(${x.p.role}, fantavoto ${f1(x.e.fv)}, gioca ${pct(x.e.pp)}${x.p.abs ? ", " + ABS[x.p.abs].toLowerCase() : ""})</span></li>`).join("")}</ol>` : "";
+  el.innerHTML = bench.length ? `<b>Panchina in ordine</b><ol>${bench.map(x => `<li>${absIcon(x.p)}${esc(x.p.name)} <span>(${x.p.role}, consigliato ${confTxt(x.conf)}, gioca ${pct(x.e.pp)}${x.p.abs ? ", " + ABS[x.p.abs].toLowerCase() : ""})</span></li>`).join("")}</ol>` : "";
 }
 function renderTable(list, best) {
   const c = { P: 0, D: 0, C: 0, A: 0 }; list.forEach(x => c[x.p.role]++);
@@ -308,7 +329,7 @@ function renderTable(list, best) {
         <td class="n" data-l="Gol">${p.gf ?? "–"}</td>
         <td class="n" data-l="Assist">${p.ass ?? "–"}</td>
         <td class="n" data-l="xG">${p.xg != null ? f1(p.xg) : "–"}</td>
-        <td data-l="Fantavoto previsto"><span class="pts-c">${x.e.m ? f1(x.e.fv) : "–"}</span><small class="muted" style="display:block">gioca ${pct(x.e.pp)}</small></td>
+        <td data-l="Consiglio"><span class="pts-c">${x.e.m ? confTxt(x.conf || 0) : "–"}</span><small class="muted" style="display:block">gioca ${pct(x.e.pp)}</small></td>
         <td><button class="x" data-del aria-label="Rimuovi ${esc(p.name)}">×</button></td></tr>`;
     }).join("");
   }).join("");
