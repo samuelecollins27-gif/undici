@@ -162,10 +162,15 @@ function difficulty(p, e) {
   const table = clamp((A.ppg - B.ppg) / 1.5, -1, 1);
   const form = clamp((A.fp / A.n5 - B.fp / B.n5) / 2, -1, 1);
   const att = clamp((m.xf - avg) / avg, -1, 1), def = clamp((avg - m.xa) / avg, -1, 1);
-  const role = p.role === "P" || p.role === "D" ? def : p.role === "C" ? 0.5 * att + 0.5 * def : att;
-  const score = 0.35 * res + 0.2 * table + 0.15 * form + 0.3 * role;
-  const lvl = score >= 0.2 ? "e" : score <= -0.2 ? "h" : "m";
-  const focus = p.role === "P" || p.role === "D" ? `dovrebbe subire ${f1(m.xa)} gol` : `dovrebbe segnare ${f1(m.xf)} gol e subirne ${f1(m.xa)}`;
+  const isDef = p.role === "P" || p.role === "D";
+  const role = isDef ? def : p.role === "C" ? 0.5 * att + 0.5 * def : att;
+  // per portieri e difensori conta soprattutto quanti gol si rischia di prendere
+  const score = isDef ? 0.25 * res + 0.15 * table + 0.1 * form + 0.5 * role : 0.35 * res + 0.2 * table + 0.15 * form + 0.3 * role;
+  let lvl = score >= 0.2 ? "e" : score <= -0.2 ? "h" : "m";
+  // "facile" solo se i gol attesi sono davvero favorevoli
+  if (lvl === "e" && (isDef ? m.xa > avg * 0.72 : p.role === "A" ? m.xf < avg * 1.1 : m.xf < avg * 1.05 && m.xa > avg * 0.8)) lvl = "m";
+  if (lvl === "m" && (isDef ? m.xa >= avg * 1.4 : p.role === "A" && m.xf <= avg * 0.6)) lvl = "h";
+  const focus = isDef ? `dovrebbe subire ${f1(m.xa)} gol (porta inviolata ${pct(Math.exp(-m.xa))})` : `dovrebbe segnare ${f1(m.xf)} gol e subirne ${f1(m.xa)}`;
   const text = `${esc(p.team)} ${focus}`;
   const row = (t, I) => `${esc(t)} ${I.pos}ª, ${f1(I.gf)} gol fatti e ${f1(I.ga)} subiti a partita, ${I.fp} punti nelle ultime ${I.n5}`;
   const detail = [row(p.team, A), row(m.opp, B), `${esc(p.team)} vince nel ${pct(m.w)} dei casi, pareggia nel ${pct(m.d)}, perde nel ${pct(m.l)}. ${esc(p.team)} ${focus}.`];
@@ -554,25 +559,25 @@ function renderBoard(best) {
     <div><div class="k">Capitano consigliato</div><div class="v">${capTxt}<small>${capSub}</small></div></div>
     <div><div class="k">Modificatore difesa</div><div class="v">${S.md ? (mdOn ? (best.mdP != null ? confTxt(best.mdP) : "–") : "Non attivo") : "Disattivato"}<small>${S.md ? (mdOn ? "probabilità che scatti almeno +1" : "serve una difesa a 4 o a 5") : "attivalo nelle regole"}</small></div></div>`;
 }
+const meter = c => `<span class="mt" aria-hidden="true"><i style="width:${Math.round(clamp(c || 0, 0, 1) * 100)}%"></i></span>`;
 function renderWhy(best) {
   const el = $("#why");
-  if (!best) { el.innerHTML = `<h3>Perché questi undici</h3><p class="muted">Qui vedrai il motivo di ogni scelta.</p>`; return; }
-  el.innerHTML = `<h3>Perché questi undici</h3><p class="muted small" style="margin:0 0 6px">La percentuale dice quanto ti consigliamo di schierarlo rispetto al compagno di ruolo che resterebbe fuori: 50% è un testa a testa, 90% è una scelta netta. Tiene conto di avversario, casa o trasferta, rendimento in stagione, xG e probabilità di giocare. Tocca una figurina o un giocatore per aprire la sua scheda.</p>` + best.xi.map(x => {
-    const p = x.p, e = x.e, m = e.m;
-    return `<div class="it${SEL === p.key ? " on" : ""}" id="w-${esc(p.key)}">
-      <div><span class="rb ${p.role}" style="display:inline-grid;width:24px;height:24px;font-size:13px;vertical-align:-5px;margin-right:6px">${p.role}</span><b>${esc(p.name)}</b>
-      <span class="muted small">${m ? (m.home ? "in casa contro " : "in trasferta contro ") + esc(m.opp) : ""}</span></div>
-      <div class="s">${confTxt(x.conf)}<small>consigliato</small></div>
-      <div class="d">${diff(p, e)} · vittoria ${pct(m.w)} · gioca al ${pct(e.pp)}${p.role === "P" || p.role === "D" ? ` · porta inviolata ${pct(e.cs)}` : ` · gol attesi ${f2(e.xG)}`}${p.rigorista ? " · rigorista" : ""}</div>
-      <div class="bk"><span>MV <b>${p.mv ? f2(p.mv) : "–"}</b></span><span>FM <b>${p.fm ? f2(p.fm) : "–"}</b></span><span>Gol <b>${p.gf ?? 0}</b></span><span>Assist <b>${p.ass ?? 0}</b></span><span>Presenze <b>${p.pv ?? "–"}</b></span>${p.xg != null ? `<span>xG <b>${f1(p.xg)}</b></span>` : ""}${p.xa != null ? `<span>xA <b>${f1(p.xa)}</b></span>` : ""}${p.kp != null ? `<span>Occasioni create <b>${p.kp}</b></span>` : ""}</div></div>`;
-  }).join("");
+  if (!best) { el.innerHTML = `<h3>La tua formazione</h3><p class="muted">Aggiungi i giocatori della tua rosa e qui vedrai il consiglio per ognuno.</p>`; return; }
+  el.innerHTML = `<h3>La tua formazione</h3><p class="muted small lead">Quanto ti consigliamo ogni giocatore rispetto al primo escluso del suo ruolo: 50% è un testa a testa, 90% una scelta netta. Tocca un nome per la scheda completa.</p><ul class="xi">` + best.xi.map(x => {
+    const p = x.p, e = x.e, m = e.m, d = difficulty(p, e);
+    return `<li class="it${SEL === p.key ? " on" : ""}" id="w-${esc(p.key)}" tabindex="0" role="button" aria-label="Scheda di ${esc(p.name)}">
+      <span class="rb ${p.role}">${p.role}</span>
+      <span class="nmw"><b>${absIcon(p)}${esc(p.name)}${best.cap && best.cap.x === x ? ` <span class="cap">C</span>` : best.vice && best.vice.x === x ? ` <span class="cap v">V</span>` : ""}</b><span class="muted small">${m ? "contro " + esc(m.opp) + (m.home ? " in casa" : " fuori") : "non gioca"} · gioca al ${pct(e.pp)}</span></span>
+      ${d ? `<span class="chip ${d.lvl}">${LVL[d.lvl].replace("Partita ", "")}</span>` : "<span></span>"}
+      <span class="s">${confTxt(x.conf)}${meter(x.conf)}</span></li>`;
+  }).join("") + `</ul>`;
 }
 function renderBench(best, list) {
   const el = $("#bench");
   if (!best) { el.innerHTML = ""; return; }
   const inXI = new Set(best.xi.map(x => x.p.key));
   const bench = ROLES.flatMap(r => best.by[r].filter(x => !inXI.has(x.p.key)));
-  el.innerHTML = bench.length ? `<b>Panchina in ordine</b><ol>${bench.map(x => `<li>${absIcon(x.p)}${esc(x.p.name)} <span>(${x.p.role}, consigliato ${confTxt(x.conf)}, gioca ${pct(x.e.pp)}${x.p.abs ? ", " + ABS[x.p.abs].toLowerCase() : ""})</span></li>`).join("")}</ol>` : "";
+  el.innerHTML = bench.length ? `<h3>Panchina in ordine</h3><ol class="bn">${bench.map(x => `<li tabindex="0" role="button" data-k="${esc(x.p.key)}" aria-label="Scheda di ${esc(x.p.name)}"><span class="rb ${x.p.role}">${x.p.role}</span><span class="nmw"><b>${absIcon(x.p)}${esc(x.p.name)}</b><span class="small">${x.p.abs ? ABS[x.p.abs] : "gioca al " + pct(x.e.pp)}</span></span><span class="s">${confTxt(x.conf)}${meter(x.conf)}</span></li>`).join("")}</ol>` : "";
 }
 function renderTable(list, best) {
   const c = { P: 0, D: 0, C: 0, A: 0 }; list.forEach(x => c[x.p.role]++);
@@ -595,7 +600,7 @@ function renderTable(list, best) {
         <td class="n" data-l="Gol">${p.gf ?? "–"}</td>
         <td class="n" data-l="Assist">${p.ass ?? "–"}</td>
         <td class="n" data-l="xG">${p.xg != null ? f1(p.xg) : "–"}</td>
-        <td data-l="Consiglio"><span class="pts-c">${x.e.m ? confTxt(x.conf || 0) : "–"}</span><small class="muted" style="display:block">gioca ${pct(x.e.pp)}</small></td>
+        <td data-l="Consiglio"><span class="pts-c">${x.e.m ? confTxt(x.conf || 0) : "–"}</span>${x.e.m ? meter(x.conf) : ""}<small class="muted" style="display:block">gioca ${pct(x.e.pp)}</small></td>
         <td><button class="x" data-del aria-label="Rimuovi ${esc(p.name)}">×</button></td></tr>`;
     }).join("");
   }).join("");
@@ -607,7 +612,7 @@ function renderFixtures() {
   out.sort((a, b) => (a.f.date || "").localeCompare(b.f.date || ""));
   const form = t => (DATA.teams[t]?.form || "").slice(-5).split("").map(c => `<i class="${c}">${c}</i>`).join("");
   const fmt = d => d ? new Date(d).toLocaleString("it-IT", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
-  $("#fx").innerHTML = out.map(g => `<div class="m"><div class="t"><span>${esc(g.f.home)}</span><span class="xg">${f1(g.lh)} – ${f1(g.la)}</span><span>${esc(g.f.away)}</span></div>
+  $("#fx").innerHTML = out.map(g => `<div class="mc"><div class="t"><span>${esc(g.f.home)}</span><span class="xg">${f1(g.lh)} – ${f1(g.la)}</span><span>${esc(g.f.away)}</span></div>
     <div class="dt">${esc(fmt(g.f.date))} · gol attesi</div>
     <div class="pb" role="img" aria-label="Vittoria ${esc(g.f.home)} ${pct(g.w)}, pareggio ${pct(g.d)}, vittoria ${esc(g.f.away)} ${pct(g.l)}"><div class="w" style="width:${g.w * 100}%">${pct(g.w)}</div><div class="d" style="width:${g.d * 100}%">${pct(g.d)}</div><div class="l" style="width:${g.l * 100}%">${pct(g.l)}</div></div>
     <div class="frm"><span>${form(g.f.home)}</span><span>${form(g.f.away)}</span></div>
@@ -618,7 +623,7 @@ function renderSources() {
   const d = new Date(DATA.updated);
   $("#upd").textContent = `Ultimo aggiornamento: ${d.toLocaleString("it-IT", { dateStyle: "long", timeStyle: "short" })}. I dati si aggiornano da soli ogni giorno.` + (DATA.seed ? " Questi sono i dati iniziali inseriti a mano." : "");
   const s = DATA.sources || {};
-  const names = { fixtures: "Calendario e risultati", stats: "Voti, fantamedie, gol e cartellini", xg: "Expected goals", kp: "Assist attesi e occasioni create", lineups: "Probabili formazioni, infortunati e squalificati", votes: "Voti delle giornate giocate (storico)" };
+  const names = { fixtures: "Calendario e risultati", stats: "Voti, fantamedie, gol e cartellini", xg: "Expected goals", kp: "Assist attesi e occasioni create", odds: "Quote dei bookmaker (media di Bet365, Pinnacle, Betfair e altri)", lineups: "Probabili formazioni, infortunati e squalificati", votes: "Voti delle giornate giocate (storico)" };
   $("#src").innerHTML = Object.entries(names).map(([k, n]) => { const x = s[k] || {}; return `<li><b><span class="dot${x.ok ? "" : " ko"}"></span>${n}</b><span class="muted small">${x.url ? `<a href="${esc(x.url)}" rel="noopener">${esc(x.name || x.url)}</a>` : esc(x.name || "non disponibile")}${x.note ? " · " + esc(x.note) : ""}</span></li>`; }).join("");
 }
 
@@ -692,13 +697,14 @@ function bind() {
     let ok = 0; for (const p of res.found) if (addPlayer(p)) ok++;
     saveRosa(); render();
     $("#paste-msg").innerHTML = `<b>${ok} giocatori importati.</b>` + (res.miss.length ? ` Non trovati: ${res.miss.map(esc).join(", ")}. Aggiungili con la ricerca qui sopra.` : "");
-    if (!res.miss.length) $("#paste-t").value = "";
+    $("#paste-t").value = "";
   });
 
   $("#opp-go").addEventListener("click", () => {
     const res = parseRoster($("#opp-t").value);
     if (!res.found.length) { $("#opp-msg").textContent = "Non ho riconosciuto nessun giocatore."; return; }
     OPP = res.found.map(p => ({ id: p.id, name: p.name, team: p.team })); store.set("ff-rosa-opp", OPP);
+    $("#opp-t").value = "";
     $("#opp-msg").textContent = `${res.found.length} giocatori importati.` + (res.miss.length ? ` Non trovati: ${res.miss.join(", ")}.` : "");
     renderDuel();
   });
@@ -718,6 +724,8 @@ function bind() {
   $("#card-dlg").addEventListener("click", e => { if (e.target.id === "card-dlg") e.target.close(); });
   $("#card-dlg").addEventListener("close", e => { const o = e.target._opener; if (o && document.contains(o)) o.focus(); });
   $("#why").addEventListener("click", e => { const it = e.target.closest(".it"); if (it) openCard(it.id.slice(2), it); });
+  $("#bench").addEventListener("click", e => { const it = e.target.closest("li[data-k]"); if (it) openCard(it.dataset.k, it); });
+  for (const id of ["#why", "#bench"]) $(id).addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && e.target.matches("[role=button]")) { e.preventDefault(); e.target.click(); } });
   $("#rosa-t").addEventListener("click", e => { const b = e.target.closest(".pn b"); if (b) openCard(b.closest("tr").dataset.k, b); });
   $("#bm").addEventListener("input", e => { const k = e.target.dataset.bm; if (!k) return; const v = parseFloat(e.target.value); if (!isNaN(v)) { S.bm[k] = v; saveSettings(); } });
   $("#mods").addEventListener("change", e => { const m = e.target.dataset.mod; if (!m) return; S.mods = MODULES.filter(x => x === m ? e.target.checked : S.mods.includes(x)); saveSettings(); });
