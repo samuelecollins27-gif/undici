@@ -520,7 +520,7 @@ main > section[hidden]{display:none!important}
 .sc-n{font:900 54px/1 var(--disp);color:var(--gold);display:flex;gap:8px;align-items:center}
 .sc-n i{font-style:normal;color:#a9c0ea;font-size:34px}
 /* la nota "usala come app" solo in Altro e Dati */
-body:not([data-view=altro]):not([data-view=fonti]) .foot{display:none}
+body:not([data-view=impostazioni]):not([data-view=fonti]) .foot{display:none}
 
 /* =====================================================================
    NOTTE DI CAMPIONATO
@@ -678,3 +678,15 @@ input,select,textarea{border-radius:10px}
 @media(max-width:520px){.cl-up{margin-left:0}.tog span{padding:8px 13px}}
 
 .sec-head h2{font-size:clamp(32px,4.4vw,46px)}
+.lega-files{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.hv{display:flex;align-items:center;gap:12px;margin:6px 0}
+.teaser .hv-n{flex:none;font:900 44px/1 var(--disp);color:var(--gold);letter-spacing:0}
+.teaser .hv-t{font-size:14px;line-height:1.35;color:#fff}
+/* classifica di oggi: una riga per squadra */
+.cl-in{display:block;margin-top:10px}
+.cl-in .cl-row{display:grid;grid-template-columns:minmax(0,1fr) 64px 84px;gap:10px;align-items:center;padding:5px 0;border-bottom:1px solid var(--line);flex-wrap:nowrap}
+.cl-in.tot .cl-row{grid-template-columns:minmax(0,1fr) 84px}
+.cl-in .cl-row b{flex:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px}
+.cl-in .cl-hd{font-size:12px;color:var(--mute);border-bottom:0;padding-bottom:0}
+.cl-in .cl-hd span:not(:first-child){text-align:center}
+.cl-in input.mini{width:100%;min-height:34px;padding:4px 6px;font-size:15px;text-align:center;border-radius:8px}

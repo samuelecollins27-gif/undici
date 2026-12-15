@@ -393,6 +393,7 @@ function topRoster() {
   return ROLES.flatMap(r => all.filter(x => x.p.role === r).sort((a, b) => b.e.pts - a.e.pts).slice(0, ROLE_N[r])).map(x => ({ id: x.p.id, name: x.p.name, team: x.p.team }));
 }
 function setMode(m) { MODE = m; store.set("ff-mode", m); }
+const fileChip = (name, at) => `<span class="chip${at ? " ok" : ""}">${name} ${at ? new Date(at).toLocaleDateString("it-IT", { day: "numeric", month: "short" }) : "da caricare"}</span>`;
 function renderLeague() {
   const box = $("#lega"); if (!box) return;
   const T = LEGA && LEGA.teams ? Object.keys(LEGA.teams) : [];
@@ -400,9 +401,9 @@ function renderLeague() {
   const meOpts = `<option value="__top"${me === "__top" ? " selected" : ""}>⭐ Squadra consigliata della giornata</option>`
     + (MODE === "custom" ? `<option value="__custom" selected>Rosa salvata in questo browser</option>` : "")
     + (T.length ? `<optgroup label="Squadre della lega">${T.map(t => `<option${t === me ? " selected" : ""}>${esc(t)}</option>`).join("")}</optgroup>` : "");
-  box.innerHTML = `<div class="lega-in"><div><b>${T.length ? "La tua lega" : "Hai il file della tua lega?"}</b><span class="muted small">${T.length ? `${T.length} squadre · file del ${new Date(LEGA.at).toLocaleDateString("it-IT", { day: "numeric", month: "long" })}` : "Sul sito di Leghe Fantacalcio (da computer) scarica il file Excel delle rose e caricalo qui: poi scegli la tua squadra e il tuo avversario, senza password."}</span></div>
+  box.innerHTML = `<div class="lega-in"><div><b>${T.length ? "La tua lega" : "Hai il file della tua lega?"}</b><span class="muted small">${T.length ? `${T.length} squadre` : "Sul sito di Leghe Fantacalcio (da computer) scarica gli Excel di rose, classifica e calendario e caricali qui, anche tutti insieme. Poi scegli la tua squadra, senza password."}</span></div>
       <label>Squadra<select id="lega-me">${meOpts}</select></label>
-      <label class="btn ${T.length ? "ghost " : ""}sm">${T.length ? "Aggiorna il file" : "Carica il file della lega"}<input type="file" class="vh lega-file" accept=".xlsx"></label></div><p class="muted small" id="lega-msg" role="status"></p>`;
+      <label class="btn ${T.length ? "ghost " : ""}sm">${T.length ? "Aggiorna i file" : "Carica i file di Leghe"}<input type="file" class="vh lega-file" accept=".xlsx" multiple></label></div>${T.length ? `<div class="lega-files">${fileChip("Rose", LEGA.at)}${fileChip("Classifica", LEGA.stAt)}${fileChip("Calendario", LEGA.calAt)}</div>` : ""}<p class="muted small" id="lega-msg" role="status"></p>`;
   const sp = $("#sfida-pick");
   if (sp) sp.innerHTML = T.length ? `<label class="lega-in"><span><b>Avversario di giornata</b></span><select id="lega-opp"><option value="">Nessuno</option>${T.filter(t => t !== LEGA.me || MODE !== "lega").map(t => `<option${t === LEGA.opp ? " selected" : ""}>${esc(t)}</option>`).join("")}</select></label>`
     : `<p class="muted">Carica il file della tua lega nella sezione <a href="#rosa">La tua rosa</a> e qui potrai scegliere il tuo avversario.</p>`;
@@ -471,31 +472,44 @@ function applyStandings(st) {
   const el = $("#cl-out"); if (el) el.dataset.kind = "";
   renderStandings(); renderMarket();
 }
-async function loadLeagueFile(file, msgEl) {
-  try {
-    const rows = await readXlsx(file);
-    const st = parseStandings(rows);
-    const cal = parseCalendar(rows);
-    if (cal) { applyCalendar(cal); const m = msgEl && msgEl.isConnected ? msgEl : $("#lega-msg"); if (m && m.id !== "cl-msg") m.textContent = `Calendario caricato: ${cal.filter(x => !x.played).length} partite da giocare.`; return; }
-    if (st) { applyStandings(st); const m = msgEl && msgEl.isConnected ? msgEl : $("#lega-msg"); if (m && m.id !== "cl-msg") m.textContent = `Classifica caricata: la trovi nella sezione Classifica.`; return; }
-    const teams = parseLeague(rows);
-    if (!teams) throw new Error("non trovo le rose nel file");
+// uno o più file di Leghe insieme (rose, classifica, calendario): si riconoscono da soli, prima le rose
+async function loadLeagueFiles(files, msgEl) {
+  const out = $("#lega-msg") && $("#lega-msg").isConnected ? $("#lega-msg") : msgEl;
+  const got = [], bad = [];
+  let R = null, ST = null, CAL = null;
+  for (const f of files) {
+    try {
+      const rows = await readXlsx(f);
+      const cal = parseCalendar(rows); if (cal) { CAL = cal; continue; }
+      const st = parseStandings(rows); if (st) { ST = st; continue; }
+      const teams = parseLeague(rows); if (teams) { R = { teams, costs: { ...costs } }; continue; }
+      bad.push(f.name);
+    } catch (e) { bad.push(f.name); }
+  }
+  if (R) {
+    const { teams } = R;
     // stessa lega (file aggiornato) se ha più di metà delle squadre in comune; altrimenti si riparte da zero
     const oldT = LEGA && LEGA.teams ? Object.keys(LEGA.teams) : [], newT = Object.keys(teams);
     const same = oldT.length && oldT.filter(t => teams[t]).length * 2 > Math.max(oldT.length, newT.length);
     const keep = same ? LEGA : {};
-    LEGA = { teams, costs, pts: keep.pts || {}, fp: keep.fp || {}, stAt: keep.stAt, stG: keep.stG, cal: keep.cal, calAt: keep.calAt, at: Date.now(), me: keep.me && teams[keep.me] ? keep.me : "", opp: keep.opp && teams[keep.opp] ? keep.opp : "" };
+    LEGA = { teams, costs: R.costs, pts: keep.pts || {}, fp: keep.fp || {}, stAt: keep.stAt, stG: keep.stG, cal: keep.cal, calAt: keep.calAt, at: Date.now(), me: keep.me && teams[keep.me] ? keep.me : "", opp: keep.opp && teams[keep.opp] ? keep.opp : "" };
     if (!LEGA.me && MODE === "lega") { setMode("top"); ROSA = topRoster(); render(); }
     if (!LEGA.opp) { OPP = []; store.set("ff-rosa-opp", OPP); }
-    const cl = $("#cl-out"); if (cl) cl.dataset.kind = "";
     store.set("ff-lega", LEGA);
     if (LEGA.me && MODE === "lega") applyLeagueTeam("me");
     if (LEGA.opp) applyLeagueTeam("opp");
-    renderLeague();
-    $("#lega-msg").textContent = `Trovate ${Object.keys(teams).length} squadre. ${MODE === "lega" && LEGA.me ? "" : "Scegli la tua qui sopra."}`;
-    const sel = $("#lega-me"); if (sel && MODE !== "lega") sel.focus();
-  } catch (e) { (msgEl || $("#lega-msg")).textContent = "Non riesco a leggere il file: " + e.message + "."; }
+    got.push(`rose di ${newT.length} squadre`);
+  }
+  if (ST) { applyStandings(ST); got.push("classifica"); }
+  if (CAL) { applyCalendar(CAL); got.push(`calendario (${CAL.filter(x => !x.played).length} partite da giocare)`); }
+  const cl = $("#cl-out"); if (cl) cl.dataset.kind = "";
+  renderLeague(); renderStandings();
+  const m = $("#lega-msg") || out;
+  if (m) m.textContent = (got.length ? `Caricati: ${got.join(", ")}.` : "") + (bad.length ? ` Non riconosco ${bad.join(", ")}: scarica da Leghe l'Excel delle rose, della classifica o del calendario.` : "") + (R && !(MODE === "lega" && LEGA.me) ? " Scegli la tua squadra qui sopra." : "");
+  const cm = $("#cl-msg"); if (cm && bad.length) cm.textContent = m ? m.textContent : "";
+  if (R && MODE !== "lega") { const sel = $("#lega-me"); if (sel) sel.focus(); }
 }
+const loadLeagueFile = (f, msgEl) => loadLeagueFiles([f], msgEl);
 function applyLeagueTeam(which) {
   const t = LEGA[which], names = t ? LEGA.teams[t] : null;
   if (which === "opp") {
@@ -703,6 +717,13 @@ async function renderVerify() {
   DATA = keep.DATA; buildContext();
   if (!res.length) { el.innerHTML = `<p class="muted">Non riesco a leggere i dati salvati delle giornate passate.</p>`; return; }
   const avg = k => { const l = res.filter(x => x[k] != null); return l.reduce((s, x) => s + x[k], 0) / (l.length || 1); };
+  const hv = $("#home-verify"), last = res[0];
+  if (hv && last && last.pairs != null) {
+    hv.innerHTML = `<span class="k">Quanto ci ha preso, ${last.r}ª giornata</span>
+      <div class="hv"><span class="hv-n">${pct(last.pairs)}</span><span class="hv-t">dei testa a testa tra giocatori dello stesso ruolo indovinati. A caso sarebbe il 50%.</span></div>
+      <span class="muted small">I 30 più consigliati hanno preso ${f2(last.top)} di media, contro ${f2(last.all)} di tutti.${res.length > 1 ? ` Media delle ultime ${res.length}: ${pct(avg("pairs"))}.` : ""}</span>`;
+    hv.hidden = false;
+  }
   el.innerHTML = `<div class="ver-sum">
       <div><div class="k">Testa a testa indovinati</div><div class="duel-num">${pct(avg("pairs"))}</div><div class="muted small">tra due giocatori dello stesso ruolo, quello che consigliavamo ha preso un fantavoto più alto. A caso sarebbe il 50%.</div></div>
       <div><div class="k">Titolari previsti che hanno giocato</div><div class="duel-num">${pct(avg("sureP"))}</div><div class="muted small">giocatori che davamo in campo almeno al 70%.</div></div>
@@ -991,7 +1012,7 @@ function bind() {
   document.addEventListener("click", e => { if (!e.target.closest("#combo")) { $("#sugg").hidden = true; $("#q").setAttribute("aria-expanded", "false"); } });
 
   $("#lega").addEventListener("change", e => {
-    if (e.target.classList.contains("lega-file")) { const f = e.target.files[0]; if (f) loadLeagueFile(f); e.target.value = ""; return; }
+    if (e.target.classList.contains("lega-file")) { const fs = [...e.target.files]; if (fs.length) loadLeagueFiles(fs); e.target.value = ""; return; }
     if (e.target.id === "lega-me") chooseMe(e.target.value);
   });
   $("#sfida-pick").addEventListener("change", e => { if (e.target.id === "lega-opp") { LEGA.opp = e.target.value; store.set("ff-lega", LEGA); applyLeagueTeam("opp"); } });
@@ -1262,12 +1283,12 @@ function renderStandings() {
       <div class="cl-src">
         <span class="chip${LEGA.stAt ? " ok" : ""}">${LEGA.stAt ? `Classifica al ${new Date(LEGA.stAt).toLocaleDateString("it-IT", { day: "numeric", month: "short" })}${LEGA.stG ? `, ${LEGA.stG}ª giornata` : ""}` : "Classifica non caricata"}</span>
         <span class="chip${LEGA.calAt ? " ok" : ""}">${LEGA.calAt ? `Calendario, ${todo.length} partite` : "Calendario non caricato"}</span>
-        <label class="cl-up">Aggiorna file<input type="file" accept=".xlsx" id="cl-file" hidden></label>
+        <label class="cl-up">Aggiorna file<input type="file" accept=".xlsx" id="cl-file" multiple hidden></label>
       </div>
       <p class="muted small cl-hint" id="cl-msg">${LEGA.stAt && LEGA.calAt ? "" : "Dal sito di Leghe scarica l'Excel della classifica e quello del calendario e caricali qui."}</p>
     </div>
     <details class="card cl-now"${missing ? " open" : ""}><summary>Classifica di oggi <span class="muted small">puoi anche correggere i punti a mano</span></summary>
-      <div class="cl-in">${T.map(t => `<div class="cl-row"><b>${esc(t)}</b>${CL.kind === "h2h" ? `<label>Punti <input class="mini" type="number" data-cl="pts" data-t="${esc(t)}" value="${pts[t] ?? ""}"></label>` : ""}<label>Fantapunti <input class="mini" type="number" step="0.5" data-cl="fp" data-t="${esc(t)}" value="${fp[t] ?? ""}"></label></div>`).join("")}</div>
+      <div class="cl-in${CL.kind === "h2h" ? "" : " tot"}"><div class="cl-row cl-hd"><span>Squadra</span>${CL.kind === "h2h" ? "<span>Punti</span>" : ""}<span>Fantapunti</span></div>${T.slice().sort((a, b) => ((+pts[b] || 0) - (+pts[a] || 0)) || ((+fp[b] || 0) - (+fp[a] || 0))).map(t => `<div class="cl-row"><b>${esc(t)}</b>${CL.kind === "h2h" ? `<input class="mini" type="number" inputmode="numeric" aria-label="Punti di ${esc(t)}" data-cl="pts" data-t="${esc(t)}" value="${pts[t] ?? ""}">` : ""}<input class="mini" type="number" inputmode="decimal" step="0.5" aria-label="Fantapunti di ${esc(t)}" data-cl="fp" data-t="${esc(t)}" value="${fp[t] ?? ""}"></div>`).join("")}</div>
     </details>
     <div id="cl-proj">${proj}</div>
     <p class="muted small">La forza della rosa sono i fantapunti attesi a giornata: l'undici migliore della rosa di oggi (fantamedia, minuti giocati e forma) mescolato con i fantapunti fatti finora. ${todo.length ? `Le partite che restano sono quelle del calendario della lega: ogni giornata la simuliamo ${N} volte.` : `Senza il calendario della lega ogni giornata simuliamo un avversario a caso, ${N} volte. Carica l'Excel del calendario di Leghe per usare quello vero.`}</p>`;
@@ -1287,7 +1308,7 @@ function bindMarket() {
   cl.addEventListener("change", e => {
     const t = e.target;
     if (t.dataset.cl) { (LEGA[t.dataset.cl] ||= {})[t.dataset.t] = t.value === "" ? null : +t.value; store.set("ff-lega", LEGA); renderStandings(); renderMarket(); return; }
-    if (t.id === "cl-file") { if (t.files[0]) loadLeagueFile(t.files[0], $("#cl-msg")); t.value = ""; return; }
+    if (t.id === "cl-file") { const fs = [...t.files]; if (fs.length) loadLeagueFiles(fs, $("#cl-msg")); t.value = ""; return; }
     if (t.name === "cl-kind") CL.kind = t.value; else if (t.id === "cl-left") CL.left = clamp(parseInt(t.value) || 0, 0, 38); else return;
     store.set("ff-classifica", CL); renderStandings();
   });
@@ -1310,10 +1331,10 @@ function openCard2(key, opener) {
 }
 
 /* ---------- schermate: una sezione alla volta, scelta dall'indirizzo (#rosa, #sfida…) ---------- */
-const VIEW_TAB = { giornata: "altro", storico: "altro", regole: "altro", fonti: "altro" };
+const VIEW_TAB = { giornata: "impostazioni", storico: "impostazioni", regole: "impostazioni", fonti: "impostazioni", altro: "impostazioni" };
 function route() {
   const secs = [...document.querySelectorAll("main > section[data-view]")], views = secs.map(x => x.dataset.view);
-  let v = location.hash.slice(1) || "formazione"; if (!views.includes(v)) v = "formazione";
+  let v = location.hash.slice(1) || "formazione"; if (v === "altro") v = "impostazioni"; if (!views.includes(v)) v = "formazione";
   const changed = document.body.dataset.view !== v;
   secs.forEach(x => x.hidden = x.dataset.view !== v);
   document.body.dataset.view = v;
