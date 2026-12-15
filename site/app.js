@@ -1331,7 +1331,7 @@ function openCard2(key, opener) {
 }
 
 /* ---------- schermate: una sezione alla volta, scelta dall'indirizzo (#rosa, #sfida…) ---------- */
-const VIEW_TAB = { giornata: "impostazioni", storico: "impostazioni", regole: "impostazioni", fonti: "impostazioni", altro: "impostazioni" };
+const VIEW_TAB = { regole: "impostazioni", fonti: "impostazioni", altro: "impostazioni" };
 function route() {
   const secs = [...document.querySelectorAll("main > section[data-view]")], views = secs.map(x => x.dataset.view);
   let v = location.hash.slice(1) || "formazione"; if (v === "altro") v = "impostazioni"; if (!views.includes(v)) v = "formazione";
