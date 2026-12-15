@@ -51,6 +51,7 @@ let DATA = null, PL = [], BYID = new Map(), CTX = {};
 let S = Object.assign(structuredClone(DEFAULTS), store.get("ff-settings", {}));
 S.bm = Object.assign({}, DEFAULTS.bm, S.bm || {});
 let ROSA = store.get("ff-rosa", null); // [{id,name,team,st?,role?}]
+let OPP = store.get("ff-rosa-opp", []);
 let SEL = null;
 
 /* ---------- modello squadre ---------- */
@@ -194,9 +195,9 @@ function resolve(entry) {
   const cands = PL.filter(p => (!t || p.team === t) && (norm(p.name) === n || norm(p.name).startsWith(n.split(" ")[0] + " ") || n.startsWith(norm(p.name).split(" ")[0])));
   return cands.length ? cands[0] : null;
 }
-function rosaPlayers() {
+function rosaPlayers(arr = ROSA) {
   const out = [];
-  for (const r of ROSA) {
+  for (const r of arr) {
     const base = resolve(r);
     const p = base ? Object.assign({}, base) : { id: r.id, name: r.name, team: r.team, role: r.role || "C", missing: true };
     if (r.st) p.st = r.st;
@@ -258,7 +259,38 @@ function render() {
   const list = rosaPlayers().map(p => ({ p, e: evaluate(p) }));
   const best = optimize(list.filter(x => !x.p.missing));
   renderPitch(best); renderBoard(best); renderWhy(best); renderBench(best, list); renderTable(list, best);
+  LAST = { best, list }; renderDuel();
 }
+let LAST = null;
+
+/* ---------- sfida contro l'avversario ---------- */
+// punteggio di squadra previsto: chi non gioca viene sostituito da un panchinaro da circa 5,5
+function teamScore(best) {
+  if (!best) return null;
+  let s = 0; for (const x of best.xi) s += x.e.pp * x.e.fv + (1 - x.e.pp) * 5.5;
+  return s + (best.md || 0) + (best.cap ? best.cap.v : 0);
+}
+const goals = pts => pts < 66 ? 0 : Math.floor((pts - 66) / 6) + 1;
+function renderDuel() {
+  const el = $("#duel-out"); if (!el) return;
+  const mine = LAST && LAST.best;
+  const ol = rosaPlayers(OPP).filter(p => !p.missing).map(p => ({ p, e: evaluate(p) }));
+  const ob = optimize(ol);
+  $("#opp-count").textContent = OPP.length ? `${OPP.length} giocatori nella rosa avversaria` : "";
+  if (!OPP.length) { el.innerHTML = `<p class="muted">Importa la rosa del tuo avversario di giornata per vedere chi è favorito.</p>`; return; }
+  if (!mine || !ob) { el.innerHTML = `<p class="muted">Servono due rose complete per un modulo ammesso.</p>`; return; }
+  const a = teamScore(mine), b = teamScore(ob), SD = 9;
+  const pw = ncdf((a - b) / SD);
+  const ga = goals(a), gb = goals(b);
+  const side = (name, best, pts, g) => `<div class="duel-side"><div class="k">${name}</div><div class="duel-num">${f1(pts)}</div><div class="muted small">punti previsti · ${g} gol</div>
+    <div class="muted small" style="margin-top:6px">${best.mo} · capitano ${esc(best.cap ? best.cap.x.p.name : "–")}</div>
+    <ol class="duel-xi">${best.xi.map(x => `<li><span class="rb ${x.p.role}" style="width:22px;height:22px;font-size:12px">${x.p.role}</span>${absIcon(x.p)}${esc(x.p.name)} <span class="muted small">${x.e.m ? (x.e.m.home ? "vs " : "@ ") + esc(short(x.e.m.opp)) : ""} · ${pct(x.e.pp)}</span></li>`).join("")}</ol></div>`;
+  el.innerHTML = `<div class="duel-bar" role="img" aria-label="Probabilità di vittoria ${pct(pw)}"><div style="width:${pw * 100}%"><b>Tu ${pct(pw)}</b></div><div><b>Avversario ${pct(1 - pw)}</b></div></div>
+    <p class="muted small">Probabilità che il tuo punteggio superi il suo, con entrambe le formazioni consigliate. Il risultato in gol dipende dalle soglie: 66 punti per il primo gol, poi uno ogni 6.</p>
+    <div class="duel">${side("La tua squadra", mine, a, ga)}${side("Avversario", ob, b, gb)}</div>`;
+}
+
+/* ---------- render ---------- */
 
 function fig(x, best) {
   const p = x.p, c = COLORS[p.team] || ["#0b3d91", "#fff"], m = x.e.m;
@@ -427,6 +459,14 @@ function bind() {
     if (!res.miss.length) $("#paste-t").value = "";
   });
 
+  $("#opp-go").addEventListener("click", () => {
+    const res = parseRoster($("#opp-t").value);
+    if (!res.found.length) { $("#opp-msg").textContent = "Non ho riconosciuto nessun giocatore."; return; }
+    OPP = res.found.map(p => ({ id: p.id, name: p.name, team: p.team })); store.set("ff-rosa-opp", OPP);
+    $("#opp-msg").textContent = `${res.found.length} giocatori importati.` + (res.miss.length ? ` Non trovati: ${res.miss.join(", ")}.` : "");
+    renderDuel();
+  });
+  $("#opp-clear").addEventListener("click", () => { OPP = []; store.set("ff-rosa-opp", OPP); $("#opp-msg").textContent = ""; renderDuel(); });
   $("#sample").addEventListener("click", () => { ROSA = []; for (const s of SAMPLE) { const [n, t] = s.split("|"); const p = findByText(n + ", " + t); if (p) addPlayer(p); } saveRosa(); render(); });
   $("#clear").addEventListener("click", () => { ROSA = []; saveRosa(); render(); });
   $("#rosa-t").addEventListener("change", e => {
@@ -462,9 +502,11 @@ async function start() {
   BYID = new Map(PL.map(p => [p.id, p]));
   if (!Array.isArray(ROSA)) { ROSA = []; for (const s of SAMPLE) { const [n, t] = s.split("|"); const p = findByText(n + ", " + t); if (p) ROSA.push({ id: p.id, name: p.name, team: p.team }); } }
   // ricollega i giocatori salvati se l'id è cambiato con l'aggiornamento dati
-  for (const r of ROSA) { const p = resolve(r); if (p && p.id !== r.id) { r.id = p.id; r.name = p.name; } }
+  for (const r of [...ROSA, ...OPP]) { const p = resolve(r); if (p && p.id !== r.id) { r.id = p.id; r.name = p.name; } }
+  store.set("ff-rosa-opp", OPP);
   saveRosa();
   buildContext(); renderHeader(); renderSettings(); renderFixtures(); renderSources(); bind(); render();
 }
 start();
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 }

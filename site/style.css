@@ -190,3 +190,15 @@ input[type=search]:focus,textarea:focus,select:focus,input[type=number]:focus{bo
 .it .s small{display:block;font:500 11px Figtree;color:var(--mute)}
 @media(max-width:600px){.fig .lab{display:none}}
 .ab.dif{width:11px;height:15px;border-radius:2px;background:var(--gold);transform:rotate(8deg);box-shadow:0 0 0 1px rgba(0,0,0,.15)}
+
+/* sfida */
+.duel-bar{display:flex;height:44px;border-radius:12px;overflow:hidden;margin:18px 0 8px;font-size:15px}
+.duel-bar div{display:flex;align-items:center;padding:0 14px;white-space:nowrap;overflow:hidden}
+.duel-bar div:first-child{background:var(--azz);color:#fff}
+.duel-bar div:last-child{flex:1;justify-content:flex-end;background:var(--red);color:#fff}
+.duel{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:14px}
+@media(max-width:700px){.duel{grid-template-columns:minmax(0,1fr)}}
+.duel-side{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+.duel-num{font:900 48px/1 var(--disp)}
+.duel-xi{list-style:none;padding:0;margin:12px 0 0;display:grid;gap:6px}
+.duel-xi li{display:flex;align-items:center;gap:6px;flex-wrap:wrap}

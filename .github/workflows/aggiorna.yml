@@ -29,6 +29,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Debug pagine
+        if: github.event_name == 'workflow_dispatch' && inputs.debug
+        run: node scripts/debug.mjs || true
       - name: Scarica i dati
         if: github.event_name != 'push'
         run: npm run update

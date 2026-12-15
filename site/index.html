@@ -10,13 +10,18 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;900&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#072a66">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Fantaformazione">
 </head>
 <body>
 <header class="bar">
   <div class="wrap bar-in">
     <a class="logo" href="#top" aria-label="Fantaformazione, inizio pagina"><span class="ball" aria-hidden="true"></span>Fantaformazione</a>
     <nav class="nav" aria-label="Sezioni">
-      <a href="#rosa">Rosa</a><a href="#giornata">Giornata</a><a href="#regole">Regole</a><a href="#fonti">Dati</a>
+      <a href="#rosa">Rosa</a><a href="#sfida">Sfida</a><a href="#giornata">Giornata</a><a href="#regole">Regole</a><a href="#fonti">Dati</a>
     </nav>
   </div>
 </header>
@@ -74,6 +79,22 @@
       <thead><tr><th>Giocatore</th><th>Partita</th><th>Stato</th><th title="Media voto in stagione">MV</th><th title="Fantamedia in stagione">FM</th><th>Gol</th><th>Assist</th><th>xG</th><th title="Quanto ti consigliamo di schierarlo">Consiglio</th><th><span class="vh">Rimuovi</span></th></tr></thead>
       <tbody></tbody>
     </table></div>
+  </div>
+</section>
+
+<section id="sfida" class="sec">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2>Sfida di giornata</h2>
+      <p>Incolla la rosa del tuo avversario, copiata dall'app come la tua. Calcoliamo la sua formazione migliore con le stesse regole e ti diciamo chi è favorito.</p>
+    </div>
+    <div class="paste" style="max-width:none">
+      <label for="opp-t" class="vh">Rosa dell'avversario</label>
+      <textarea id="opp-t" rows="5" placeholder="Incolla qui la rosa dell'avversario"></textarea>
+      <div class="row-btns"><button class="btn" id="opp-go">Importa avversario</button><button class="btn ghost danger" id="opp-clear">Rimuovi avversario</button><span class="muted small" id="opp-count"></span></div>
+      <p id="opp-msg" class="muted" role="status"></p>
+    </div>
+    <div id="duel-out"></div>
   </div>
 </section>
 
@@ -145,7 +166,7 @@
 </section>
 </main>
 
-<footer class="foot"><div class="wrap">Fantaformazione è uno strumento non ufficiale: le percentuali sono stime, la scelta finale è tua.</div></footer>
+<footer class="foot"><div class="wrap"><b>Usala come app:</b> su iPhone apri il sito in Safari, tocca Condividi e poi "Aggiungi alla schermata Home". Su Android, dal menu di Chrome scegli "Installa app". Fantaformazione è uno strumento non ufficiale: le percentuali sono stime, la scelta finale è tua.</div></footer>
 
 <script src="app.js"></script>
 </body>
