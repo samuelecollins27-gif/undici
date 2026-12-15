@@ -1,0 +1,49 @@
+name: Promemoria Telegram prima della giornata
+
+on:
+  schedule:
+    - cron: "*/15 9-19 * * *"   # ogni 15 minuti; manda solo quando manca circa un'ora alla prima partita
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Manda subito (prova)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: aggiorna
+  cancel-in-progress: false
+
+jobs:
+  promemoria:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - id: check
+        env:
+          FORCE: ${{ inputs.force }}
+        run: node scripts/promemoria.mjs check
+      - name: Dati aggiornati (probabili dell'ultima ora)
+        if: steps.check.outputs.go == 'true'
+        run: npm run update || true
+      - name: Manda il promemoria
+        if: steps.check.outputs.go == 'true'
+        env:
+          FORCE: ${{ inputs.force }}
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: node scripts/promemoria.mjs send
+      - name: Salva
+        if: steps.check.outputs.go == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add site/data/ config/
+          git diff --cached --quiet || git commit -m "Promemoria giornata $(date -u +%Y-%m-%dT%H:%MZ)"
+          git pull --rebase -q && git push

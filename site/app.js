@@ -493,6 +493,7 @@ function renderHistory() {
   }).join("");
 }
 let LAST = null;
+window.FF = { get last() { return LAST; } }; // usato dal promemoria Telegram
 
 /* ---------- sfida contro l'avversario ---------- */
 // punteggio di squadra previsto: chi non gioca viene sostituito da un panchinaro da circa 5,5
