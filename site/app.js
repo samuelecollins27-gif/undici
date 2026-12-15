@@ -81,8 +81,9 @@ function buildContext() {
 
 /* ---------- modello giocatore ---------- */
 function playProb(p) {
-  const st = p.st || p.lineup;
-  if (st && STATUS[st]) return STATUS[st][0];
+  if (p.st && STATUS[p.st]) return STATUS[p.st][0];
+  if (p.titP != null) return clamp(p.titP, 0, 0.97);
+  if (p.lineup && STATUS[p.lineup]) return STATUS[p.lineup][0];
   const t = DATA.teams[p.team];
   if (p.pv != null && t && t.gp) return clamp((p.pv / t.gp) * 0.95, 0.05, 0.85);
   return 0.5;

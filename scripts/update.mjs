@@ -3,7 +3,6 @@
 // si tengono i dati della volta precedente per quella parte.
 import fs from "node:fs/promises";
 import path from "node:path";
-import XLSX from "xlsx";
 
 const OUT = "site/data/data.json";
 const RAW = process.env.RAW_DIR || "raw";
@@ -72,95 +71,73 @@ async function fixtures() {
     t.l5gp = l5.length; t.l5gf = l5.reduce((s, x) => s + x[1], 0); t.l5ga = l5.reduce((s, x) => s + x[2], 0);
     t.form = t.res.map(x => x[0]).join(""); delete t.res;
   }
-  const pending = all.filter(f => f.hs == null);
+  const soon = Date.now() - 6 * 3600e3;
+  const pending = all.filter(f => f.hs == null && Date.parse(f.date) > soon);
   const round = pending.length ? Math.min(...pending.map(f => f.round)) : Math.max(...all.map(f => f.round));
   const fx = all.filter(f => f.round === round || f.round === round + 1);
   return { url, round, fixtures: fx, teams };
 }
 
-/* ---------- statistiche fantacalcio (voti, fantamedia, gol, assist, cartellini) ---------- */
+/* ---------- statistiche fantacalcio (tabella della pagina: voti, fantamedia, gol, assist, cartellini, rigori) ---------- */
+const txt = h => String(h || "").replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&#0?39;|&apos;/g, "'").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
 async function stats() {
-  const page = "https://www.fantacalcio.it/statistiche-serie-a";
-  let xlsUrl = null;
-  try {
-    const html = await get(page); await saveRaw("stats.html", html);
-    const m = html.match(/\/api\/v1\/Excel\/stats\/(\d+)\/(\d+)/);
-    if (m) xlsUrl = "https://www.fantacalcio.it" + m[0];
-  } catch (e) { log("pagina statistiche:", e.message); }
-  if (!xlsUrl) throw new Error("link Excel statistiche non trovato");
-  const buf = await get(xlsUrl, { buffer: true, headers: { referer: page } });
-  await saveRaw("stats.xlsx", buf);
-  const wb = XLSX.read(buf, { type: "buffer" });
-  const ws = wb.Sheets[wb.SheetNames[0]];
-  const rows = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: null });
-  const hi = rows.findIndex(r => r && r.some(c => /^nome$/i.test(String(c || "").trim())) && r.some(c => /^squadra$/i.test(String(c || "").trim())));
-  if (hi < 0) throw new Error("intestazione Excel non riconosciuta: " + JSON.stringify(rows.slice(0, 3)));
-  const H = rows[hi].map(c => String(c || "").trim().toLowerCase());
-  const col = (...names) => { for (const n of names) { const i = H.indexOf(n); if (i >= 0) return i; } return -1; };
-  const c = { r: col("r", "ruolo"), nome: col("nome"), sq: col("squadra"), pv: col("pv", "pg"), mv: col("mv"), fm: col("fm", "mf"), gf: col("gf", "gol"), gs: col("gs"), rp: col("rp"), rc: col("rc"), rp_: col("r+"), rm: col("r-"), ass: col("ass"), amm: col("amm"), esp: col("esp"), au: col("au") };
+  const url = "https://www.fantacalcio.it/statistiche-serie-a";
+  const html = await get(url); await saveRaw("stats.html", html);
   const players = [];
-  for (const r of rows.slice(hi + 1)) {
-    if (!r || !r[c.nome]) continue;
-    const role = String(r[c.r] || "").trim().toUpperCase().slice(0, 1);
-    if (!["P", "D", "C", "A"].includes(role)) continue;
-    const name = String(r[c.nome]).trim(), tm = team(r[c.sq]);
-    const v = i => (i >= 0 ? num(r[i]) : null);
+  for (const tr of html.match(/<tr class="player-row[\s\S]*?<\/tr>/gi) || []) {
+    const role = (tr.match(/data-filter-role-classic="([pdca])"/i) || [])[1];
+    const link = tr.match(/href="https:\/\/www\.fantacalcio\.it\/serie-a\/squadre\/([a-z0-9-]+)\/([a-z0-9-]+)\/(\d+)"[^>]*>([\s\S]*?)<\/a>/i);
+    if (!role || !link) continue;
+    const cell = k => { const m = tr.match(new RegExp('data-col-key="' + k + '"[^>]*>([\\s\\S]*?)</td>')); return m ? txt(m[1]) : null; };
+    const rig = (cell("rig") || "0 / 0").split("/").map(x => num(x) || 0);
+    const name = txt(link[4]), tm = team(link[1].replace(/-/g, " "));
     players.push({
-      id: slug(tm + " " + name), name, team: tm, role,
-      pv: v(c.pv) ?? 0, mv: v(c.mv), fm: v(c.fm), gf: v(c.gf) ?? 0, gs: v(c.gs) ?? 0, rp: v(c.rp) ?? 0,
-      rigT: v(c.rc) ?? 0, rigS: v(c.rp_) ?? 0, ass: v(c.ass) ?? 0, amm: v(c.amm) ?? 0, esp: v(c.esp) ?? 0, au: v(c.au) ?? 0
+      id: slug(tm + " " + name), fid: link[1] + "/" + link[2], name, team: tm, role: role.toUpperCase(),
+      pv: num(cell("pg")) || 0, mv: num(cell("mv")), fm: num(cell("mfv")), gf: num(cell("gol")) || 0, gs: num(cell("gs")) || 0,
+      rp: num(cell("rp")) || 0, rigS: rig[0], rigT: rig[1], ass: num(cell("ass")) || 0, amm: num(cell("amm")) || 0, esp: num(cell("esp")) || 0
     });
   }
-  if (players.length < 200) throw new Error("troppi pochi giocatori nell'Excel: " + players.length);
-  return { url: page, players };
+  if (players.length < 200) throw new Error("tabella statistiche non riconosciuta: " + players.length + " giocatori");
+  return { url, players };
 }
 
 /* ---------- xG (playerstats.football, primi giocatori per xG) ---------- */
-function tableRows(html) {
-  const out = [];
-  for (const tr of html.match(/<tr[\s\S]*?<\/tr>/gi) || []) {
-    const cells = (tr.match(/<t[dh][\s\S]*?<\/t[dh]>/gi) || []).map(td => td.replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&#0?39;|&apos;/g, "'").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim());
-    if (cells.length) out.push(cells);
-  }
-  return out;
-}
 async function xg() {
   const url = "https://playerstats.football/serie-a/stats/xg";
   const html = await get(url); await saveRaw("xg.html", html);
-  const res = [];
-  for (const cells of tableRows(html)) {
-    const nums = cells.map(num);
-    const dec = cells.filter(c => /^\d+[.,]\d+$/.test(c)).map(num);
-    const ints = cells.filter(c => /^\d{2,4}$/.test(c)).map(Number);
-    const nameCell = cells.find(c => /[A-Za-zÀ-ÿ]{3,}/.test(c) && !/^\d/.test(c));
-    if (!nameCell || dec.length < 1 || !ints.length) continue;
-    // la squadra di solito è nella stessa cella o nella successiva
-    const tm = cells.map(team).find(t => Object.values(TEAM_ALIASES).includes(t));
-    res.push({ raw: nameCell, team: tm || null, minutes: Math.max(...ints), xg: Math.max(...dec) });
+  const rows = [];
+  for (const tr of html.match(/<tr[\s\S]*?<\/tr>/gi) || []) {
+    const nm = tr.match(/href="https:\/\/playerstats\.football\/player\/\d+"[^>]*>([\s\S]*?)<\/a>/i);
+    const tm = tr.match(/href="https:\/\/playerstats\.football\/serie-a\/[a-z0-9-]+"[^>]*>([\s\S]*?)<\/a>/i);
+    const tds = (tr.match(/<td[^>]*>([^<]*)<\/td>/gi) || []).map(t => txt(t));
+    if (!nm || tds.length < 3) continue;
+    const [mins, tot] = tds.slice(-3);
+    const minutes = parseInt(mins.replace(/[^0-9]/g, ""), 10), x = parseFloat(tot);
+    if (!Number.isFinite(minutes) || !Number.isFinite(x)) continue;
+    rows.push({ raw: txt(nm[1]), team: tm ? team(txt(tm[1])) : null, minutes, xg: x });
   }
-  if (res.length < 10) throw new Error("tabella xG non riconosciuta (" + res.length + " righe)");
-  return { url, rows: res };
+  if (rows.length < 10) throw new Error("tabella xG non riconosciuta (" + rows.length + " righe)");
+  return { url, rows };
 }
 
-/* ---------- probabili formazioni (fantacalcio.it) ---------- */
+/* ---------- probabili formazioni (fantacalcio.it, con percentuale di titolarità) ---------- */
 async function lineups() {
   const url = "https://www.fantacalcio.it/probabili-formazioni-serie-a";
   const html = await get(url); await saveRaw("lineups.html", html);
-  // ogni giocatore della pagina ha un link alla sua scheda: /serie-a/squadre/<squadra>/<nome>/<id>
-  const tit = new Map();
-  const re = /href="https:\/\/www\.fantacalcio\.it\/serie-a\/squadre\/([a-z0-9-]+)\/([a-z0-9-]+)\/\d+"/gi;
-  const blocks = html.split(/class="[^"]*player-list[^"]*"/i);
-  let m;
-  for (const [i, b] of blocks.entries()) {
-    if (i === 0) continue;
-    const isBench = /panchin|reserve|bench/i.test(blocks[i - 1].slice(-400));
-    while ((m = re.exec(b))) {
-      const k = team(m[1].replace(/-/g, " ")) + "|" + m[2];
-      if (!tit.has(k)) tit.set(k, isBench ? "pan" : "tit");
+  const map = new Map();
+  const lists = html.split(/<ul class="player-list (starters|reserves)">/i);
+  for (let i = 1; i < lists.length; i += 2) {
+    const kind = lists[i].toLowerCase(), body = lists[i + 1].split(/<\/ul>\s*(?:<label|<\/div)/i)[0];
+    for (const li of body.match(/<li class="player-item[\s\S]*?<\/li>/gi) || []) {
+      const l = li.match(/serie-a\/squadre\/([a-z0-9-]+\/[a-z0-9-]+)\/\d+/i);
+      const pc = li.match(/progress-value">\s*(\d+)\s*%/i);
+      if (!l) continue;
+      const p = pc ? +pc[1] / 100 : (kind === "starters" ? 0.9 : 0.15);
+      if (!map.has(l[1])) map.set(l[1], { kind, p });
     }
   }
-  if (tit.size < 150) throw new Error("probabili non riconosciute (" + tit.size + " giocatori)");
-  return { url, map: tit };
+  if (map.size < 150) throw new Error("probabili non riconosciute (" + map.size + " giocatori)");
+  return { url, map };
 }
 
 /* ---------- unione ---------- */
@@ -186,8 +163,12 @@ async function main() {
   const findP = (tm, raw) => {
     const s = slug(raw);
     if (byKey.has(tm + "|" + s)) return byKey.get(tm + "|" + s);
-    const cand = players.filter(p => (!tm || p.team === tm) && (s.includes(surname(p.name)) || slug(p.name).includes(surname(raw))));
-    return cand.length === 1 ? cand[0] : cand.sort((a, b) => (b.pv || 0) - (a.pv || 0))[0];
+    const words = s.split("-");
+    let cand = players.filter(p => (!tm || p.team === tm) && words.includes(surname(p.name)));
+    // "Martinez L." vale solo per un nome che inizia con L
+    const ini = p => (p.name.match(/\b([A-Z])\.$/) || [])[1];
+    if (cand.length > 1) cand = cand.filter(p => !ini(p) || words[0].startsWith(ini(p).toLowerCase()));
+    return cand.sort((a, b) => (b.pv || 0) - (a.pv || 0))[0];
   };
 
   try {
@@ -199,11 +180,16 @@ async function main() {
 
   try {
     const l = await lineups(); let n = 0;
-    for (const p of players) p.lineup = null;
-    for (const [k, st] of l.map) { const [tm, s] = k.split("|"); const p = byKey.get(tm + "|" + s) || findP(tm, s); if (p) { p.lineup = st; n++; } }
-    // chi gioca in una squadra presente nelle probabili ma non è citato: fuori dai convocati probabili
-    const teamsListed = new Set([...l.map.keys()].map(k => k.split("|")[0]));
-    for (const p of players) if (p.lineup == null && teamsListed.has(p.team)) p.lineup = "out";
+    const byFid = new Map(players.filter(p => p.fid).map(p => [p.fid, p]));
+    for (const p of players) { p.lineup = null; p.titP = null; }
+    for (const [fid, v] of l.map) {
+      const [t, s] = fid.split("/"); const p = byFid.get(fid) || findP(team(t.replace(/-/g, " ")), s);
+      if (!p) continue; n++;
+      p.titP = v.p; p.lineup = v.kind === "starters" ? (v.p >= 0.7 ? "tit" : "dub") : (v.p >= 0.4 ? "dub" : "pan");
+    }
+    // giocatori di squadre presenti nelle probabili ma non citati: probabilmente non convocati
+    const teamsListed = new Set([...l.map.keys()].map(k => team(k.split("/")[0].replace(/-/g, " "))));
+    for (const p of players) if (p.lineup == null && teamsListed.has(p.team)) { p.lineup = "out"; p.titP = 0.03; }
     ok("lineups", "Fantacalcio.it", l.url, `${n} giocatori abbinati`);
   } catch (e) { ko("lineups", e); }
 
