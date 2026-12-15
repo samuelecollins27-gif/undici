@@ -23,7 +23,7 @@ const COLORS = {
   Napoli: ["#12a0d7", "#fff"], Parma: ["#1b4594", "#ffd200"], Pisa: ["#003e7e", "#111"], Roma: ["#8e1f2f", "#f0bc42"], Sassuolo: ["#00a752", "#111"],
   Torino: ["#881f19", "#fff"], Udinese: ["#111", "#fff"], Venezia: ["#111", "#ff6a13"], Verona: ["#1a3b7a", "#ffd700"], Palermo: ["#e5a1b9", "#111"], Sampdoria: ["#1b5497", "#fff"]
 };
-const SAMPLE = ["Svilar|Roma", "Maignan|Milan", "Okoye|Udinese", "Bremer|Juventus", "Dimarco|Inter", "Di Lorenzo|Napoli", "Ndicka|Roma", "Nuno Tavares|Lazio", "Zappacosta|Atalanta", "Solet|Udinese", "Tomori|Milan", "McTominay|Napoli", "Barella|Inter", "Frattesi|Lazio", "Paz|Como", "Koopmeiners|Juventus", "Calò|Frosinone", "Pessina|Monza", "Ekkelenkamp|Udinese", "Malen|Roma", "Martinez L.|Inter", "Krstovic|Atalanta", "Thuram|Inter", "Zaccagni|Lazio", "Varela|Monza"];
+const SAMPLE = ["Svilar|Roma", "Maignan|Milan", "Okoye|Udinese", "Bremer|Juventus", "Dimarco|Inter", "Di Lorenzo|Napoli", "Ndicka|Roma", "Tavares N.|Lazio", "Zappacosta|Atalanta", "Solet|Udinese", "Tomori|Milan", "McTominay|Napoli", "Barella|Inter", "Frattesi|Lazio", "Paz|Como", "Koopmeiners|Juventus", "Pulisic|Milan", "Pessina|Monza", "Ekkelenkamp|Udinese", "Malen|Roma", "Martinez L.|Inter", "Krstovic|Atalanta", "Thuram|Inter", "Zaccagni|Lazio", "Varela|Monza"];
 
 /* ---------- utilità ---------- */
 const $ = s => document.querySelector(s);
@@ -193,7 +193,10 @@ function findByText(txt) {
   const [a, b] = txt.split(",").map(s => s.trim());
   const n = norm(a), t = b ? norm(b) : null;
   const pool = PL.filter(p => !t || norm(p.team).startsWith(t));
-  return pool.find(p => norm(p.name) === n) || pool.find(p => norm(p.name).startsWith(n)) || pool.find(p => norm(p.name).split(" ").includes(n)) || null;
+  const words = n.split(" ");
+  // "Lautaro Martinez" o "Nuno Tavares" -> "Martinez L." / "Tavares N."
+  const byInitial = pool.find(p => { const [sur, ini] = norm(p.name).split(" "); return ini && ini.length <= 2 && words.includes(sur) && words.some(w => w !== sur && w.startsWith(ini)); });
+  return pool.find(p => norm(p.name) === n) || pool.find(p => norm(p.name).startsWith(n)) || byInitial || pool.find(p => norm(p.name).split(" ").includes(n)) || pool.find(p => words.includes(norm(p.name).split(" ")[0])) || null;
 }
 
 /* ---------- render ---------- */
