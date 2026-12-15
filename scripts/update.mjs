@@ -123,12 +123,14 @@ function psRows(html, forceTeam) {
   return rows;
 }
 // pagina squadra: una riga per giocatore, una cella per partita con data-minutes e data-no (valore)
+const DBG = { n: 0 };
 function psTeamRows(html, tm) {
   const chunks = html.split(/class="stat player-stat-row/).slice(1);
   const cnt = {};
   for (const m of html.matchAll(/data-minutes="\d+" data-no="[\d.]+" data-league="(\d+)"/g)) cnt[m[1]] = (cnt[m[1]] || 0) + 1;
   const lg = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0]?.[0];
   const rows = [];
+  if (DBG.n++ < 1) { const i = html.indexOf("data-minutes"); log("DBGT", tm, chunks.length, lg, JSON.stringify(cnt), JSON.stringify(html.slice(i - 300, i + 300)), JSON.stringify((chunks[1] || "").slice(0, 1500).replace(/\s+/g, " "))); }
   for (const c of chunks) {
     const nm = c.match(/href="(?:https:\/\/playerstats\.football)?\/player\/\d+"[^>]*>([\s\S]*?)<\/a>/i);
     if (!nm) continue;
