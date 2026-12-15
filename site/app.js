@@ -98,31 +98,49 @@ function playProb(p) {
   return 0.5;
 }
 
+// partita di coppa europea entro 3 giorni e mezzo da quella di campionato
+function cupNear(team, date) {
+  const d = Date.parse(date); if (!d || !DATA.cups) return null;
+  return DATA.cups.find(c => c.team === team && Math.abs(Date.parse(c.date) - d) < 3.5 * 864e5) || null;
+}
+// minuti medi a partita (FotMob) sulle presenze
+const avgMin = p => p.xgMin && p.pv ? clamp(p.xgMin / p.pv, 10, 93) : null;
+
 function evaluate(p) {
   const m = CTX.games[p.team], b = BASE[p.role] || BASE.C, bm = S.bm;
-  const pp = playProb(p);
+  let pp = playProb(p);
   if (!m) return { pts: 0, fv: 0, pure: 0, bonus: 0, pp, m: null, parts: [], note: "Non gioca in questa giornata" };
+  // coppe: rischio turnover, solo se la probabilità non l'hai fissata tu
+  const cup = cupNear(p.team, m.date);
+  if (cup && !p.st && p.role !== "P") pp *= 0.94;
+  const am = avgMin(p), minF = am ? clamp(am / 90, 0.3, 1) : 0.85;
   const pv = p.pv || 0, K = 4;
   const teamRate = (DATA.teams[p.team]?.gf || 0) / (DATA.teams[p.team]?.gp || 1) || CTX.avg;
   const mult = clamp(m.xf / teamRate, 0.4, 2.2); // quanto è più facile/difficile del solito
   // gol a partita: stagione (pesata) e xG se disponibili
   let gpm = (( p.gf || 0) + b.g * K) / (pv + K);
   if (p.xg != null && p.xgMin > 90) {
-    const xgpm = (p.xg / (p.xgMin / 90)) * 0.85;
+    const xgpm = (p.xg / (p.xgMin / 90)) * minF;
     gpm = pv ? 0.5 * gpm + 0.5 * xgpm : xgpm;
   }
   let apm = ((p.ass || 0) + b.a * K) / (pv + K);
   if (p.xa != null && p.xaMin > 90) { // assist attesi (xA) da FotMob
-    const xapm = (p.xa / (p.xaMin / 90)) * 0.85;
+    const xapm = (p.xa / (p.xaMin / 90)) * minF;
     apm = pv ? 0.5 * apm + 0.5 * xapm : xapm;
   } else if (p.kp != null && p.kpMin > 90) { // circa 1 occasione creata su 8 diventa assist
-    const kpa = (p.kp / (p.kpMin / 90)) * 0.12 * 0.85;
+    const kpa = (p.kp / (p.kpMin / 90)) * 0.12 * minF;
     apm = pv ? 0.6 * apm + 0.4 * kpa : kpa;
   }
   const xG = gpm * mult, xA = apm * mult;
   const cs = Math.exp(-m.xa);
   const res = 0.6 * (m.w - m.l); // peso della partita raddoppiato su richiesta (15/12)
-  const mv = p.mv ? (p.mv * pv + b.mv * 3) / (pv + 3) : b.mv;
+  let mv = p.mv ? (p.mv * pv + b.mv * 3) / (pv + 3) : b.mv;
+  // forma: voti delle ultime giornate rispetto alla media stagionale
+  const formAdj = p.mv && p.form != null && p.formN >= 2 ? clamp(0.4 * (p.form - p.mv) * Math.min(1, p.formN / 5), -0.35, 0.35) : 0;
+  // casa/fuori: pesa poco, i voti sono pochi
+  const hv = m.home ? p.mvH : p.mvA, hn = m.home ? p.nH : p.nA;
+  const haAdj = p.mv && hv != null && hn >= 3 ? clamp(0.25 * (hv - p.mv) * Math.min(1, hn / 7), -0.2, 0.2) : 0;
+  mv += formAdj + haAdj;
   let pure = mv + res;
   if (p.role === "P") pure += 0.3 * (cs - 0.3);
   if (p.role === "D") pure += 0.25 * (cs - 0.3);
@@ -143,7 +161,7 @@ function evaluate(p) {
   const fv = pure + bonus;
   // se non gioca entra un panchinaro: chi è forte ma in ballottaggio non perde tutto il suo valore
   const SUB = 3.5;
-  return { pts: fv * pp + SUB * (1 - pp), fv, pure, bonus, pp, m, parts, xG, xA, cs, mult, teamRate };
+  return { pts: fv * pp + SUB * (1 - pp), fv, pure, bonus, pp, m, parts, xG, xA, cs, mult, teamRate, cup, am, formAdj, haAdj };
 }
 
 // difficoltà della partita: per portieri e difensori conta quanti gol si rischia di subire,
@@ -457,6 +475,10 @@ function openCard(key, opener) {
     why.push(p.titP != null || p.lineup ? `Probabili formazioni: gioca al ${pct(e.pp)}${p.lineup === "dub" ? ", è in ballottaggio" : p.lineup === "pan" ? ", parte dalla panchina" : ""}.` : `Probabilità di giocare stimata dalle presenze: ${pct(e.pp)}.`);
     if (p.role === "P" || p.role === "D") why.push(`Porta inviolata nel ${pct(e.cs)} dei casi.`);
     else why.push(`Gol attesi in questa partita: ${f2(e.xG)}, assist attesi: ${f2(e.xA)}.`);
+    if (p.form != null && p.formN >= 2 && Math.abs(e.formAdj) >= 0.05) why.push(`Forma: media voto ${f2(p.form)} nelle ultime ${p.formN} giornate con voto, contro ${f2(p.mv)} in stagione, quindi ${e.formAdj > 0 ? "è in un buon momento" : "è in calo"}.`);
+    if (Math.abs(e.haAdj) >= 0.03) why.push(`${m.home ? "In casa" : "Fuori casa"} ha media voto ${f2(m.home ? p.mvH : p.mvA)}, ${e.haAdj > 0 ? "meglio" : "peggio"} della sua media.`);
+    if (e.am && e.am < 75) why.push(`Gioca in media ${Math.round(e.am)} minuti a partita: meno tempo per fare bonus.`);
+    if (e.cup && p.role !== "P") why.push(`${esc(p.team)} gioca in ${e.cup.comp} ${Date.parse(e.cup.date) < Date.parse(m.date) ? "pochi giorni prima" : "pochi giorni dopo"}: un po' di rischio turnover.`);
     if (p.rigorista) why.push("È il rigorista della squadra.");
     if (p.diff) why.push("È diffidato: se viene ammonito salta la prossima giornata.");
     if (best && best.cap && best.cap.x === x) why.push("È il capitano consigliato: ha il voto previsto più alto e più sicuro della squadra.");
@@ -466,9 +488,9 @@ function openCard(key, opener) {
   if (m && !p.abs) {
     const sgn = (v, t) => v > t ? "up" : v < -t ? "down" : "eq";
     fac.push(["Partita", d ? sgn(d.score - R.d, 0.08) : "eq", d ? `${LVL[d.lvl]} contro ${esc(m.opp)}${m.home ? " in casa" : " fuori"}` : ""]);
-    fac.push(["Rendimento", sgn((p.fm || 0) - R.fm, 0.15), `fantamedia ${p.fm ? f2(p.fm) : "–"}, i titolari del ruolo ${f2(R.fm)}`]);
+    fac.push(["Rendimento", sgn((p.fm || 0) - R.fm, 0.15), `fantamedia ${p.fm ? f2(p.fm) : "–"}, i titolari del ruolo ${f2(R.fm)}${p.form != null ? `; forma ${f2(p.form)}` : ""}`]);
     fac.push(["Bonus attesi", sgn(e.xG + e.xA - R.bo, Math.max(0.02, R.bo * 0.15)), `gol + assist attesi ${f2(e.xG + e.xA)}, i titolari del ruolo ${f2(R.bo)}`]);
-    fac.push(["Minuti", e.pp >= 0.85 ? "up" : e.pp >= 0.6 ? "eq" : "down", `gioca al ${pct(e.pp)}`]);
+    fac.push(["Minuti", e.pp >= 0.85 && !(e.am < 65) ? "up" : e.pp >= 0.6 ? "eq" : "down", `gioca al ${pct(e.pp)}${e.am ? `, ${Math.round(e.am)} minuti a partita` : ""}${e.cup && p.role !== "P" ? `, c'è la ${e.cup.comp}` : ""}`]);
   }
   const ARW = { up: ["▲", "aiuta"], down: ["▼", "pesa"], eq: ["●", "nella media"] };
   const facHtml = fac.length ? `<ul class="fac">${fac.map(([l, k, t]) => `<li class="${k}"><span class="fa" aria-label="${ARW[k][1]}">${ARW[k][0]}</span><b>${l}</b><span class="muted small">${t}</span></li>`).join("")}</ul>` : "";
@@ -482,7 +504,7 @@ function openCard(key, opener) {
       ${facHtml ? `<h4>Cosa conta</h4>${facHtml}<p class="muted small">Confronto con tutti i titolari probabili del suo ruolo in Serie A in questa giornata.</p>` : ""}
       <h4>Perché</h4><ul class="cd-why">${why.map(w => `<li>${w}</li>`).join("")}</ul>
       <h4>Stagione</h4>
-      <div class="cd-stats">${stat("Presenze", nd(p.pv))}${stat("Media voto", p.mv ? f2(p.mv) : nd(null))}${stat("Fantamedia", p.fm ? f2(p.fm) : nd(null))}${stat("Gol", nd(p.gf))}${stat("Assist", nd(p.ass))}${stat("Rigori", p.rigT ? `${p.rigS || 0}/${p.rigT}` : "0")}${stat("Ammonizioni", nd(p.amm))}${stat("Espulsioni", nd(p.esp))}${p.role === "P" ? stat("Gol subiti", nd(p.gs)) + stat("Rigori parati", nd(p.rp)) : ""}${stat("xG", p.xg != null ? f1(p.xg) : nd(null), "Gol attesi in stagione")}${stat("xA", p.xa != null ? f1(p.xa) : nd(null), "Assist attesi in stagione")}${stat("Occasioni create", nd(p.kp), "Passaggi che portano a un tiro")}${stat("Minuti", nd(p.xgMin), "Minuti giocati in Serie A")}</div>
+      <div class="cd-stats">${stat("Presenze", nd(p.pv))}${stat("Media voto", p.mv ? f2(p.mv) : nd(null))}${stat("Fantamedia", p.fm ? f2(p.fm) : nd(null))}${stat("Gol", nd(p.gf))}${stat("Assist", nd(p.ass))}${stat("Rigori", p.rigT ? `${p.rigS || 0}/${p.rigT}` : "0")}${stat("Ammonizioni", nd(p.amm))}${stat("Espulsioni", nd(p.esp))}${p.role === "P" ? stat("Gol subiti", nd(p.gs)) + stat("Rigori parati", nd(p.rp)) : ""}${stat("xG", p.xg != null ? f1(p.xg) : nd(null), "Gol attesi in stagione")}${stat("xA", p.xa != null ? f1(p.xa) : nd(null), "Assist attesi in stagione")}${stat("Occasioni create", nd(p.kp), "Passaggi che portano a un tiro")}${stat("Minuti", nd(p.xgMin), "Minuti giocati in Serie A")}${stat("Minuti a partita", avgMin(p) ? Math.round(avgMin(p)) : nd(null), "Minuti giocati diviso presenze")}${stat("Forma", p.form != null ? f2(p.form) : nd(null), "Media voto nelle ultime giornate con voto")}${stat("Media casa / fuori", p.mvH != null || p.mvA != null ? `${p.mvH != null ? f2(p.mvH) : "–"} / ${p.mvA != null ? f2(p.mvA) : "–"}` : nd(null))}</div>
       <div class="cmp-pick"><label for="cmp-sel">Confronta con un altro giocatore della rosa</label>
         <select id="cmp-sel"><option value="">Scegli…</option>${all.filter(y => y !== x).sort((a, b) => (b.p.role === p.role) - (a.p.role === p.role) || ROLES.indexOf(a.p.role) - ROLES.indexOf(b.p.role) || b.e.pts - a.e.pts).map(y => `<option value="${esc(y.p.key)}">${y.p.role} · ${esc(y.p.name)}</option>`).join("")}</select></div>
     </div>`;

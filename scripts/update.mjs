@@ -176,9 +176,9 @@ async function lineups() {
 }
 
 /* ---------- voti della giornata (fantacalcio.it) ---------- */
-async function votes() {
-  const url = "https://www.fantacalcio.it/voti-fantacalcio-serie-a";
-  const html = await get(url); await saveRaw("voti.html", html);
+async function votes(want) {
+  const url = "https://www.fantacalcio.it/voti-fantacalcio-serie-a" + (want ? `/${seasonStart}-${String(seasonStart + 1).slice(2)}/${want}` : "");
+  const html = await get(url); if (!want) await saveRaw("voti.html", html);
   const t = (html.match(/<title>([\s\S]*?)<\/title>/i) || [])[1] || "";
   const h = html.match(/(\d{1,2})\s*(?:ª|a|°|&#xAA;|&#xB0;|&ordf;)?\s*giornata/i);
   const round = parseInt((t.match(/(\d{1,2})\s*(?:ª|a|°|&#xAA;|&#xB0;)?\s*giornata/i) || h || [])[1], 10);
@@ -193,7 +193,32 @@ async function votes() {
     players[fidOf(l[1], l[2])] = [v, fv];
   }
   if (Object.keys(players).length < 100) throw new Error("voti non riconosciuti: " + Object.keys(players).length);
+  if (want && round !== want) throw new Error(`chiesta la giornata ${want}, la pagina è della ${round}`);
   return { url, round, players };
+}
+
+/* ---------- coppe europee: partite delle squadre di Serie A a metà settimana ---------- */
+async function cups(serieA) {
+  const out = [], seen = [];
+  for (const [comp, slug] of [["Champions League", "champions-league"], ["Europa League", "europa-league"], ["Conference League", "conference-league"]]) {
+    for (const yr of [seasonStart, seasonStart + 1]) {
+      const url = `https://fixturedownload.com/feed/json/${slug}-${yr}`;
+      let rows; try { rows = JSON.parse(await get(url)); } catch (e) { log("coppe", url, e.message); continue; }
+      if (!Array.isArray(rows) || !rows.length) continue;
+      const dates = rows.map(r => Date.parse(String(r.DateUtc).replace(" ", "T").replace(/Z?$/, "Z"))).filter(Number.isFinite);
+      if (!dates.some(d => Math.abs(d - now.getTime()) < 200 * 864e5)) continue; // stagione sbagliata
+      let n = 0;
+      for (const r of rows) {
+        const date = String(r.DateUtc).replace(" ", "T").replace(/Z?$/, "Z");
+        for (const t of [r.HomeTeam, r.AwayTeam]) { const tm = team(t); if (serieA.has(tm)) { out.push({ team: tm, date, comp }); n++; } }
+      }
+      seen.push(`${comp} ${yr}: ${rows.length} partite, ${n} di squadre italiane`);
+      break;
+    }
+  }
+  log("coppe", seen.join("; ") || "nessun calendario trovato");
+  if (!seen.length) throw new Error("nessun calendario delle coppe");
+  return out;
 }
 
 /* ---------- unione ---------- */
@@ -351,9 +376,38 @@ async function main() {
     const H = "site/data/storico.json";
     let st = {}; try { st = JSON.parse(await fs.readFile(H, "utf8")); } catch (e) { }
     st[v.round] = v.players;
+    let got = 0;
+    for (let r = 1; r < v.round; r++) {
+      if (st[r]) continue;
+      try { st[r] = (await votes(r)).players; got++; } catch (e) { log("voti giornata", r, e.message); }
+    }
     await fs.writeFile(H, JSON.stringify(st));
-    ok("votes", "Fantacalcio.it", v.url, `${v.round}ª giornata, ${Object.keys(v.players).length} voti`);
+    ok("votes", "Fantacalcio.it", v.url, `${v.round}ª giornata, ${Object.keys(v.players).length} voti` + (got ? `, recuperate ${got} giornate` : ""));
+    log("storico giornate", Object.keys(st).join(","), "recuperate", got);
+    // forma recente (ultime 5 giornate con voto) e voto medio in casa e fuori
+    const byFid = new Map(players.filter(p => p.fid).map(p => [p.fid, p]));
+    const rounds = Object.keys(st).map(Number).sort((a, b) => b - a);
+    const homeOf = {}; for (const f of out.fixtures || []) { (homeOf[f.round] ??= {})[f.home] = true; (homeOf[f.round] ??= {})[f.away] = false; }
+    let nf = 0;
+    for (const [fid, p] of byFid) {
+      const vs = rounds.filter(r => st[r][fid]).map(r => ({ r, v: st[r][fid][0], h: homeOf[r]?.[p.team] }));
+      if (!vs.length) continue;
+      const last = vs.slice(0, 5);
+      p.form = +(last.reduce((a, x) => a + x.v, 0) / last.length).toFixed(2); p.formN = last.length;
+      const H2 = vs.filter(x => x.h === true), A2 = vs.filter(x => x.h === false);
+      if (H2.length) { p.mvH = +(H2.reduce((a, x) => a + x.v, 0) / H2.length).toFixed(2); p.nH = H2.length; }
+      if (A2.length) { p.mvA = +(A2.reduce((a, x) => a + x.v, 0) / A2.length).toFixed(2); p.nA = A2.length; }
+      nf++;
+    }
+    log("forma calcolata per", nf, "giocatori");
   } catch (e) { ko("votes", e); }
+
+  try {
+    const c = await cups(new Set(Object.keys(out.teams || {})));
+    out.cups = c.filter(x => Math.abs(Date.parse(x.date) - now.getTime()) < 21 * 864e5);
+    log("coppe vicine", out.cups.map(x => x.team + " " + x.date.slice(0, 10)).join(", "));
+    ok("cups", "fixturedownload.com", "https://fixturedownload.com/", `${out.cups.length} partite europee nelle prossime settimane`);
+  } catch (e) { if (prev.cups) out.cups = prev.cups; ko("cups", e); }
 
   out.players = players;
   out.sources = sources;
