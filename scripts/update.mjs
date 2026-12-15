@@ -146,8 +146,11 @@ async function lineups() {
   const absent = new Map();
   const grab = (re, why) => { for (const m of html.matchAll(re)) for (const l of m[1].matchAll(/serie-a\/squadre\/([^/"]+)\/([^/"]+)\/\d+/gi)) { const f = fidOf(l[1], l[2]); if (!absent.has(f) || why === "inf") absent.set(f, why); } };
   grab(/<section class="injureds">([\s\S]*?)<\/section>/gi, "inf");
-  grab(/<ul class="suspendeds-list">([\s\S]*?)<\/ul>/gi, "squ");
-  return { url, map, absent };
+  // attenzione: anche i diffidati usano la lista "suspendeds-list", conta solo la sezione "suspendeds"
+  grab(/<section class="suspendeds">([\s\S]*?)<\/section>/gi, "squ");
+  const warned = new Set();
+  for (const m of html.matchAll(/<section class="cautioneds">([\s\S]*?)<\/section>/gi)) for (const l of m[1].matchAll(/serie-a\/squadre\/([^/"]+)\/([^/"]+)\/\d+/gi)) warned.add(fidOf(l[1], l[2]));
+  return { url, map, absent, warned };
 }
 
 /* ---------- unione ---------- */
@@ -198,7 +201,7 @@ async function main() {
       if (!p || l.absent.has(fid)) continue; n++;
       p.titP = v.p; p.lineup = v.kind === "starters" ? (v.p >= 0.7 ? "tit" : "dub") : (v.p >= 0.4 ? "dub" : "pan");
     }
-    for (const p of players) p.abs = null;
+    for (const p of players) { p.abs = null; p.diff = byFid.size && l.warned.has(p.fid) ? true : undefined; }
     for (const [fid, why] of l.absent) {
       const [t, s] = fid.split("/"); const p = byFid.get(fid) || findP(team(t.replace(/-/g, " ")), s);
       if (p) { p.abs = why; p.lineup = "out"; p.titP = 0; }

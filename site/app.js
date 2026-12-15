@@ -203,7 +203,8 @@ function findByText(txt) {
 const ABS = { inf: "Infortunato", squ: "Squalificato" };
 const absIcon = p => p.abs === "inf"
   ? `<span class="ab inf" title="Infortunato" role="img" aria-label="Infortunato"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 2h4v4h4v4h-4v4H6v-4H2V6h4z"/></svg></span>`
-  : p.abs === "squ" ? `<span class="ab squ" title="Squalificato" role="img" aria-label="Squalificato"></span>` : "";
+  : p.abs === "squ" ? `<span class="ab squ" title="Squalificato" role="img" aria-label="Squalificato"></span>`
+  : p.diff ? `<span class="ab dif" title="Diffidato: con un'ammonizione salta la prossima" role="img" aria-label="Diffidato"></span>` : "";
 
 /* ---------- import rosa dall'app ---------- */
 function parseRoster(text) {
