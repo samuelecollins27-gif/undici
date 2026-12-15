@@ -300,7 +300,7 @@ function openCard(key, opener) {
   const why = [];
   if (p.abs) why.push(`${ABS[p.abs]} secondo le ultime notizie: per questo è a 0%.`);
   else if (m) {
-    why.push(`${d.lvl === "e" ? "Partita favorevole" : d.lvl === "h" ? "Partita complicata" : "Partita equilibrata"}: ${m.home ? "in casa con" : "in trasferta a"} ${esc(m.opp)}, ${esc(p.team)} vince nel ${pct(m.w)} dei casi, pareggia nel ${pct(m.d)}. ${d.text}.`);
+    why.push(`${d.lvl === "e" ? "Partita favorevole" : d.lvl === "h" ? "Partita complicata" : "Partita equilibrata"}: ${m.home ? "in casa contro" : "in trasferta contro"} ${esc(m.opp)}, ${esc(p.team)} vince nel ${pct(m.w)} dei casi, pareggia nel ${pct(m.d)}. ${d.text}.`);
     why.push(p.titP != null || p.lineup ? `Probabili formazioni: gioca al ${pct(e.pp)}${p.lineup === "dub" ? ", è in ballottaggio" : p.lineup === "pan" ? ", parte dalla panchina" : ""}.` : `Probabilità di giocare stimata dalle presenze: ${pct(e.pp)}.`);
     if (p.role === "P" || p.role === "D") why.push(`Porta inviolata nel ${pct(e.cs)} dei casi.`);
     else why.push(`Gol attesi in questa partita: ${f2(e.xG)}, assist attesi: ${f2(e.xA)}.`);
@@ -310,7 +310,7 @@ function openCard(key, opener) {
     if (best && best.cap && best.cap.x === x) why.push("È il capitano consigliato: ha il voto previsto più alto e più sicuro della squadra.");
   }
   const c = COLORS[p.team] || ["#0b3d91", "#fff"];
-  $("#card").innerHTML = `<div class="cd-head" style="background:${c[0]};color:${c[1]}"><span class="rb ${p.role}">${p.role}</span><div><h3>${absIcon(p)}${esc(p.name)}</h3><div>${esc(p.team)}${m ? (m.home ? " in casa con " : " in trasferta a ") + esc(m.opp) : ""}</div></div>
+  $("#card").innerHTML = `<div class="cd-head" style="background:${c[0]};color:${c[1]}"><span class="rb ${p.role}">${p.role}</span><div><h3>${absIcon(p)}${esc(p.name)}</h3><div>${esc(p.team)}${m ? (m.home ? " in casa contro " : " in trasferta contro ") + esc(m.opp) : ""}</div></div>
       <button class="cd-x" id="card-x" aria-label="Chiudi">×</button></div>
     <div class="cd-body">
       <div class="cd-top"><div><div class="k">Consigliato</div><div class="duel-num">${confTxt(x.conf || 0)}</div><div class="muted small">${inXI ? "nell'undici" : "in panchina"}</div></div>
@@ -401,7 +401,7 @@ function renderDuel() {
   const ga = goals(a), gb = goals(b);
   const side = (name, best, pts, g) => `<div class="duel-side"><div class="k">${name}</div><div class="duel-num">${f1(pts)}</div><div class="muted small">punti previsti · ${g} gol</div>
     <div class="muted small" style="margin-top:6px">${best.mo} · capitano ${esc(best.cap ? best.cap.x.p.name : "–")}</div>
-    <ol class="duel-xi">${best.xi.map(x => `<li><span class="rb ${x.p.role}" style="width:22px;height:22px;font-size:12px">${x.p.role}</span>${absIcon(x.p)}${esc(x.p.name)} <span class="muted small">${x.e.m ? (x.e.m.home ? "vs " : "@ ") + esc(short(x.e.m.opp)) : ""} · ${pct(x.e.pp)}</span></li>`).join("")}</ol></div>`;
+    <ol class="duel-xi">${best.xi.map(x => `<li><span class="rb ${x.p.role}" style="width:22px;height:22px;font-size:12px">${x.p.role}</span>${absIcon(x.p)}${esc(x.p.name)} <span class="muted small">${x.e.m ? "contro " + esc(short(x.e.m.opp)) + (x.e.m.home ? " in casa" : " fuori") : ""} · ${pct(x.e.pp)}</span></li>`).join("")}</ol></div>`;
   el.innerHTML = `<div class="duel-bar" role="img" aria-label="Probabilità di vittoria ${pct(pw)}"><div style="width:${pw * 100}%"><b>Tu ${pct(pw)}</b></div><div><b>Avversario ${pct(1 - pw)}</b></div></div>
     <p class="muted small">Probabilità che il tuo punteggio superi il suo, con entrambe le formazioni consigliate. Il risultato in gol dipende dalle soglie: 66 punti per il primo gol, poi uno ogni 6.</p>
     <div class="duel">${side("La tua squadra", mine, a, ga)}${side("Avversario", ob, b, gb)}</div>`;
@@ -413,7 +413,7 @@ function fig(x, best) {
   const p = x.p, c = COLORS[p.team] || ["#0b3d91", "#fff"], m = x.e.m;
   const isC = best.cap && best.cap.x === x, isV = best.vice && best.vice.x === x;
   return `<button class="fig${SEL === p.key ? " on" : ""}" data-k="${esc(p.key)}" aria-label="${esc(p.name)}, consigliato al ${confTxt(x.conf)}, gioca al ${pct(x.e.pp)}">
-    <span class="tm" style="background:${c[0]};color:${c[1]}">${m ? esc(short(p.team)) + (m.home ? " vs " : " @ ") + esc(short(m.opp)) : esc(p.team)}</span>
+    <span class="tm" style="background:${c[0]};color:${c[1]}">${m ? esc(short(p.team)) + " vs " + esc(short(m.opp)) : esc(p.team)}</span>
     <span class="rl">${p.role}</span>${isC ? '<span class="arm" title="Capitano">C</span>' : isV ? '<span class="arm v" title="Vice">V</span>' : ""}
     <span class="pts">${confTxt(x.conf)}</span><span class="lab">consigliato</span><span class="nm">${absIcon(p)}${esc(p.name)}</span>
     <span class="vs">${m ? "gioca al " + pct(x.e.pp) : "non gioca"}</span></button>`;
@@ -444,7 +444,7 @@ function renderWhy(best) {
     const p = x.p, e = x.e, m = e.m;
     return `<div class="it${SEL === p.key ? " on" : ""}" id="w-${esc(p.key)}">
       <div><span class="rb ${p.role}" style="display:inline-grid;width:24px;height:24px;font-size:13px;vertical-align:-5px;margin-right:6px">${p.role}</span><b>${esc(p.name)}</b>
-      <span class="muted small">${m ? (m.home ? "in casa con " : "in trasferta a ") + esc(m.opp) : ""}</span></div>
+      <span class="muted small">${m ? (m.home ? "in casa contro " : "in trasferta contro ") + esc(m.opp) : ""}</span></div>
       <div class="s">${confTxt(x.conf)}<small>consigliato</small></div>
       <div class="d">${diff(p, e)} · vittoria ${pct(m.w)} · gioca al ${pct(e.pp)}${p.role === "P" || p.role === "D" ? ` · porta inviolata ${pct(e.cs)}` : ` · gol attesi ${f2(e.xG)}`}${p.rigorista ? " · rigorista" : ""}</div>
       <div class="bk"><span>MV <b>${p.mv ? f2(p.mv) : "–"}</b></span><span>FM <b>${p.fm ? f2(p.fm) : "–"}</b></span><span>Gol <b>${p.gf ?? 0}</b></span><span>Assist <b>${p.ass ?? 0}</b></span><span>Presenze <b>${p.pv ?? "–"}</b></span>${p.xg != null ? `<span>xG <b>${f1(p.xg)}</b></span>` : ""}${p.xa != null ? `<span>xA <b>${f1(p.xa)}</b></span>` : ""}${p.kp != null ? `<span>Occasioni create <b>${p.kp}</b></span>` : ""}</div></div>`;
@@ -471,7 +471,7 @@ function renderTable(list, best) {
       const p = x.p, m = x.e.m, st = p.st || p.lineup || "";
       return `<tr data-k="${esc(p.key)}">
         <td data-l="Giocatore"><div class="pn"><span class="rb ${p.role}">${p.role}</span><div>${absIcon(p)}<b>${esc(p.name)}</b>${inXI.has(p.key) ? " <span class=\"chip e\" style=\"font-size:11px\">in campo</span>" : ""}<small>${esc(p.team)}${p.missing ? " · non trovato nei dati" : ""}</small></div></div></td>
-        <td data-l="Partita">${m ? (m.home ? "vs " : "@ ") + esc(m.opp) : "–"}</td>
+        <td data-l="Partita">${m ? "contro " + esc(m.opp) + (m.home ? " in casa" : " fuori") : "–"}</td>
         <td data-l="Stato"><select data-f="st" aria-label="Stato di ${esc(p.name)}"><option value="">Automatico (${pct(x.e.pp)})</option>${Object.entries(STATUS).map(([k, v]) => `<option value="${k}"${p.st === k ? " selected" : ""}>${v[1]}</option>`).join("")}</select>${p.abs ? `<small class="bad-t" style="display:block">${ABS[p.abs]}</small>` : !p.st && p.lineup ? `<small class="muted" style="display:block">probabili: ${STATUS[p.lineup] ? STATUS[p.lineup][1].toLowerCase() : esc(p.lineup)}</small>` : ""}</td>
         <td class="n" data-l="MV">${p.mv ? f2(p.mv) : "–"}</td>
         <td class="n" data-l="FM">${p.fm ? f2(p.fm) : "–"}</td>

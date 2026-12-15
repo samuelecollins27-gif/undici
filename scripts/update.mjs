@@ -225,6 +225,13 @@ async function main() {
     // "Martinez L." vale solo per un nome che inizia con L
     const ini = p => { const m = p.name.match(/\s([A-Z][A-Za-z.]*\.)$/); return m ? m[1].split(".")[0].toLowerCase() : null; };
     if (cand.length > 1) cand = cand.filter(p => !ini(p) || words[0].startsWith(ini(p)));
+    if (!cand.length && tm) { // "N'Dicka"/"Ndicka", "Del Prato"/"Delprato", "Floriani"/"Floriani Mussolini", "Valde"/"Valdepenas"
+      const comp = x => x.replace(/-/g, "");
+      const tail = comp(words.slice(1).join("-") || s);
+      const base = p => comp(slug(p.name.replace(/\s[A-Z][A-Za-z.]*\.$/, "")));
+      cand = players.filter(p => p.team === tm && tail.length >= 4 && (base(p) === tail || base(p).startsWith(tail) || tail.startsWith(base(p)) && base(p).length >= 4));
+      if (cand.length !== 1) cand = [];
+    }
     return cand.sort((a, b) => (b.pv || 0) - (a.pv || 0))[0];
   };
 
