@@ -377,3 +377,19 @@ label.lega-in b{font:900 22px/1.1 var(--disp)}
 .demo[hidden]{display:none}
 .hero-head{display:block}.hero .sub{margin:6px 0 0}
 .why .it{grid-template-columns:28px minmax(0,1fr) 64px}@media(max-width:600px){.why .it{grid-template-columns:26px minmax(0,1fr) 58px}}
+/* regole modificabili */
+.bands{display:grid;gap:6px;margin:6px 0 8px}
+.band{display:flex;align-items:center;gap:6px;font-size:14px;flex-wrap:wrap}
+.band input,input.mini{width:68px;padding:4px 6px}
+.band .x{all:unset;cursor:pointer;width:24px;height:24px;border-radius:50%;text-align:center;line-height:24px;color:var(--mute)}
+.band .x:hover,.band .x:focus-visible{background:var(--line);color:var(--ink)}
+.row-in{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:6px 0;font-size:14px}
+.row-in input{width:80px}
+.btn.sm{padding:5px 12px;font-size:13px}
+.mods .std{color:var(--gold,#e0a800);font-weight:900}
+#o-home:disabled{opacity:.6}
+/* niente pagina più larga dello schermo su telefono */
+html{overflow-x:clip}
+.scroll{position:relative}
+.rosa-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.row-in,.band{font-size:15px}

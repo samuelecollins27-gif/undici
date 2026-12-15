@@ -65,13 +65,11 @@
         <ul id="sugg" role="listbox" hidden></ul>
       </div>
     </div>
-    <div class="counts" id="counts"></div>
     <div class="rosa-bar">
       <label for="rosa-sort">Ordina per</label>
       <select id="rosa-sort">
         <option value="conf">Indice di schierabilità</option><option value="fm">Fantamedia</option><option value="mv">Media voto</option><option value="gf">Gol</option><option value="ass">Assist</option><option value="xg">xG</option><option value="xa">xA</option><option value="pv">Presenze</option><option value="pp">Probabilità di giocare</option>
       </select>
-      <button class="btn ghost sm" id="rosa-all" type="button">Apri tutti</button>
     </div>
     <div id="rosa-t" class="groups"></div>
   </div>
@@ -118,37 +116,66 @@
   <div class="wrap">
     <div class="sec-head">
       <h2>Regole della tua lega</h2>
-      <p>Sono impostate come la tua lega su Leghe Fantacalcio: bonus e malus classici, modificatore difesa a sette fasce con il portiere e fattore capitano. Se cambiano, correggili qui.</p>
+      <p>Di partenza sono quelle della nostra lega su Leghe Fantacalcio. Se la tua lega ha regole diverse puoi cambiarle qui: restano salvate su questo dispositivo.</p>
     </div>
     <details class="rules-box">
-      <summary>Vedi e modifica le regole</summary>
+      <summary>Vedi e modifica le regole della lega</summary>
     <div class="rules">
       <fieldset class="card">
         <legend>Bonus e malus</legend>
         <div id="bm"></div>
+        <label class="sw"><input type="checkbox" id="o-cs"> Bonus porta imbattuta al portiere</label>
       </fieldset>
       <fieldset class="card">
-        <legend>Opzioni</legend>
-        <label class="sw"><input type="checkbox" id="o-cs"> Bonus porta imbattuta al portiere</label>
-        <label class="sw"><input type="checkbox" id="o-md"> Modificatore difesa</label>
-        <label class="sw"><input type="checkbox" id="o-odds"> Usa le quote dei bookmaker</label>
-        <p class="muted small">Le quote medie di Bet365, Pinnacle, Betfair, bwin e altri per esito e gol della partita pesano per il 60%, il nostro modello statistico per il 40%. Escono di solito 2 o 3 giorni prima della giornata.</p>
-        <p class="muted small">Con almeno 4 difensori schierati: media dei voti (senza bonus e malus) del portiere e dei 3 migliori difensori, applicata alla tua squadra. Sotto 6 nessun bonus, poi +1 da 6, +2 da 6,25, +3 da 6,5, +4 da 6,75, +5 da 7, +6 da 7,25.</p>
-        <label class="lbl" for="o-cap">Capitano</label>
+        <legend>Modificatore difesa</legend>
+        <label class="sw"><input type="checkbox" id="o-md"> Attivo</label>
+        <label class="row-in">Difensori minimi schierati <input type="number" id="o-mdmin" min="3" max="6" step="1"></label>
+        <p class="muted small">Media dei voti del portiere e dei 3 migliori difensori. Sotto la prima soglia vale <input class="mini" type="number" id="o-mdbase" step="0.5"> punti, poi:</p>
+        <div class="bands" id="md-bands"></div>
+        <button class="btn ghost sm" type="button" data-add="md">Aggiungi fascia</button>
+      </fieldset>
+      <fieldset class="card">
+        <legend>Capitano</legend>
         <select id="o-cap">
           <option value="leghe">Fattore capitano (bonus o malus dal voto)</option>
           <option value="doppio">Bonus del capitano raddoppiati</option>
           <option value="no">Nessun capitano</option>
         </select>
         <p class="muted small" id="cap-help"></p>
+        <div id="cap-edit">
+          <p class="muted small">Sotto la prima soglia vale <input class="mini" type="number" id="o-capbase" step="0.5"> punti, poi:</p>
+          <div class="bands" id="cap-bands"></div>
+          <button class="btn ghost sm" type="button" data-add="cap">Aggiungi fascia</button>
+        </div>
+      </fieldset>
+      <fieldset class="card">
+        <legend>Sfida e gol</legend>
+        <label class="row-in">Punti per il primo gol <input type="number" id="o-g1" step="0.5" min="40" max="90"></label>
+        <label class="row-in">Un gol in più ogni <input type="number" id="o-gstep" step="0.5" min="1" max="20"></label>
+        <label class="row-in">Fattore campo della lega <input type="number" id="o-fc" step="0.5" min="0" max="10"></label>
+        <p class="muted small">Il fattore campo di Fantacalcio: punti in più alla squadra che gioca in casa nella sfida della tua lega. Con 0 è spento.</p>
       </fieldset>
       <fieldset class="card">
         <legend>Moduli ammessi</legend>
         <div class="mods" id="mods"></div>
-        <label class="lbl" for="o-home">Fattore campo</label>
-        <input id="o-home" type="number" step="0.01" min="1" max="1.4">
-        <p class="muted small">Quanto conta giocare in casa. Con 1,12 la squadra di casa segna il 12% in più del solito e quella in trasferta circa l'11% in meno, quindi il valore cambia gol attesi, probabilità di vittoria e porta inviolata. Con 1 casa e trasferta valgono uguale.</p>
+        <p class="muted small">Quelli segnati con il puntino sono i moduli classici, attivi di default.</p>
         <button class="btn ghost" id="reset">Ripristina le regole della lega</button>
+      </fieldset>
+    </div>
+    </details>
+    <details class="rules-box">
+      <summary>Impostazioni del modello (partite vere di Serie A)</summary>
+    <div class="rules">
+      <fieldset class="card">
+        <legend>Quote</legend>
+        <label class="sw"><input type="checkbox" id="o-odds"> Usa le quote dei bookmaker</label>
+        <p class="muted small">Le quote medie di Bet365, Pinnacle, Betfair, bwin e altri per esito e gol della partita pesano per il 60%, il nostro modello statistico per il 40%. Escono di solito 2 o 3 giorni prima della giornata.</p>
+      </fieldset>
+      <fieldset class="card">
+        <legend>Vantaggio di giocare in casa in Serie A</legend>
+        <label class="sw"><input type="checkbox" id="o-home-auto"> Calcolalo dai risultati di quest'anno</label>
+        <input id="o-home" type="number" step="0.01" min="1" max="1.4" aria-label="Vantaggio casa">
+        <p class="muted small" id="home-help"></p>
       </fieldset>
     </div>
     </details>

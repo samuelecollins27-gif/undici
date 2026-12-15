@@ -2,18 +2,24 @@
 {
 /* ---------- costanti ---------- */
 const ROLES = ["P", "D", "C", "A"];
-const MODULES = ["3-4-3", "3-5-2", "4-3-3", "4-4-2", "4-5-1", "5-3-2", "5-4-1"];
+const STD_MODULES = ["3-4-3", "3-5-2", "4-3-3", "4-4-2", "4-5-1", "5-3-2", "5-4-1"];
+// tutti i moduli usati nelle leghe (difensori-centrocampisti-attaccanti); attivi di default solo quelli classici
+const MODULES = ["3-3-4", "3-4-3", "3-5-2", "3-6-1", "4-2-4", "4-3-3", "4-4-2", "4-5-1", "5-2-3", "5-3-2", "5-4-1", "6-2-2", "6-3-1"];
 const ROLE_NAME = { P: "Portieri", D: "Difensori", C: "Centrocampisti", A: "Attaccanti" };
 // valori di default Leghe Fantacalcio (classic)
 const DEFAULTS = {
   bm: { gol: 3, ass: 1, amm: -0.5, esp: -1, rigSb: -3, rigPar: 3, golSub: -1, cs: 1 },
-  cs: true, md: true, odds: true, cap: "leghe", home: 1.12, mods: MODULES.slice()
+  cs: true, md: true, odds: true, cap: "leghe", home: null, mods: STD_MODULES.slice(),
+  // modificatore difesa e fattore capitano della lega di sam: [da voto, punti]
+  mdBands: [[6, 1], [6.25, 2], [6.5, 3], [6.75, 4], [7, 5], [7.25, 6]], mdBase: 0, mdMin: 4,
+  capBands: [[5.5, -0.5], [6, 0], [6.5, 0.5], [7, 1]], capBase: -1,
+  g1: 66, gStep: 6, fc: 0
 };
 const BM_LABELS = [["gol", "Gol segnato (anche su rigore)"], ["ass", "Assist"], ["amm", "Ammonizione"], ["esp", "Espulsione"], ["rigSb", "Rigore sbagliato"], ["rigPar", "Rigore parato"], ["golSub", "Gol subito (portiere)"], ["cs", "Porta imbattuta (portiere)"]];
 // modificatore difesa standard e modificatore capitano Leghe
 // valori della lega di sam (Leghe Fantacalcio)
-const MD_BANDS = [[-Infinity, 0], [6, 1], [6.25, 2], [6.5, 3], [6.75, 4], [7, 5], [7.25, 6]];
-const CAP_BANDS = [[-Infinity, -1], [5.5, -0.5], [6, 0], [6.5, 0.5], [7, 1]];
+const MD_BANDS_ = () => [[-Infinity, S.mdBase || 0], ...S.mdBands.slice().sort((a, b) => a[0] - b[0])];
+const CAP_BANDS_ = () => [[-Infinity, S.capBase ?? -1], ...S.capBands.slice().sort((a, b) => a[0] - b[0])];
 // medie di ruolo usate quando un giocatore ha poche presenze
 const BASE = { P: { g: 0, a: 0, amm: 0.04, mv: 6.1 }, D: { g: 0.04, a: 0.05, amm: 0.2, mv: 6.0 }, C: { g: 0.09, a: 0.1, amm: 0.2, mv: 6.0 }, A: { g: 0.25, a: 0.1, amm: 0.1, mv: 6.0 } };
 const STATUS = { tit: [0.92, "Titolare"], dub: [0.55, "Ballottaggio"], pan: [0.2, "Panchina"], out: [0, "Fuori"] };
@@ -52,6 +58,7 @@ const bandEV = (mu, sd, bands) => { let ev = 0; for (let i = 0; i < bands.length
 let DATA = null, PL = [], BYID = new Map(), CTX = {};
 let S = Object.assign(structuredClone(DEFAULTS), store.get("ff-settings", {}));
 S.bm = Object.assign({}, DEFAULTS.bm, S.bm || {});
+if (S.home === 1.12) S.home = null; // vecchio valore fisso di default: ora si calcola dai dati
 let ROSA = store.get("ff-rosa", null); // [{id,name,team,st?,role?}]
 let OPP = store.get("ff-rosa-opp", []);
 let SEL = null;
@@ -59,21 +66,32 @@ let SEL = null;
 /* ---------- modello squadre ---------- */
 function buildContext() {
   const T = DATA.teams, names = Object.keys(T);
-  let gf = 0, gp = 0;
-  for (const t of names) { gf += T[t].gf; gp += T[t].gp; }
+  let gf = 0, gp = 0, hg = 0, hn = 0, ag = 0, an = 0;
+  for (const t of names) { gf += T[t].gf; gp += T[t].gp; hg += T[t].hgf || 0; hn += T[t].hgp || 0; ag += T[t].agf || 0; an += T[t].agp || 0; }
   const avg = gp ? gf / gp : 1.35;
+  // fattore campo della Serie A calcolato dai gol di quest'anno: quanto segna in più chi gioca in casa
+  const hAvg = hn ? hg / hn : avg * 1.1, aAvg = an ? ag / an : avg * 0.9;
+  const autoH = clamp(Math.sqrt(hAvg / aAvg), 1, 1.3);
+  const H = S.home || autoH;
   const rate = (t, k) => {
     const x = T[t]; if (!x || !x.gp) return 1;
     const season = x[k] / x.gp;
     const l5 = x.l5gp ? x["l5" + k] / x.l5gp : season;
     return (0.7 * season + 0.3 * l5) / avg;
   };
+  // rendimento in casa o fuori della singola squadra, rispetto alla media di casa o fuori del campionato (pesa il 30%)
+  const venue = (t, k, home) => {
+    const x = T[t], n = x && (home ? x.hgp : x.agp); if (!n) return rate(t, k);
+    const v = (home ? x["h" + k] : x["a" + k]) / n;
+    const ref = (k === "gf") === home ? hAvg : aAvg; // gol fatti in casa ~ media casa; gol subiti in casa ~ media trasferta
+    const w = 0.3 * Math.min(1, n / 7);
+    return (1 - w) * rate(t, k) + w * (v / ref);
+  };
   const games = {};
   for (const f of DATA.fixtures) {
     if (f.round !== DATA.round) continue;
-    const H = S.home || 1;
-    let lh = clamp(avg * rate(f.home, "gf") * rate(f.away, "ga") * H, 0.2, 4.5);
-    let la = clamp(avg * rate(f.away, "gf") * rate(f.home, "ga") / H, 0.2, 4.5);
+    let lh = clamp(avg * venue(f.home, "gf", true) * venue(f.away, "ga", false) * H, 0.2, 4.5);
+    let la = clamp(avg * venue(f.away, "gf", false) * venue(f.home, "ga", true) / H, 0.2, 4.5);
     const mlh = lh, mla = la;
     // quote dei bookmaker: pesano per il 60% (di solito sono più precise del solo modello statistico)
     const o = S.odds !== false && f.odds;
@@ -85,7 +103,7 @@ function buildContext() {
     games[f.home] = { g, home: true, opp: f.away, xf: lh, xa: la, w, d, l, date: f.date };
     games[f.away] = { g, home: false, opp: f.home, xf: la, xa: lh, w: l, d, l: w, date: f.date };
   }
-  CTX = { avg, rate, games };
+  CTX = { avg, rate, games, autoH, H };
 }
 
 /* ---------- modello giocatore ---------- */
@@ -209,14 +227,14 @@ function diff(p, e) {
 /* ---------- ottimizzazione ---------- */
 function mdEV(xi) {
   const gk = xi.find(x => x.p.role === "P"); const ds = xi.filter(x => x.p.role === "D");
-  if (!gk || ds.length < 4) return 0;
+  if (!gk || ds.length < (S.mdMin || 4)) return 0;
   const top = ds.map(x => x.e.pure).sort((a, b) => b - a).slice(0, 3);
   const mu = (gk.e.pure + top.reduce((s, x) => s + x, 0)) / 4;
   const prob = [gk, ...ds.slice(0, 4)].reduce((s, x) => s * x.e.pp, 1);
-  return bandEV(mu, 0.38, MD_BANDS) * clamp(prob * 1.3, 0, 1);
+  return bandEV(mu, 0.38, MD_BANDS_()) * clamp(prob * 1.3, 0, 1);
 }
 function capEV(x) {
-  if (S.cap === "leghe") return bandEV(x.e.pure, { P: 0.75, D: 0.6, C: 0.7, A: 0.85 }[x.p.role] || 0.7, CAP_BANDS) * x.e.pp;
+  if (S.cap === "leghe") return bandEV(x.e.pure, { P: 0.75, D: 0.6, C: 0.7, A: 0.85 }[x.p.role] || 0.7, CAP_BANDS_()) * x.e.pp;
   if (S.cap === "doppio") return Math.max(0, x.e.bonus) * x.e.pp;
   return 0;
 }
@@ -259,7 +277,7 @@ function confidence(best, list) {
   for (const x of list) x.conf = schier(x.p, x.e);
   if (best.md !== undefined) {
     const gk = best.xi.find(x => x.p.role === "P"), ds = best.xi.filter(x => x.p.role === "D");
-    if (gk && ds.length >= 4) { const top = ds.map(x => x.e.pure).sort((a, b) => b - a).slice(0, 3); const mu = (gk.e.pure + top.reduce((s, v) => s + v, 0)) / 4; best.mdP = 1 - ncdf((6 - mu) / 0.38); }
+    if (gk && ds.length >= (S.mdMin || 4)) { const top = ds.map(x => x.e.pure).sort((a, b) => b - a).slice(0, 3); const mu = (gk.e.pure + top.reduce((s, v) => s + v, 0)) / 4; best.mdP = 1 - ncdf((6 - mu) / 0.38); }
   }
 }
 const confTxt = c => String(Math.round((c || 0) * 100));
@@ -670,7 +688,7 @@ function teamScore(best) {
   let s = 0; for (const x of best.xi) s += x.e.pp * x.e.fv + (1 - x.e.pp) * 5.5;
   return s + (best.md || 0) + (best.cap ? best.cap.v : 0);
 }
-const goals = pts => pts < 66 ? 0 : Math.floor((pts - 66) / 6) + 1;
+const goals = pts => pts < S.g1 ? 0 : Math.floor((pts - S.g1) / S.gStep) + 1;
 function renderDuel() {
   const el = $("#duel-out"); if (!el) return;
   const mine = LAST && LAST.best;
@@ -678,15 +696,18 @@ function renderDuel() {
   const ob = optimize(ol);
   if (!OPP.length) { el.innerHTML = `<p class="muted">Importa la rosa del tuo avversario di giornata per vedere chi è favorito.</p>`; return; }
   if (!mine || !ob) { el.innerHTML = `<p class="muted">Servono due rose complete per un modulo ammesso.</p>`; return; }
-  const a = teamScore(mine), b = teamScore(ob), SD = 9;
+  const venue = store.get("ff-venue", "casa");
+  const a = teamScore(mine) + (venue === "casa" ? (S.fc || 0) : 0), b = teamScore(ob) + (venue === "fuori" ? (S.fc || 0) : 0), SD = 9;
   const pw = ncdf((a - b) / SD);
   const ga = goals(a), gb = goals(b);
   const side = (name, best, pts, g) => `<div class="duel-side"><div class="k">${name}</div><div class="duel-num">${f1(pts)}</div><div class="muted small">punti previsti · ${g} gol</div>
     <div class="muted small" style="margin-top:6px">${best.mo} · capitano ${esc(best.cap ? best.cap.x.p.name : "–")}</div>
     <ol class="duel-xi">${best.xi.map(x => `<li><span class="rb ${x.p.role}" style="width:22px;height:22px;font-size:12px">${x.p.role}</span>${absIcon(x.p)}${esc(x.p.name)} <span class="muted small">${x.e.m ? "contro " + esc(short(x.e.m.opp)) + (x.e.m.home ? " in casa" : " fuori") : ""} · ${pct(x.e.pp)}</span></li>`).join("")}</ol></div>`;
   el.innerHTML = `<div class="duel-bar" role="img" aria-label="Probabilità di vittoria ${pct(pw)}"><div style="width:${pw * 100}%"><b>Tu ${pct(pw)}</b></div><div><b>Avversario ${pct(1 - pw)}</b></div></div>
-    <p class="muted small">Probabilità che il tuo punteggio superi il suo, con entrambe le formazioni consigliate. Il risultato in gol dipende dalle soglie: 66 punti per il primo gol, poi uno ogni 6.</p>
+    <p class="muted small">Probabilità che il tuo punteggio superi il suo, con entrambe le formazioni consigliate. Il risultato in gol dipende dalle soglie: ${f1(S.g1)} punti per il primo gol, poi uno ogni ${f1(S.gStep)}.</p>
+    ${S.fc ? `<label class="lbl" for="venue">Nella sfida di Fantacalcio giochi</label><select id="venue"><option value="casa"${venue === "casa" ? " selected" : ""}>In casa (+${f1(S.fc)} a te)</option><option value="fuori"${venue === "fuori" ? " selected" : ""}>Fuori casa (+${f1(S.fc)} all'avversario)</option><option value="neutro"${venue === "neutro" ? " selected" : ""}>Campo neutro</option></select>` : ""}
     <div class="duel">${side("La tua squadra", mine, a, ga)}${side("Avversario", ob, b, gb)}</div>`;
+  const vs = $("#venue"); if (vs) vs.onchange = () => { store.set("ff-venue", vs.value); renderDuel(); };
 }
 
 /* ---------- render ---------- */
@@ -713,7 +734,7 @@ function renderBoard(best) {
   if (!best) { el.innerHTML = `<div class="big"><span class="k">Modulo consigliato</span><span class="num">–</span></div>`; return; }
   const capTxt = S.cap === "no" ? "Disattivato" : esc(best.cap.x.p.name);
   const capSub = S.cap === "no" ? "" : `vice ${esc(best.vice ? best.vice.x.p.name : "–")} · voto previsto più alto e sicuro`;
-  const mdOn = S.md && best.need.D >= 4;
+  const mdOn = S.md && best.need.D >= (S.mdMin || 4);
   el.innerHTML = `
     <div class="big"><div><div class="k">Modulo consigliato</div><div class="num">${best.mo}</div></div></div>
     <div><div class="k">Capitano consigliato</div><div class="v">${capTxt}<small>${capSub}</small></div></div>
@@ -751,7 +772,6 @@ function stLabel(p, e) {
 }
 function renderTable(list, best) {
   const c = { P: 0, D: 0, C: 0, A: 0 }; list.forEach(x => c[x.p.role]++);
-  $("#counts").innerHTML = `<span>${list.length} giocatori</span>` + ROLES.map(r => `<span class="${c[r] < (r === "P" ? 1 : 3) ? "warn" : ""}">${c[r]} ${ROLE_NAME[r].toLowerCase()}</span>`).join("");
   $("#rosa-sort").value = SORT;
   const el = $("#rosa-t");
   if (!list.length) { el.innerHTML = `<p class="empty-r">La rosa è vuota. Cerca un giocatore qui sopra, importa il file dall'app o carica la rosa di esempio.</p>`; return; }
@@ -818,13 +838,25 @@ function renderHeader() {
 
 /* ---------- impostazioni ---------- */
 function renderSettings() {
+  const sgn = v => (v > 0 ? "+" : "") + String(v).replace(".", ",");
   $("#bm").innerHTML = BM_LABELS.map(([k, l]) => `<label>${l}<input type="number" step="0.5" data-bm="${k}" value="${S.bm[k]}"></label>`).join("");
-  $("#mods").innerHTML = MODULES.map(m => `<label><input type="checkbox" data-mod="${m}"${S.mods.includes(m) ? " checked" : ""}>${m}</label>`).join("");
-  $("#o-cs").checked = S.cs; $("#o-odds").checked = S.odds !== false; $("#o-md").checked = S.md; $("#o-cap").value = S.cap; $("#o-home").value = S.home;
-  capHelp();
+  $("#mods").innerHTML = MODULES.map(m => `<label><input type="checkbox" data-mod="${m}"${S.mods.includes(m) ? " checked" : ""}>${m}${STD_MODULES.includes(m) ? ' <span class="std" title="Modulo classico">•</span>' : ""}</label>`).join("");
+  const bands = (k) => S[k].map(([v, p], i) => `<div class="band">da voto <input type="number" step="0.25" data-band="${k}" data-i="${i}" data-j="0" value="${v}"> vale <input type="number" step="0.5" data-band="${k}" data-i="${i}" data-j="1" value="${p}"> <button type="button" class="x" data-del="${k}" data-i="${i}" aria-label="Togli fascia">×</button></div>`).join("");
+  $("#md-bands").innerHTML = bands("mdBands"); $("#cap-bands").innerHTML = bands("capBands");
+  $("#o-mdmin").value = S.mdMin; $("#o-mdbase").value = S.mdBase; $("#o-capbase").value = S.capBase;
+  $("#o-g1").value = S.g1; $("#o-gstep").value = S.gStep; $("#o-fc").value = S.fc;
+  $("#o-cs").checked = S.cs; $("#o-odds").checked = S.odds !== false; $("#o-md").checked = S.md; $("#o-cap").value = S.cap;
+  $("#o-home-auto").checked = !S.home; $("#o-home").disabled = !S.home; $("#o-home").value = (S.home || (CTX && CTX.autoH) || 1.1).toFixed(2);
+  homeHelp(); capHelp();
+}
+function homeHelp() {
+  const h = S.home || (CTX && CTX.autoH) || 1.1, up = Math.round((h - 1) * 100), dn = Math.round((1 - 1 / h) * 100);
+  $("#home-help").textContent = `Riguarda le partite vere di Serie A, non la sfida della tua lega. ${S.home ? "Impostato a mano" : "Quest'anno in Serie A"}: ${h.toFixed(2).replace(".", ",")}, cioè la squadra di casa segna circa il ${up}% in più del solito e quella in trasferta il ${dn}% in meno. In più conta come ogni squadra rende in casa e fuori. Cambia gol attesi, probabilità di vittoria e porta inviolata.`;
 }
 function capHelp() {
-  $("#cap-help").textContent = S.cap === "leghe" ? "Sul voto del capitano (senza bonus e malus): 5 o meno −1, 5,5 −0,5, 6 nessun effetto, 6,5 +0,5, 7 o più +1. Se il capitano non prende voto conta il vice. Non raddoppia bonus e malus. Suggeriamo chi ha il voto previsto più alto e più sicuro." : S.cap === "doppio" ? "Bonus e malus del capitano contano doppio: suggeriamo chi ha più bonus attesi." : "";
+  const b = CAP_BANDS_().slice(1).map(([v, p]) => `${String(v).replace(".", ",")} ${p > 0 ? "+" : p < 0 ? "−" : ""}${String(Math.abs(p)).replace(".", ",")}`).join(", ");
+  $("#cap-help").textContent = S.cap === "leghe" ? `Sul voto del capitano (senza bonus e malus). Se il capitano non prende voto conta il vice. Suggeriamo chi ha il voto previsto più alto e più sicuro.` : S.cap === "doppio" ? "Bonus e malus del capitano contano doppio: suggeriamo chi ha più bonus attesi." : "";
+  $("#cap-edit").hidden = S.cap !== "leghe";
 }
 function saveSettings() { store.set("ff-settings", S); buildContext(); renderFixtures(); render(); }
 
@@ -882,9 +914,8 @@ function bind() {
   });
   $("#rosa-t").addEventListener("click", e => { const ed = e.target.closest("[data-edit]"); if (!ed) return; const sel = ed.nextElementSibling; ed.hidden = true; sel.hidden = false; sel.focus(); try { sel.showPicker(); } catch (_) { } });
   $("#rosa-t").addEventListener("focusout", e => { if (e.target.dataset.f === "st") setTimeout(() => { if (document.contains(e.target) && document.activeElement !== e.target) { e.target.hidden = true; e.target.previousElementSibling.hidden = false; } }, 150); });
-  $("#rosa-t").addEventListener("toggle", e => { const d = e.target; if (!d.matches || !d.matches("details.grp")) return; d.open ? OPEN.add(d.dataset.r) : OPEN.delete(d.dataset.r); store.set("ff-open", [...OPEN]); $("#rosa-all").textContent = OPEN.size >= 4 ? "Chiudi tutti" : "Apri tutti"; }, true);
+  $("#rosa-t").addEventListener("toggle", e => { const d = e.target; if (!d.matches || !d.matches("details.grp")) return; d.open ? OPEN.add(d.dataset.r) : OPEN.delete(d.dataset.r); store.set("ff-open", [...OPEN]); }, true);
   $("#rosa-sort").addEventListener("change", e => { SORT = e.target.value; store.set("ff-sort", SORT); render(); });
-  $("#rosa-all").addEventListener("click", () => { const all = OPEN.size < 4; OPEN = new Set(all ? ROLES : []); store.set("ff-open", [...OPEN]); document.querySelectorAll("#rosa-t details.grp").forEach(d => d.open = all); });
   $("#rosa-t").addEventListener("click", e => { if (!e.target.closest("[data-del]")) return; const k = e.target.closest("tr").dataset.k; ROSA = ROSA.filter(r => r.id !== k); saveRosa(); render(); });
   $("#pitch").addEventListener("click", e => {
     const b = e.target.closest(".fig"); if (!b) return; openCard(b.dataset.k, b);
@@ -901,8 +932,18 @@ function bind() {
   $("#o-odds").addEventListener("change", e => { S.odds = e.target.checked; saveSettings(); });
   $("#o-md").addEventListener("change", e => { S.md = e.target.checked; saveSettings(); });
   $("#o-cap").addEventListener("change", e => { S.cap = e.target.value; capHelp(); saveSettings(); });
-  $("#o-home").addEventListener("input", e => { const v = parseFloat(e.target.value); if (v >= 1 && v <= 1.4) { S.home = v; saveSettings(); } });
-  $("#reset").addEventListener("click", () => { S = structuredClone(DEFAULTS); renderSettings(); saveSettings(); });
+  $("#o-home").addEventListener("change", e => { const v = parseFloat(e.target.value); if (v >= 1 && v <= 1.4) { S.home = v; saveSettings(); homeHelp(); } });
+  $("#o-home-auto").addEventListener("change", e => { S.home = e.target.checked ? null : +(CTX.autoH || 1.1).toFixed(2); saveSettings(); renderSettings(); });
+  const num = (id, k, lo, hi) => $(id).addEventListener("change", e => { const v = parseFloat(e.target.value); if (!isNaN(v) && v >= lo && v <= hi) { S[k] = v; saveSettings(); } });
+  num("#o-mdmin", "mdMin", 3, 6); num("#o-mdbase", "mdBase", -10, 10); num("#o-capbase", "capBase", -10, 10);
+  num("#o-g1", "g1", 30, 100); num("#o-gstep", "gStep", 1, 20); num("#o-fc", "fc", 0, 10);
+  $("#regole").addEventListener("change", e => { const t = e.target; if (!t.dataset.band) return; const v = parseFloat(t.value); if (isNaN(v)) return; S[t.dataset.band][+t.dataset.i][+t.dataset.j] = v; saveSettings(); });
+  $("#regole").addEventListener("click", e => {
+    const d = e.target.closest("[data-del]"), a = e.target.closest("[data-add]");
+    if (d) { S[d.dataset.del].splice(+d.dataset.i, 1); saveSettings(); renderSettings(); }
+    if (a) { const k = a.dataset.add === "md" ? "mdBands" : "capBands", L = S[k], last = L[L.length - 1] || [6, 0]; L.push([last[0] + 0.25, last[1] + (k === "mdBands" ? 1 : 0.5)]); saveSettings(); renderSettings(); }
+  });
+  $("#reset").addEventListener("click", () => { S = structuredClone(DEFAULTS); saveSettings(); renderSettings(); });
 }
 
 /* ---------- avvio ---------- */
