@@ -691,6 +691,3 @@ input,select,textarea{border-radius:10px}
 .cl-in .cl-hd span:not(:first-child){text-align:center}
 .cl-in input.mini{width:100%;min-height:34px;padding:4px 6px;font-size:15px;text-align:center;border-radius:8px}
 @media(max-width:940px){.tabbar{grid-template-columns:repeat(6,1fr)}.tabbar a{font-size:10px;letter-spacing:-.01em}.tabbar svg{width:23px;height:23px}}
-.share-btn{grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:10px;min-height:48px;border-radius:14px;border:0;background:var(--gold);color:#0b1530;font:800 16px Figtree,system-ui,sans-serif;cursor:pointer;box-shadow:0 0 22px -6px var(--gold-glow,rgba(255,204,41,.6))}
-.share-btn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
-.share-btn:disabled{opacity:.6}
