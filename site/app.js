@@ -137,24 +137,24 @@ function evaluate(p) {
   // quanto è più facile/difficile del solito: la media gol della squadra viene avvicinata a quella del campionato,
   // altrimenti chi gioca in un attacco prolifico viene penalizzato troppo in ogni partita appena più dura
   const mult = clamp(m.xf / (0.6 * teamRate + 0.4 * CTX.avg), 0.5, 1.8);
-  // gol a partita: stagione (pesata) e xG se disponibili
-  let gpm = (( p.gf || 0) + b.g * K) / (pv + K);
-  if (p.xg != null && p.xgMin > 90) {
-    const xgpm = (p.xg / (p.xgMin / 90)) * minF;
-    gpm = pv ? 0.5 * gpm + 0.5 * xgpm : xgpm;
-  }
-  let apm = ((p.ass || 0) + b.a * K) / (pv + K);
-  if (p.xa != null && p.xaMin > 90) { // assist attesi (xA) da FotMob
-    const xapm = (p.xa / (p.xaMin / 90)) * minF;
-    apm = pv ? 0.5 * apm + 0.5 * xapm : xapm;
-  } else if (p.kp != null && p.kpMin > 90) { // circa 1 occasione creata su 8 diventa assist
-    const kpa = (p.kp / (p.kpMin / 90)) * 0.12 * minF;
-    apm = pv ? 0.6 * apm + 0.4 * kpa : kpa;
-  }
+  // gol e assist ogni 90 minuti giocati, avvicinati alla media del ruolo quando i minuti sono pochi
+  // (chi segna 2 gol in 70 minuti non diventa un bomber): è come partire da 900 minuti "da giocatore medio"
+  const n90 = p.xgMin ? p.xgMin / 90 : pv * minF, M0 = 10;
+  const shrink = (x, base) => (x + base * M0) / (n90 + M0);
+  const g0 = b.g / 0.8, a0 = b.a / 0.8;
+  let g90 = shrink(p.gf || 0, g0), a90 = shrink(p.ass || 0, a0);
+  if (p.xg != null && p.xgMin) g90 = 0.4 * g90 + 0.6 * shrink(p.xg, g0);
+  if (p.xa != null && p.xaMin) a90 = 0.5 * a90 + 0.5 * (p.xa + a0 * M0) / (p.xaMin / 90 + M0);
+  else if (p.kp != null && p.kpMin) a90 = 0.6 * a90 + 0.4 * (p.kp * 0.12 + a0 * M0) / (p.kpMin / 90 + M0);
+  // minuti attesi in questa partita: i suoi minuti medi, almeno 72 se le probabili lo danno titolare
+  const eMin = Math.max(minF, (p.titP ?? 0) >= 0.6 || p.lineup === "tit" ? 0.8 : 0);
+  const gpm = g90 * eMin, apm = a90 * eMin;
   const xG = gpm * mult, xA = apm * mult;
   const cs = Math.exp(-m.xa);
   const res = 0.6 * (m.w - m.l); // peso della partita raddoppiato su richiesta (15/12)
-  let mv = p.mv ? (p.mv * pv + b.mv * 3) / (pv + 3) : b.mv;
+  // media voto: conta quante partite "intere" ha giocato, non solo le presenze (gli spezzoni pesano meno)
+  const wv = Math.min(pv, n90 + 1);
+  let mv = p.mv ? (p.mv * wv + b.mv * 4) / (wv + 4) : b.mv;
   // forma: voti delle ultime giornate rispetto alla media stagionale
   const formAdj = p.mv && p.form != null && p.formN >= 2 ? clamp(0.4 * (p.form - p.mv) * Math.min(1, p.formN / 5), -0.35, 0.35) : 0;
   // casa/fuori: pesa poco, i voti sono pochi
