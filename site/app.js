@@ -145,7 +145,10 @@ function evaluate(p) {
   const mult = clamp(m.xf / (0.6 * teamRate + 0.4 * CTX.avg), 0.5, 1.8);
   // gol e assist ogni 90 minuti giocati, avvicinati alla media del ruolo quando i minuti sono pochi
   // (chi segna 2 gol in 70 minuti non diventa un bomber): è come partire da 900 minuti "da giocatore medio"
-  const n90 = p.xgMin ? p.xgMin / 90 : pv * minF, M0 = 10;
+  const n90 = p.xgMin ? p.xgMin / 90 : pv * minF;
+  // peso della media di ruolo: pieno (900 minuti) per chi ha giocato poco, si riduce per chi ha già tanti minuti
+  // (con 1000 minuti i suoi numeri dicono già molto: McTominay non va trattato come un centrocampista qualunque)
+  const M0 = 10 * clamp(1 - n90 / 20, 0.3, 1);
   const shrink = (x, base) => (x + base * M0) / (n90 + M0);
   const g0 = b.g / 0.8, a0 = b.a / 0.8;
   // i rigori si contano a parte: chi li tira ne avrà altri, chi ne ha segnato uno non è per questo un bomber
