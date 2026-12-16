@@ -917,11 +917,27 @@ function renderFixtures() {
   out.sort((a, b) => (a.f.date || "").localeCompare(b.f.date || ""));
   const form = t => (DATA.teams[t]?.form || "").slice(-5).split("").map(c => `<i class="${c}">${c}</i>`).join("");
   const fmt = d => d ? new Date(d).toLocaleString("it-IT", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
-  $("#fx").innerHTML = out.map(g => `<div class="mc"><div class="t"><span>${esc(g.f.home)}</span><span class="xg">${f1(g.lh)} – ${f1(g.la)}</span><span>${esc(g.f.away)}</span></div>
-    <div class="dt">${esc(fmt(g.f.date))} · gol attesi</div>
-    <div class="pb" role="img" aria-label="Vittoria ${esc(g.f.home)} ${pct(g.w)}, pareggio ${pct(g.d)}, vittoria ${esc(g.f.away)} ${pct(g.l)}"><div class="w" style="width:${g.w * 100}%">${pct(g.w)}</div><div class="d" style="width:${g.d * 100}%">${pct(g.d)}</div><div class="l" style="width:${g.l * 100}%">${pct(g.l)}</div></div>
-    <div class="frm"><span>${form(g.f.home)}</span><span>${form(g.f.away)}</span></div>
-    ${g.odds ? `<div class="odds" title="Media delle quote dei principali bookmaker">Quote <span>1 <b>${f2(g.odds.q[0])}</b></span><span>X <b>${f2(g.odds.q[1])}</b></span><span>2 <b>${f2(g.odds.q[2])}</b></span>${g.odds.o25 ? `<span>Over 2,5 <b>${f2(g.odds.o25)}</b></span>` : ""}</div>` : ""}</div>`).join("") || `<p class="muted">Nessuna partita trovata per la prossima giornata.</p>`;
+  const day = d => d ? new Date(d).toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long" }) : "Data da definire";
+  const hh = d => d ? new Date(d).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" }) : "";
+  const dots = t => (DATA.teams[t]?.form || "").slice(-5).split("").map(c => `<i class="${c}"></i>`).join("");
+  const formLbl = t => { const f = (DATA.teams[t]?.form || "").slice(-5); return f ? `ultime 5: ${f.split("").map(c => ({ V: "vittoria", N: "pareggio", P: "sconfitta" })[c]).join(", ")}` : ""; };
+  const row = (t, xg, p, fav) => { const c = COLORS[t] || ["#0b3d91", "#fff"]; return `<div class="tr${fav ? " fav" : ""}">
+      <span class="tc" style="background:${c[0]};box-shadow:inset 0 0 0 2px ${c[1]}33"></span><b class="tn">${esc(t)}</b>
+      <span class="fd" title="${formLbl(t)}" aria-label="${formLbl(t)}">${dots(t)}</span>
+      <span class="tx">${f1(xg)}</span><span class="tp">${pct(p)}</span></div>`; };
+  let html = "", last = "";
+  for (const g of out) {
+    const dd = day(g.f.date); if (dd !== last) { html += `<h3 class="fx-day">${esc(dd)}</h3>`; last = dd; }
+    const top = Math.max(g.w, g.l);
+    html += `<article class="mc2">
+      <div class="mh"><span class="mtime">${esc(hh(g.f.date))}</span><span class="ml"><span>gol attesi</span><span>vince</span></span></div>
+      ${row(g.f.home, g.lh, g.w, g.w === top && g.w > g.d)}
+      ${row(g.f.away, g.la, g.l, g.l === top && g.l > g.d)}
+      <div class="pb2" role="img" aria-label="Vittoria ${esc(g.f.home)} ${pct(g.w)}, pareggio ${pct(g.d)}, vittoria ${esc(g.f.away)} ${pct(g.l)}"><i class="w" style="width:${g.w * 100}%"></i><i class="d" style="width:${g.d * 100}%"></i><i class="l" style="width:${g.l * 100}%"></i></div>
+      <div class="mf"><span>Pareggio <b>${pct(g.d)}</b></span>${g.odds ? `<span title="Media delle quote dei principali bookmaker">Quote <b>${f2(g.odds.q[0])}</b> <b>${f2(g.odds.q[1])}</b> <b>${f2(g.odds.q[2])}</b></span>` : ""}</div>
+    </article>`;
+  }
+  $("#fx").innerHTML = html || `<p class="muted">Nessuna partita trovata per la prossima giornata.</p>`;
 }
 
 function renderSources() {
