@@ -906,7 +906,7 @@ function renderDuel() {
     <p class="muted small">Probabilità che il tuo punteggio superi il suo, con entrambe le formazioni consigliate. Il risultato in gol dipende dalle soglie: ${String(S.g1).replace(".", ",")} punti per il primo gol, poi uno ogni ${String(S.gStep).replace(".", ",")}.</p>
     ${strategyHtml(st, pw, false)}
     ${S.fc ? `<label class="lbl" for="venue">Nella sfida di Fantacalcio giochi</label><select id="venue"><option value="casa"${venue === "casa" ? " selected" : ""}>In casa (+${f1(S.fc)} a te)</option><option value="fuori"${venue === "fuori" ? " selected" : ""}>Fuori casa (+${f1(S.fc)} all'avversario)</option><option value="neutro"${venue === "neutro" ? " selected" : ""}>Campo neutro</option></select>` : ""}
-    <div class="duel">${side(esc(meN), mine, a, ga)}${side(esc(opN), ob, b, gb)}</div>`;
+    ${pairsHtml(mine, ob, meN, opN, a, b)}`;
   const vs = $("#venue"); if (vs) vs.onchange = () => { store.set("ff-venue", vs.value); renderDuel(); };
 }
 
@@ -916,9 +916,9 @@ function fig(x, best) {
   const p = x.p, c = COLORS[p.team] || ["#0b3d91", "#fff"], m = x.e.m;
   const isC = best.cap && best.cap.x === x, isV = best.vice && best.vice.x === x;
   return `<button class="fig${SEL === p.key ? " on" : ""}" data-k="${esc(p.key)}" aria-label="${esc(p.name)}, indice ${confTxt(x.conf)} su 100, ${TIER(x.conf)[1]}, gioca al ${pct(x.e.pp)}">
-    <span class="tm" style="background:${c[0]};color:${c[1]}">${m ? esc(short(p.team)) + " vs " + esc(short(m.opp)) : esc(p.team)}</span>
+    <span class="tm" style="background:${c[0]};color:${c[1]}">${m ? crestImg(p.team) + `<i class="tvs">${m.home ? "vs" : "a"}</i>` + crestImg(m.opp) : esc(p.team)}</span>
     <span class="rl">${p.role}</span>${isC ? '<span class="arm" title="Capitano">C</span>' : isV ? '<span class="arm v" title="Vice">V</span>' : ""}
-    <span class="fr">${face(p)}<span class="pts">${confTxt(x.conf)}</span></span><span class="lab">${tierChip(x.conf)}${x.close ? `<span class="bil" title="In bilico con ${esc(x.close.p.name)}">≈</span>` : ""}</span><span class="nm">${absIcon(p)}${esc(p.name)}</span>
+    <span class="fr">${face(p)}<span class="pts">${confTxt(x.conf)}</span></span><span class="lab">${tierChip(x.conf)}${x.close ? `<span class="bil" title="In bilico con ${esc(x.close.p.name)}">≈</span>` : ""}</span><span class="nm${p.name.length > 12 ? " xl" : p.name.length > 9 ? " l" : ""}">${absIcon(p)}${esc(p.name)}</span>
     <span class="vs">${m ? "gioca al " + pct(x.e.pp) : "non gioca"}</span></button>`;
 }
 function renderPitch(best) {
@@ -933,12 +933,12 @@ function renderBoard(best) {
   const el = $("#board");
   if (!best) { el.innerHTML = `<div class="big"><span class="k">Modulo consigliato</span><span class="num">–</span></div>`; return; }
   const capTxt = S.cap === "no" ? "Disattivato" : esc(best.cap.x.p.name);
-  const capSub = S.cap === "no" ? "" : `vice ${esc(best.vice ? best.vice.x.p.name : "–")} · voto previsto più alto e sicuro`;
+  const capSub = S.cap === "no" ? "" : `vice ${esc(best.vice ? best.vice.x.p.name : "–")}`;
   const mdOn = S.md && best.need.D >= (S.mdMin || 4);
   el.innerHTML = `
-    <div class="big"><div><div class="k">Modulo consigliato</div><div class="num">${best.mo}</div></div></div>
-    <div><div class="k">Capitano consigliato</div><div class="v">${capTxt}<small>${capSub}</small></div></div>
-    <div><div class="k">Modificatore difesa</div><div class="v">${S.md ? (mdOn ? (best.mdP != null ? pct(best.mdP) : "–") : "Non attivo") : "Disattivato"}<small>${S.md ? (mdOn ? "probabilità che scatti almeno +1" : "serve una difesa a 4 o a 5") : "attivalo nelle regole"}</small></div></div>`;
+    <div class="big"><div><div class="k">Modulo</div><div class="num">${best.mo}</div></div></div>
+    <div><div class="k">Capitano</div><div class="v">${capTxt}<small>${capSub}</small></div></div>
+    <div><div class="k">Mod. difesa</div><div class="v">${S.md ? (mdOn ? (best.mdP != null ? pct(best.mdP) : "–") : "Non attivo") : "Disattivato"}<small>${S.md ? (mdOn ? "che scatti almeno +1" : "serve la difesa a 4 o 5") : "attivalo nelle regole"}</small></div></div>`;
 }
 const meter = c => `<span class="mt" aria-hidden="true"><i style="width:${Math.round(clamp(c || 0, 0, 1) * 100)}%"></i></span>`;
 function renderWhy(best) {
@@ -957,8 +957,9 @@ function renderBench(best, list) {
   if (!best) { el.innerHTML = ""; return; }
   const inXI = new Set(best.xi.map(x => x.p.key));
   const bench = ROLES.flatMap(r => best.by[r].filter(x => !inXI.has(x.p.key)));
-  const li = x => `<li tabindex="0" role="button" data-k="${esc(x.p.key)}" aria-label="Scheda di ${esc(x.p.name)}"><span class="rb ${x.p.role}">${x.p.role}</span><span class="nmw"><b>${absIcon(x.p)}${esc(x.p.name)}</b><span class="small">${x.p.abs ? ABS[x.p.abs] : "gioca al " + pct(x.e.pp)}</span></span><span class="s">${confTxt(x.conf)}${meter(x.conf)}</span></li>`;
-  el.innerHTML = bench.length ? `<h3>Panchina in ordine</h3><ol class="bn">${bench.map(li).join("")}</ol>` : "";
+  const note = x => x.p.abs ? ABS[x.p.abs] : !x.e.m ? "non gioca" : x.e.pp < 0.75 ? "gioca al " + pct(x.e.pp) : "";
+  const li = x => { const n = note(x); return `<li tabindex="0" role="button" data-k="${esc(x.p.key)}" class="${x.p.abs || !x.e.m ? "out" : ""}" aria-label="Scheda di ${esc(x.p.name)}, indice ${confTxt(x.conf)}${n ? ", " + n : ""}"><b>${absIcon(x.p)}${esc(x.p.name)}</b><span class="n2">${x.p.abs || !x.e.m ? "–" : confTxt(x.conf)}</span>${n && x.e.m && !x.p.abs ? `<small>${n}</small>` : ""}</li>`; };
+  el.innerHTML = bench.length ? `<h3>Panchina</h3><p class="bn-lead">In ordine di indice, per ruolo. Tocca un nome per la scheda.</p><div class="bn2">${ROLES.map(r => { const b = bench.filter(x => x.p.role === r); return b.length ? `<div class="bg2"><span class="rb ${r}">${r}</span><ol class="bl2">${b.map(li).join("")}</ol></div>` : ""; }).join("")}</div>` : "";
 }
 const ICON_HOME = `<svg class="ic" viewBox="0 0 24 24" aria-label="in casa" role="img"><path d="M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z" fill="currentColor"/></svg>`;
 const ICON_AWAY = `<svg class="ic" viewBox="0 0 24 24" aria-label="in trasferta" role="img"><path d="M21 15.5v-2l-8-5V3.8a1.5 1.5 0 0 0-3 0v4.7l-8 5v2l8-2.5V18l-2 1.5V21l3.5-1 3.5 1v-1.5L13 18v-5z" fill="currentColor"/></svg>`;
@@ -1058,6 +1059,7 @@ function renderHeader() {
   }
   $("#subtitle").textContent = when ? `Si gioca ${when}.` : `Serie A ${DATA.season}`;
   $("#g-title").textContent = `Le partite della ${DATA.round}ª giornata`;
+  renderCountdown();
 }
 
 /* ---------- impostazioni ---------- */
@@ -1474,4 +1476,49 @@ function route() {
 addEventListener("hashchange", route);
 countVisit();
 route();
+
+/* ---------- stemmi, conto alla rovescia, sfida a coppie ---------- */
+function crestImg(t) {
+  const id = DATA.crests?.[t];
+  if (!id) return `<span class="ct">${esc(short(t))}</span>`;
+  return `<img class="ci" src="https://images.fotmob.com/image_resources/logo/teamlogo/${encodeURIComponent(id)}.png" alt="${esc(t)}" loading="lazy" onerror="this.outerHTML='<span class=&quot;ct&quot;>${esc(short(t))}</span>'">`;
+}
+let CD_T = null;
+function renderCountdown() {
+  const el = $("#cdown"); if (!el) return;
+  const ds = DATA.fixtures.filter(f => f.round === DATA.round && f.date).map(f => new Date(f.date)).sort((a, b) => a - b);
+  const draw = () => {
+    if (!ds.length) { el.hidden = true; return; }
+    const now = Date.now(), first = ds[0], last = ds[ds.length - 1];
+    const when = first.toLocaleDateString("it-IT", { weekday: "short", day: "numeric", month: "short" }) + ", " + first.toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" });
+    if (now < first) {
+      const m = Math.floor((first - now) / 6e4), d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60), mm = m % 60;
+      const left = d ? `${d} g ${h} h` : h ? `${h} h ${mm} min` : `${mm} min`;
+      el.className = "cdown" + (m < 180 ? " soon" : "");
+      el.innerHTML = `<span class="cd-dot"></span><span>Schiera entro <b>${esc(when)}</b></span><span class="cd-left">mancano ${left}</span>`;
+    } else if (now < +last + 2.5 * 36e5) {
+      el.className = "cdown live"; el.innerHTML = `<span class="cd-dot"></span><span>Giornata in corso: la formazione è chiusa</span>`;
+    } else { el.hidden = true; return; }
+    el.hidden = false;
+  };
+  draw(); clearInterval(CD_T); CD_T = setInterval(draw, 30000);
+}
+function pairsHtml(mine, ob, meN, opN, a, b) {
+  const capOf = (best, x) => best.cap && best.cap.x === x ? ` <span class="cap">C</span>` : "";
+  const cell = (best, x, side) => x ? `<button type="button" class="pl ${side}" ${side === "me" ? `data-k="${esc(x.p.key)}"` : ""}><b>${absIcon(x.p)}${esc(x.p.name)}${capOf(best, x)}</b><small>${x.e.m ? (x.e.m.home ? "in casa" : "fuori") + " con " + esc(short(x.e.m.opp)) : "non gioca"}${x.e.pp < 0.75 ? " · " + pct(x.e.pp) : ""}</small></button>` : `<span class="pl ${side} none">–</span>`;
+  let rows = "", win = 0, tot = 0;
+  for (const r of ROLES) {
+    const A = mine.xi.filter(x => x.p.role === r).sort((x, y) => y.e.pts - x.e.pts), B = ob.xi.filter(x => x.p.role === r).sort((x, y) => y.e.pts - x.e.pts);
+    for (let i = 0; i < Math.max(A.length, B.length); i++) {
+      const x = A[i], y = B[i], w = x && y ? (x.e.pts > y.e.pts + 0.05 ? "me" : y.e.pts > x.e.pts + 0.05 ? "op" : "eq") : x ? "me" : "op";
+      if (x && y) { tot++; if (w === "me") win++; }
+      rows += `<div class="pr ${w}">${cell(mine, x, "me")}<span class="pv me">${x ? f1(x.e.pts) : ""}</span><span class="rb ${r}">${r}</span><span class="pv op">${y ? f1(y.e.pts) : ""}</span>${cell(ob, y, "op")}</div>`;
+    }
+  }
+  return `<div class="pairs">
+    <div class="ph"><div><span class="k">${esc(meN)}</span><b>${f1(a)}</b><small>${mine.mo} · cap. ${esc(mine.cap ? mine.cap.x.p.name : "–")}</small></div><div class="r"><span class="k">${esc(opN)}</span><b>${f1(b)}</b><small>${ob.mo} · cap. ${esc(ob.cap ? ob.cap.x.p.name : "–")}</small></div></div>
+    <p class="pw-sum">Vinci <b>${win}</b> confronti su ${tot}, ruolo per ruolo. Il numero è il fantavoto previsto.</p>
+    ${rows}</div>`;
+}
+$("#duel-out")?.addEventListener("click", e => { const b = e.target.closest(".pl[data-k]"); if (b) openCard(b.dataset.k, b); });
 }

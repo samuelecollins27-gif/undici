@@ -760,3 +760,69 @@ input,select,textarea{border-radius:10px}
 
 .crest{width:22px;height:22px;display:inline-grid;place-items:center;flex:none}.crest img{width:22px;height:22px;object-fit:contain}
 .tr .tc{justify-self:center}
+
+/* ---- 16/12 interfaccia v3 ---- */
+.cdown{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin:12px 0 0;padding:8px 14px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);color:#cfdaf3;font-size:14px;width:fit-content;max-width:100%}
+.cdown b{color:#fff;font-weight:700}
+.cd-dot{width:8px;height:8px;border-radius:50%;background:var(--gold);box-shadow:0 0 10px var(--gold-glow);flex:none}
+.cd-left{font:800 15px/1 var(--disp);color:var(--gold);letter-spacing:.02em}
+.cdown.soon .cd-dot,.cdown.live .cd-dot{background:#ff5a6a;box-shadow:0 0 10px #ff5a6a99;animation:cdp 1.6s ease-in-out infinite}
+.cdown.soon .cd-left{color:#ff8a96}
+@keyframes cdp{50%{opacity:.35}}
+@media(prefers-reduced-motion:reduce){.cdown .cd-dot{animation:none!important}}
+@media(max-width:940px){
+  .board{grid-template-columns:auto minmax(0,1fr) minmax(0,1fr)!important;padding:12px 16px!important;gap:6px 14px!important;align-items:end}
+  .board .big{grid-column:auto!important}
+  .board .num{font-size:44px!important}
+  .board .v{font-size:21px!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .board .v small{font-size:12px!important;white-space:normal}
+  .board .k{font-size:12px!important}
+  .hero-head{margin-bottom:14px}
+}
+/* figurine: stemmi e nomi interi */
+.fig .tm{display:flex;align-items:center;justify-content:center;gap:4px;min-height:22px;padding:2px 4px}
+.fig .tm .ci{width:17px;height:17px;object-fit:contain;filter:drop-shadow(0 0 1px rgba(255,255,255,.8))}
+.fig .tm .tvs{font:700 10px Figtree;font-style:normal;opacity:.85}
+.fig .tm .ct{font:700 11px Figtree}
+.fig .nm.l{font-size:11px;letter-spacing:-.01em}
+.fig .nm.xl{font-size:9.5px;letter-spacing:-.02em}
+@media(max-width:600px){.prow .fig{flex:0 1 84px;width:auto;min-width:0}.prow{gap:5px}}
+/* panchina compatta */
+.bn-lead{margin:-4px 0 10px;color:#9fb1d6;font-size:13px}
+.bn2{display:grid;gap:8px}
+.bg2{display:grid;grid-template-columns:26px minmax(0,1fr);gap:8px;align-items:start}
+.bg2>.rb{width:24px;height:24px;font-size:13px;margin-top:6px}
+.bl2{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
+.bl2 li{display:inline-flex;align-items:baseline;gap:6px;padding:7px 11px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);cursor:pointer;color:#fff;font-size:14px}
+.bl2 li:hover,.bl2 li:focus-visible{background:rgba(255,255,255,.12);outline:none}
+.bl2 li:focus-visible{box-shadow:0 0 0 2px var(--gold)}
+.bl2 li b{font-weight:700}
+.bl2 .n2{font:900 16px/1 var(--disp);color:var(--gold)}
+.bl2 small{font-size:11.5px;color:#9fb1d6}
+.bl2 li.out{opacity:.55}.bl2 li.out .n2{color:#9fb1d6}
+/* sfida a coppie */
+.pairs{margin-top:14px;background:var(--card);border:1px solid var(--line);border-radius:var(--r-md,14px);padding:14px 12px}
+.ph{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:0 4px 10px;border-bottom:1px solid var(--line)}
+.ph>div{display:flex;flex-direction:column;min-width:0}.ph .r{text-align:right;align-items:flex-end}
+.ph .k{font-size:13px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.ph b{font:900 38px/1.05 var(--disp)}
+.ph small{font-size:12px;color:var(--mute)}
+.pw-sum{margin:10px 4px 6px;font-size:13px;color:var(--mute)}.pw-sum b{color:var(--ink)}
+.pr{display:grid;grid-template-columns:minmax(0,1fr) 30px 22px 30px minmax(0,1fr);gap:6px;align-items:center;padding:7px 2px;border-top:1px solid rgba(255,255,255,.05)}
+.pr .rb{width:22px;height:22px;font-size:11px}
+.pl{all:unset;display:flex;flex-direction:column;min-width:0;border-radius:8px;padding:2px 4px}
+.pl[data-k]{cursor:pointer}.pl[data-k]:focus-visible{outline:2px solid var(--gold)}
+.pl.op{text-align:right;align-items:flex-end}
+.pl b{font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.pl small{font-size:11px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.pl.none{color:var(--mute);align-items:center}
+.pv{font:800 16px/1 var(--disp);color:var(--mute);text-align:center}
+.pr.me .pv.me,.pr.op .pv.op{color:var(--gold)}
+.pr.me .pl.me b,.pr.op .pl.op b{color:var(--ink)}
+.pr.me .pl.op b,.pr.op .pl.me b{color:var(--mute);font-weight:600}
+/* riquadro lega sobrio */
+.lega{background:var(--card)!important;border:1px solid var(--line)!important;padding:4px 0 10px}
+.lega-in,label.lega-in{background:transparent!important;border:0!important;padding:12px 16px 4px!important}
+.lega .lega-files,.lega>p,.lega>.muted{padding:0 16px}
+#sfida-pick .lega-in{background:var(--card)!important;border:1px solid var(--line)!important;padding:14px 16px!important;border-radius:var(--r-md,14px)}
+.cdown{border-radius:14px}
