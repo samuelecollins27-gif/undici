@@ -179,8 +179,9 @@ function evaluate(p) {
   }
   const bonus = parts.slice(1).reduce((s, x) => s + x[1], 0);
   const fv = pure + bonus;
-  // se non gioca entra un panchinaro: chi è forte ma in ballottaggio non perde tutto il suo valore
-  const SUB = 3.5;
+  // se non gioca entra un panchinaro dello stesso ruolo (o l'altro portiere): chi è forte ma in ballottaggio
+  // non perde tutto il suo valore. Valore tipico del cambio, un po' sotto un titolare scarso del ruolo.
+  const SUB = { P: 4.5, D: 5.0, C: 5.1, A: 5.2 }[p.role] ?? 5;
   return { pts: fv * pp + SUB * (1 - pp), fv, pure, bonus, pp, m, parts, xG, xA, cs, mult, teamRate, cup, am, formAdj, haAdj };
 }
 
