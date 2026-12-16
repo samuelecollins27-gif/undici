@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Undici, visite</title><meta name="robots" content="noindex">
+<style>
+body{margin:0;background:#070e22;color:#e8eefb;font:16px/1.5 system-ui,sans-serif;padding:24px 18px 40px}
+h1{font-size:28px;margin:0 0 4px}p{color:#a3b3d1;margin:0 0 18px}
+.k{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:22px}
+.k div{background:#0f2a55;border-radius:14px;padding:14px}.k b{display:block;font-size:38px;color:#ffcc29;line-height:1.1}
+h2{font-size:18px;margin:18px 0 8px}
+.row{display:grid;grid-template-columns:110px 1fr 44px;gap:10px;align-items:center;margin:5px 0;font-size:14px}
+.bar{height:10px;border-radius:5px;background:#132a55;overflow:hidden}.bar i{display:block;height:100%;background:#3ddc84;border-radius:5px}
+.row b{text-align:right}
+</style></head><body>
+<h1>Visite di Undici</h1><p>Solo numeri anonimi: nessun nome, email o indirizzo.</p>
+<div class="k"><div><b id="v">…</b>visite</div><div><b id="p">…</b>persone diverse</div></div>
+<h2>Ultimi 14 giorni</h2><div id="days"></div>
+<h2>Sezioni aperte</h2><div id="secs"></div>
+<script>
+const CNT = "https://abacus.jasoncameron.dev", CNS = "undici-sam-fanta";
+const get = k => fetch(`${CNT}/get/${CNS}/${k}`).then(r => r.ok ? r.json() : { value: 0 }).then(j => j.value || 0).catch(() => 0);
+const rows = (el, list) => { const mx = Math.max(1, ...list.map(x => x[1])); document.getElementById(el).innerHTML = list.map(([l, v]) => `<div class="row"><span>${l}</span><span class="bar"><i style="width:${v / mx * 100}%"></i></span><b>${v}</b></div>`).join(""); };
+(async () => {
+  get("visite").then(v => document.getElementById("v").textContent = v);
+  get("persone").then(v => document.getElementById("p").textContent = v);
+  const ds = [...Array(14)].map((_, i) => { const d = new Date(Date.now() - i * 864e5); return d.toISOString().slice(0, 10); });
+  const dv = await Promise.all(ds.map(d => get("giorno-" + d)));
+  rows("days", ds.map((d, i) => [new Date(d + "T12:00").toLocaleDateString("it-IT", { weekday: "short", day: "numeric", month: "short" }), dv[i]]));
+  const S = [["formazione", "Formazione"], ["rosa", "Rosa"], ["sfida", "Sfida"], ["giornata", "Partite"], ["impostazioni", "Impostazioni"], ["regole", "Regole"], ["storico", "Storico"], ["fonti", "Dati"]];
+  const sv = await Promise.all(S.map(([k]) => get("sezione-" + k)));
+  rows("secs", S.map(([, l], i) => [l, sv[i]]).sort((a, b) => b[1] - a[1]));
+})();
+</script></body></html>

@@ -1435,6 +1435,20 @@ function openCard2(key, opener) {
 }
 
 /* ---------- schermate: una sezione alla volta, scelta dall'indirizzo (#rosa, #sfida…) ---------- */
+/* ---------- contatore visite anonimo (nessun dato personale: solo numeri) ---------- */
+const CNT = "https://abacus.jasoncameron.dev", CNS = "undici-sam-fanta";
+const hit = k => { if (/^(localhost|127\.)/.test(location.hostname)) return; try { fetch(`${CNT}/hit/${CNS}/${k}`).catch(() => { }); } catch (e) { } };
+function countVisit() {
+  try {
+    if (!sessionStorage.getItem("ff-cnt")) {
+      sessionStorage.setItem("ff-cnt", "1");
+      hit("visite"); hit("giorno-" + new Date().toISOString().slice(0, 10));
+      if (!localStorage.getItem("ff-seen")) { localStorage.setItem("ff-seen", "1"); hit("persone"); }
+    }
+  } catch (e) { }
+}
+const seenViews = new Set();
+function countView(v) { if (seenViews.has(v)) return; seenViews.add(v); hit("sezione-" + v); }
 const VIEW_TAB = { regole: "impostazioni", fonti: "impostazioni", altro: "impostazioni" };
 function route() {
   const secs = [...document.querySelectorAll("main > section[data-view]")], views = secs.map(x => x.dataset.view);
@@ -1445,7 +1459,9 @@ function route() {
   document.querySelectorAll(".nav a, .tabbar a").forEach(a => { const t = a.getAttribute("href").slice(1); if (t === v || (a.dataset.tab && a.dataset.tab === (VIEW_TAB[v] || v))) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
   const cur = document.querySelector(".nav a[aria-current]"); if (cur) cur.scrollIntoView({ block: "nearest", inline: "center" });
   if (changed) window.scrollTo(0, 0);
+  countView(v);
 }
 addEventListener("hashchange", route);
+countVisit();
 route();
 }
