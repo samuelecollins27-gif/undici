@@ -153,7 +153,9 @@ function evaluate(p) {
   else if (p.kp != null && p.kpMin) a90 = 0.6 * a90 + 0.4 * (p.kp * 0.12 + a0 * M0) / (p.kpMin / 90 + M0);
   // minuti attesi in questa partita: i suoi minuti medi, almeno 72 se le probabili lo danno titolare
   const eMin = Math.max(minF, (p.titP ?? 0) >= 0.6 || p.lineup === "tit" ? 0.8 : 0);
-  const penG = p.rigorista ? (CTX.pen || 0.12) * 0.78 * Math.min(1, eMin / 0.9) : 0;
+  // rigorista: più rigori ha già tirato, più siamo sicuri che tocchi a lui (con un solo rigore conta un terzo)
+  const penSure = p.rigorista ? Math.min(1, penT / 3) : 0;
+  const penG = penSure * (CTX.pen || 0.12) * 0.78 * Math.min(1, eMin / 0.9);
   const gpm = g90 * eMin + penG, apm = a90 * eMin;
   const xG = gpm * mult, xA = apm * mult;
   const cs = Math.exp(-m.xa);
