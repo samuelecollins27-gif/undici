@@ -1002,6 +1002,13 @@ function renderTable(list, best) {
   }).join("");
 }
 
+function crest(t, c) {
+  c = c || COLORS[t] || ["#0b3d91", "#fff"];
+  const dot = `<span class="tc" style="background:${c[0]};box-shadow:inset 0 0 0 2px ${c[1]}33"></span>`;
+  const id = DATA.crests?.[t];
+  if (!id) return dot;
+  return `<span class="crest"><img src="https://images.fotmob.com/image_resources/logo/teamlogo/${encodeURIComponent(id)}.png" alt="" loading="lazy" onerror="this.parentNode.outerHTML='${dot.replace(/"/g, "&quot;")}'"></span>`;
+}
 function renderFixtures() {
   const seen = new Set(), out = [];
   for (const [t, g] of Object.entries(CTX.games)) { if (seen.has(g.g)) continue; seen.add(g.g); out.push(g.g); }
@@ -1013,7 +1020,7 @@ function renderFixtures() {
   const dots = t => (DATA.teams[t]?.form || "").slice(-5).split("").map(c => `<i class="${c}"></i>`).join("");
   const formLbl = t => { const f = (DATA.teams[t]?.form || "").slice(-5); return f ? `ultime 5: ${f.split("").map(c => ({ V: "vittoria", N: "pareggio", P: "sconfitta" })[c]).join(", ")}` : ""; };
   const row = (t, xg, p, fav) => { const c = COLORS[t] || ["#0b3d91", "#fff"]; return `<div class="tr${fav ? " fav" : ""}">
-      <span class="tc" style="background:${c[0]};box-shadow:inset 0 0 0 2px ${c[1]}33"></span><b class="tn">${esc(t)}</b>
+      ${crest(t, c)}<b class="tn">${esc(t)}</b>
       <span class="fd" title="${formLbl(t)}" aria-label="${formLbl(t)}">${dots(t)}</span>
       <span class="tx">${f1(xg)}</span><span class="tp">${pct(p)}</span></div>`; };
   let html = "", last = "";
