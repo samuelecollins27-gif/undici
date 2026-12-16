@@ -103,7 +103,10 @@ function buildContext() {
     games[f.home] = { g, home: true, opp: f.away, xf: lh, xa: la, w, d, l, date: f.date };
     games[f.away] = { g, home: false, opp: f.home, xf: la, xa: lh, w: l, d, l: w, date: f.date };
   }
-  CTX = { avg, rate, games, autoH, H };
+  // rigori a partita per squadra in Serie A (dai rigori calciati in stagione)
+  const pens = (DATA.players || []).reduce((a, p) => a + (p.rigT || 0), 0);
+  const pen = gp ? clamp(pens / gp, 0.05, 0.25) : 0.12;
+  CTX = { avg, rate, games, autoH, H, pen };
 }
 
 /* ---------- modello giocatore ---------- */
@@ -142,13 +145,16 @@ function evaluate(p) {
   const n90 = p.xgMin ? p.xgMin / 90 : pv * minF, M0 = 10;
   const shrink = (x, base) => (x + base * M0) / (n90 + M0);
   const g0 = b.g / 0.8, a0 = b.a / 0.8;
-  let g90 = shrink(p.gf || 0, g0), a90 = shrink(p.ass || 0, a0);
-  if (p.xg != null && p.xgMin) g90 = 0.4 * g90 + 0.6 * shrink(p.xg, g0);
+  // i rigori si contano a parte: chi li tira ne avrà altri, chi ne ha segnato uno non è per questo un bomber
+  const penT = p.rigT || 0, penS = p.rigS || 0;
+  let g90 = shrink(Math.max(0, (p.gf || 0) - penS), g0), a90 = shrink(p.ass || 0, a0);
+  if (p.xg != null && p.xgMin) g90 = 0.4 * g90 + 0.6 * shrink(Math.max(0, p.xg - 0.76 * penT), g0);
   if (p.xa != null && p.xaMin) a90 = 0.5 * a90 + 0.5 * (p.xa + a0 * M0) / (p.xaMin / 90 + M0);
   else if (p.kp != null && p.kpMin) a90 = 0.6 * a90 + 0.4 * (p.kp * 0.12 + a0 * M0) / (p.kpMin / 90 + M0);
   // minuti attesi in questa partita: i suoi minuti medi, almeno 72 se le probabili lo danno titolare
   const eMin = Math.max(minF, (p.titP ?? 0) >= 0.6 || p.lineup === "tit" ? 0.8 : 0);
-  const gpm = g90 * eMin, apm = a90 * eMin;
+  const penG = p.rigorista ? (CTX.pen || 0.12) * 0.78 * Math.min(1, eMin / 0.9) : 0;
+  const gpm = g90 * eMin + penG, apm = a90 * eMin;
   const xG = gpm * mult, xA = apm * mult;
   const cs = Math.exp(-m.xa);
   const res = 0.6 * (m.w - m.l); // peso della partita raddoppiato su richiesta (15/12)
@@ -182,7 +188,7 @@ function evaluate(p) {
   // se non gioca entra un panchinaro dello stesso ruolo (o l'altro portiere): chi è forte ma in ballottaggio
   // non perde tutto il suo valore. Valore tipico del cambio, un po' sotto un titolare scarso del ruolo.
   const SUB = { P: 4.5, D: 5.0, C: 5.1, A: 5.2 }[p.role] ?? 5;
-  return { pts: fv * pp + SUB * (1 - pp), fv, pure, bonus, pp, m, parts, xG, xA, cs, mult, teamRate, cup, am, formAdj, haAdj };
+  return { pts: fv * pp + SUB * (1 - pp), fv, pure, bonus, pp, m, parts, xG, xA, cs, mult, teamRate, cup, am, formAdj, haAdj, penG: penG * mult, eMin, n90 };
 }
 
 // difficoltà della partita: per portieri e difensori conta quanti gol si rischia di subire,
@@ -275,7 +281,12 @@ function schier(p, e) {
 }
 const TIER = c => c >= 0.6 ? ["s", "Schiera"] : c >= 0.4 ? ["v", "Valuta"] : ["p", "Panchina"];
 function confidence(best, list) {
-  for (const x of list) x.conf = schier(x.p, x.e);
+  for (const x of list) { x.conf = schier(x.p, x.e); x.close = null; }
+  // scelta in bilico: l'ultimo dentro e il primo fuori dello stesso ruolo quasi alla pari (meno di 0,2 punti attesi)
+  for (const r of ROLES) {
+    const k = best.need[r], inn = best.by[r][k - 1], out = best.by[r][k];
+    if (inn && out && !out.p.abs && out.e.pp > 0.3 && inn.e.pts - out.e.pts < 0.2) { inn.close = out; out.close = inn; }
+  }
   if (best.md !== undefined) {
     const gk = best.xi.find(x => x.p.role === "P"), ds = best.xi.filter(x => x.p.role === "D");
     if (gk && ds.length >= (S.mdMin || 4)) { const top = ds.map(x => x.e.pure).sort((a, b) => b - a).slice(0, 3); const mu = (gk.e.pure + top.reduce((s, v) => s + v, 0)) / 4; best.mdP = 1 - ncdf((6 - mu) / 0.38); }
@@ -588,7 +599,7 @@ function openCard(key, opener) {
     why.push(p.titP != null || p.lineup ? `Probabili formazioni: gioca al ${pct(e.pp)}${p.lineup === "dub" ? ", è in ballottaggio" : p.lineup === "pan" ? ", parte dalla panchina" : ""}.` : `Probabilità di giocare stimata dalle presenze: ${pct(e.pp)}.`);
     if (p.role === "P") why.push(`Porta imbattuta prevista nel ${pct(e.cs)} dei casi: vale in media +${f2(e.cs * (S.bm.cs || 1))} di bonus. Gol subiti attesi: ${f2(m.xa)}.`);
     else if (p.role === "D") why.push(`Porta inviolata nel ${pct(e.cs)} dei casi.`);
-    else why.push(`Gol attesi in questa partita: ${f2(e.xG)}, assist attesi: ${f2(e.xA)}.`);
+    else why.push(`In questa partita: ${f2(e.xG)} gol attesi e ${f2(e.xA)} assist attesi, cioè circa ${f2(e.xG * S.bm.gol + e.xA * S.bm.ass)} punti di bonus.`);
     if (p.form != null && p.formN >= 2 && Math.abs(e.formAdj) >= 0.05) why.push(`Forma: media voto ${f2(p.form)} nelle ultime ${p.formN} giornate con voto, contro ${f2(p.mv)} in stagione, quindi ${e.formAdj > 0 ? "è in un buon momento" : "è in calo"}.`);
     if (Math.abs(e.haAdj) >= 0.03) why.push(`${m.home ? "In casa" : "Fuori casa"} ha media voto ${f2(m.home ? p.mvH : p.mvA)}, ${e.haAdj > 0 ? "meglio" : "peggio"} della sua media.`);
     if (e.am && e.am < 75) why.push(`Gioca in media ${Math.round(e.am)} minuti a partita: meno tempo per fare bonus.`);
@@ -610,16 +621,52 @@ function openCard(key, opener) {
   const ARW = { up: ["▲", "aiuta"], down: ["▼", "pesa"], eq: ["●", "nella media"] };
   const facHtml = fac.length ? `<ul class="fac">${fac.map(([l, k, t]) => `<li class="${k}"><span class="fa" aria-label="${ARW[k][1]}">${ARW[k][0]}</span><b>${l}</b><span class="muted small">${t}</span></li>`).join("")}</ul>` : "";
   const c = COLORS[p.team] || ["#0b3d91", "#fff"];
+  const RN = { P: "portieri", D: "difensori", C: "centrocampisti", A: "attaccanti" }[p.role];
+  const ci = Math.round((x.conf || 0) * 100);
+  // il verdetto in una frase
+  let verdict, vk;
+  if (p.abs) { verdict = `Non schierarlo: è ${ABS[p.abs].toLowerCase()}.`; vk = "p"; }
+  else if (!m) { verdict = "La sua squadra non gioca in questa giornata."; vk = "p"; }
+  else if (e.pp < 0.35) { verdict = `Probabilmente non gioca (al ${pct(e.pp)}): tienilo in panchina.`; vk = "p"; }
+  else if (x.close) { verdict = `In bilico con ${esc(x.close.p.name)}: sono quasi alla pari, qui decide il tuo istinto.`; vk = "v"; }
+  else if (ci >= 75) { verdict = `Schieralo: è tra i migliori ${RN} della giornata.`; vk = "s"; }
+  else if (ci >= 60) { verdict = `Schieralo: è sopra la media dei ${RN} titolari.`; vk = "s"; }
+  else if (ci >= 40) { verdict = `Valuta: è nella media dei ${RN} titolari${e.pp < 0.7 ? `, e gioca al ${pct(e.pp)}` : ""}.`; vk = "v"; }
+  else { verdict = `Panchina se hai di meglio: è sotto la media dei ${RN} titolari.`; vk = "p"; }
+  // fantavoto previsto se gioca, voce per voce
+  const parts = (e.parts || []).filter(([, v]) => Math.abs(v) >= 0.005);
+  const maxB = Math.max(0.5, ...parts.slice(1).map(([, v]) => Math.abs(v)));
+  const sg = v => (v >= 0 ? "+" : "−") + f2(Math.abs(v));
+  const fvHtml = m && !p.abs ? `<div class="c2-fv">
+      <div class="c2-fvtop"><div><span class="k">Se gioca, fantavoto previsto</span><b class="c2-big">${f2(e.fv)}</b></div>
+        <div class="c2-pp"><span class="k">Gioca</span><b>${pct(e.pp)}</b><span class="muted small">${p.titP != null || p.lineup ? "dalle probabili" : "stimato dalle presenze"}</span></div></div>
+      <ul class="c2-parts">${parts.map(([l, v], i) => `<li><span>${esc(l)}</span>${i ? `<span class="c2-bar ${v < 0 ? "neg" : ""}"><i style="width:${Math.min(100, Math.abs(v) / maxB * 100)}%"></i></span>` : `<span class="muted small">in pagella</span>`}<b>${i ? sg(v) : f2(v)}</b></li>`).join("")}</ul>
+      ${e.penG > 0.01 ? `<p class="muted small">Tira i rigori della squadra: conta circa ${f2(e.penG)} gol a partita in più.</p>` : ""}
+    </div>` : "";
+  // ultime giornate: fantavoto vero
+  const rounds = Object.keys(VOTES).map(Number).sort((a, b) => b - a).slice(0, 6).reverse();
+  const lastV = p.fid ? rounds.map(r => { const v = VOTES[r] && VOTES[r][p.fid]; return { r, v: v && v[0] !== 55 ? v[1] : null }; }) : [];
+  const lastHtml = lastV.some(z => z.v != null) ? `<div class="c2-last">${lastV.map(z => `<div class="c2-lv${z.v == null ? " sv" : z.v >= 7 ? " hi" : z.v < 6 ? " lo" : ""}"><span class="c2-lb" style="height:${z.v == null ? 6 : clamp((z.v - 3) / 9, 0.08, 1) * 64}px"></span><b>${z.v == null ? "–" : f1(z.v)}</b><span>${z.r}ª</span></div>`).join("")}</div><p class="muted small">Fantavoto vero delle ultime giornate; il trattino vuol dire che non ha preso voto.</p>` : "";
+  const grp = (t, items) => `<div class="c2-grp"><h5>${t}</h5><div class="cd-stats">${items.join("")}</div></div>`;
   $("#card").innerHTML = `<div class="cd-head" style="background:${c[0]};color:${c[1]}">${face(p, "face big")}<span class="rb ${p.role}">${p.role}</span><div><h3>${absIcon(p)}${esc(p.name)}</h3><div>${esc(p.team)}${m ? (m.home ? " in casa contro " : " in trasferta contro ") + esc(m.opp) : ""}</div></div>
       <button class="cd-x" id="card-x" aria-label="Chiudi">×</button></div>
     <div class="cd-body">
-      <div class="cd-top"><div><div class="k">Indice di schierabilità</div><div class="duel-num">${confTxt(x.conf || 0)}<small class="of">/100</small></div><div>${tierChip(x.conf)} <span class="muted small">${inXI ? "nell'undici" : "in panchina"}</span></div></div>
-        <div><div class="k">Gioca</div><div class="duel-num">${pct(e.pp)}</div><div class="muted small">probabili formazioni</div></div>
-        ${d ? `<div><div class="k">Vittoria ${esc(p.team)}</div><div class="duel-num">${pct(m.w)}</div><div class="muted small">${p.role === "P" || p.role === "D" ? `porta inviolata ${pct(e.cs)}` : `${f2(m.xf)} gol attesi`}</div></div>` : ""}</div>
-      ${facHtml ? `<h4>Cosa conta</h4>${facHtml}<p class="muted small">Confronto con tutti i titolari probabili del suo ruolo in Serie A in questa giornata.</p>` : ""}
+      <div class="c2-hero">
+        <div class="c2-ring ${TIER(x.conf || 0)[0]}" style="--v:${ci}" role="img" aria-label="Indice di schierabilità ${ci} su 100"><b>${ci}</b><span>su 100</span></div>
+        <div class="c2-verd"><span class="k">Indice di schierabilità</span><p class="c2-v ${vk}">${verdict}</p>
+          <span class="muted small">${best ? (inXI ? "È nella formazione consigliata." : "Nella formazione consigliata parte dalla panchina.") : ""} ${m && !p.abs ? `Meglio del ${ci}% dei ${RN} titolari di questa giornata.` : ""}</span></div>
+      </div>
+      ${fvHtml}
+      ${facHtml ? `<h4>Cosa sposta l'indice</h4>${facHtml}` : ""}
       <h4>Perché</h4><ul class="cd-why">${why.map(w => `<li>${w}</li>`).join("")}</ul>
+      ${lastHtml ? `<h4>Ultime giornate</h4>${lastHtml}` : ""}
       <h4>Stagione</h4>
-      <div class="cd-stats">${stat("Presenze", nd(p.pv))}${stat("Media voto", p.mv ? f2(p.mv) : nd(null))}${stat("Fantamedia", p.fm ? f2(p.fm) : nd(null))}${stat("Gol", nd(p.gf))}${stat("Assist", nd(p.ass))}${stat("Rigori", p.rigT ? `${p.rigS || 0}/${p.rigT}` : "0")}${stat("Ammonizioni", nd(p.amm))}${stat("Espulsioni", nd(p.esp))}${p.role === "P" ? stat("Gol subiti", nd(p.gs)) + stat("Rigori parati", nd(p.rp)) : ""}${p.role === "P" ? "" : `${stat("xG", p.xg != null ? f1(p.xg) : nd(null), "Gol attesi in stagione")}${stat("xA", p.xa != null ? f1(p.xa) : nd(null), "Assist attesi in stagione")}${stat("Occasioni create", nd(p.kp), "Passaggi che portano a un tiro")}`}${stat("Minuti", nd(p.xgMin), "Minuti giocati in Serie A")}${stat("Minuti a partita", avgMin(p) ? Math.round(avgMin(p)) : nd(null), "Minuti giocati diviso presenze")}${stat("Forma", p.form != null ? f2(p.form) : nd(null), "Media voto nelle ultime giornate con voto")}${stat("Media casa / fuori", p.mvH != null || p.mvA != null ? `${p.mvH != null ? f2(p.mvH) : "–"} / ${p.mvA != null ? f2(p.mvA) : "–"}` : nd(null))}</div>
+      ${grp("Rendimento", [stat("Presenze", nd(p.pv)), stat("Minuti", nd(p.xgMin), "Minuti giocati in Serie A"), stat("Minuti a partita", avgMin(p) ? Math.round(avgMin(p)) : nd(null)), stat("Media voto", p.mv ? f2(p.mv) : nd(null)), stat("Fantamedia", p.fm ? f2(p.fm) : nd(null)), stat("Forma", p.form != null ? f2(p.form) : nd(null), "Media voto nelle ultime giornate con voto"), stat("Casa / fuori", p.mvH != null || p.mvA != null ? `${p.mvH != null ? f2(p.mvH) : "–"} / ${p.mvA != null ? f2(p.mvA) : "–"}` : nd(null), "Media voto in casa e fuori")])}
+      ${p.role === "P" ? grp("Porta", [stat("Gol subiti", nd(p.gs)), stat("Rigori parati", nd(p.rp)), stat("Imbattibilità prevista", m ? pct(e.cs) : nd(null))]) : grp("Bonus", [stat("Gol", nd(p.gf)), stat("Assist", nd(p.ass)), stat("Gol attesi (xG)", p.xg != null ? f1(p.xg) : nd(null), "Quanti gol valevano le sue occasioni"), stat("Assist attesi (xA)", p.xa != null ? f1(p.xa) : nd(null)), stat("Occasioni create", nd(p.kp), "Passaggi che portano a un tiro"), stat("Rigori segnati", p.rigT ? `${p.rigS || 0} su ${p.rigT}` : "0")])}
+      ${grp("Disciplina", [stat("Ammonizioni", nd(p.amm)), stat("Espulsioni", nd(p.esp)), stat("Diffidato", p.diff ? "Sì" : "No")])}
+      <details class="c2-how"><summary>Come si calcola l'indice</summary>
+        <p>Per ogni giocatore stimiamo il fantavoto se gioca: voto in pagella previsto (media voto, forma, casa o fuori, partita) più i bonus attesi (gol e assist ogni 90 minuti, rigori, porta imbattuta) meno i malus (cartellini, gol subiti). Chi ha giocato pochi minuti viene avvicinato alla media del suo ruolo, così due gol in uno spezzone non bastano a farne un bomber.</p>
+        <p>Poi teniamo conto di quanto è probabile che giochi: se resta fuori entra un cambio, che di solito vale meno. Il risultato si confronta con tutti i titolari probabili del suo ruolo in Serie A: 50 vuol dire nella media, 80 meglio dell'80% di loro. Da 60 in su schieralo, tra 40 e 60 valuta, sotto 40 panchina.</p></details>
       <div class="cmp-pick"><label for="cmp-sel">Confronta con un altro giocatore della rosa</label>
         <select id="cmp-sel"><option value="">Scegli…</option>${all.filter(y => y !== x).sort((a, b) => (b.p.role === p.role) - (a.p.role === p.role) || ROLES.indexOf(a.p.role) - ROLES.indexOf(b.p.role) || b.e.pts - a.e.pts).map(y => `<option value="${esc(y.p.key)}">${y.p.role} · ${esc(y.p.name)}</option>`).join("")}</select></div>
     </div>`;
@@ -828,7 +875,7 @@ function fig(x, best) {
   return `<button class="fig${SEL === p.key ? " on" : ""}" data-k="${esc(p.key)}" aria-label="${esc(p.name)}, indice ${confTxt(x.conf)} su 100, ${TIER(x.conf)[1]}, gioca al ${pct(x.e.pp)}">
     <span class="tm" style="background:${c[0]};color:${c[1]}">${m ? esc(short(p.team)) + " vs " + esc(short(m.opp)) : esc(p.team)}</span>
     <span class="rl">${p.role}</span>${isC ? '<span class="arm" title="Capitano">C</span>' : isV ? '<span class="arm v" title="Vice">V</span>' : ""}
-    <span class="fr">${face(p)}<span class="pts">${confTxt(x.conf)}</span></span><span class="lab">${tierChip(x.conf)}</span><span class="nm">${absIcon(p)}${esc(p.name)}</span>
+    <span class="fr">${face(p)}<span class="pts">${confTxt(x.conf)}</span></span><span class="lab">${tierChip(x.conf)}${x.close ? `<span class="bil" title="In bilico con ${esc(x.close.p.name)}">≈</span>` : ""}</span><span class="nm">${absIcon(p)}${esc(p.name)}</span>
     <span class="vs">${m ? "gioca al " + pct(x.e.pp) : "non gioca"}</span></button>`;
 }
 function renderPitch(best) {
