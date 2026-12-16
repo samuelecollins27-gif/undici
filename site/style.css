@@ -690,7 +690,7 @@ input,select,textarea{border-radius:10px}
 .cl-in .cl-hd{font-size:12px;color:var(--mute);border-bottom:0;padding-bottom:0}
 .cl-in .cl-hd span:not(:first-child){text-align:center}
 .cl-in input.mini{width:100%;min-height:34px;padding:4px 6px;font-size:15px;text-align:center;border-radius:8px}
-@media(max-width:940px){.tabbar{grid-template-columns:repeat(6,1fr)}.tabbar a{font-size:10px;letter-spacing:-.01em}.tabbar svg{width:23px;height:23px}}
+@media(max-width:940px){.tabbar{grid-template-columns:repeat(5,1fr)}.tabbar a{font-size:10.5px;letter-spacing:-.01em}}
 /* partite: tabellone compatto */
 .fx{grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:10px 14px}
 .fx-day{grid-column:1/-1;font:800 15px/1.2 Figtree,system-ui,sans-serif;color:var(--gold);margin:14px 2px 0;text-transform:none;letter-spacing:0}
