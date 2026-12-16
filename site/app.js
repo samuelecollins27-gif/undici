@@ -87,11 +87,14 @@ function buildContext() {
     const w = 0.3 * Math.min(1, n / 7);
     return (1 - w) * rate(t, k) + w * (v / ref);
   };
+  // forze avvicinate un po' alla media: con 15 partite gli estremi sono in parte fortuna
+  // (senza, Inter-Lecce dava 3,3 gol attesi all'Inter, più di quanto dicono di solito i bookmaker)
+  const vs = (t, k, home) => Math.pow(venue(t, k, home), 0.82);
   const games = {};
   for (const f of DATA.fixtures) {
     if (f.round !== DATA.round) continue;
-    let lh = clamp(avg * venue(f.home, "gf", true) * venue(f.away, "ga", false) * H, 0.2, 4.5);
-    let la = clamp(avg * venue(f.away, "gf", false) * venue(f.home, "ga", true) / H, 0.2, 4.5);
+    let lh = clamp(avg * vs(f.home, "gf", true) * vs(f.away, "ga", false) * H, 0.2, 4.5);
+    let la = clamp(avg * vs(f.away, "gf", false) * vs(f.home, "ga", true) / H, 0.2, 4.5);
     const mlh = lh, mla = la;
     // quote dei bookmaker: pesano per il 60% (di solito sono più precise del solo modello statistico)
     const o = S.odds !== false && f.odds;
