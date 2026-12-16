@@ -13,8 +13,8 @@ const seasonStart = now.getUTCMonth() >= 6 ? now.getUTCFullYear() : now.getUTCFu
 const season = `${seasonStart}/${String(seasonStart + 1).slice(2)}`;
 
 const log = (...a) => console.log("[update]", ...a);
-const SPECIAL = { "ø": "o", "Ø": "O", "æ": "ae", "Æ": "Ae", "ß": "ss", "đ": "d", "Đ": "D", "ł": "l", "Ł": "L", "ı": "i", "œ": "oe" };
-const strip = s => String(s ?? "").replace(/[øØæÆßđĐłŁıœ]/g, c => SPECIAL[c]).normalize("NFD").replace(/[̀-ͯ]/g, "");
+const SPECIAL = { "ð": "d", "Ð": "D", "þ": "th", "Þ": "Th", "ø": "o", "Ø": "O", "æ": "ae", "Æ": "Ae", "ß": "ss", "đ": "d", "Đ": "D", "ł": "l", "Ł": "L", "ı": "i", "œ": "oe" };
+const strip = s => String(s ?? "").replace(/[ðÐþÞøØæÆßđĐłŁıœ]/g, c => SPECIAL[c]).normalize("NFD").replace(/[̀-ͯ]/g, "");
 const norm = s => strip(s).toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
 const slug = s => norm(s).replace(/ /g, "-");
 const num = v => { if (v == null || v === "" || v === "-") return null; const n = parseFloat(String(v).replace(",", ".")); return Number.isFinite(n) ? n : null; };
@@ -324,6 +324,13 @@ async function main() {
       p.xgMin = p.xaMin = p.kpMin = r.minutes; if (r.id) p.fmid = r.id;
       p.xg = vx.get(p) ?? 0; p.xa = va.get(p) ?? 0; p.kp = vc.get(p) ?? 0;
       cnt.xg++;
+    }
+    // chi è ancora senza minuti (squadra scritta diversa, trasferimento): stesso cognome in tutta la lista, se è uno solo
+    for (const p of players.filter(p => p.xgMin == null && (p.pv || 0) >= 1)) {
+      const sn = surname(p.name);
+      const hits = fm.mins.filter(r => slug(r.raw).split("-").includes(sn) || slug(r.raw).replace(/-/g, "").endsWith(sn.replace(/-/g, "")));
+      if (hits.length === 1) { const r = hits[0]; p.xgMin = p.xaMin = p.kpMin = r.minutes; if (r.id) p.fmid = r.id; const k = x => x.raw === r.raw; p.xg = fm.xg.find(k)?.v ?? 0; p.xa = fm.xa.find(k)?.v ?? 0; p.kp = fm.cc.find(k)?.v ?? 0; log("minuti abbinati per cognome", p.name, "->", r.raw, r.team); }
+      else log("senza minuti", p.name, p.team, "candidati", hits.map(r => r.raw + "/" + r.team).join(", ") || "nessuno");
     }
     const miss = fm.mins.filter(r => r.minutes >= 400 && !findP(r.team, r.raw)).map(r => r.raw + " (" + r.team + ")");
     const withId = players.filter(p => p.fmid);
