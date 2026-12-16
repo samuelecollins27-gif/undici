@@ -271,7 +271,7 @@ async function main() {
   let allFx = [];
   delete sources.standings;
 
-  try { const f = await fixtures(); Object.assign(out, { round: f.round, fixtures: f.fixtures, teams: f.teams }); allFx = f.all; ok("fixtures", "fixturedownload.com", f.url, `${f.round}ª giornata`); }
+  try { const f = await fixtures(); Object.assign(out, { round: f.round, fixtures: f.fixtures, teams: f.teams }); allFx = f.all; out.played = f.all.filter(x => x.hs != null && x.round >= f.round - 6).map(x => ({ round: x.round, home: x.home, away: x.away, hs: x.hs, as: x.as, date: x.date })); ok("fixtures", "fixturedownload.com", f.url, `${f.round}ª giornata`); }
   catch (e) { ko("fixtures", e); if (!prev.fixtures) throw e; }
 
   // quote: le teniamo anche se il file del sito di quote non elenca più la partita
