@@ -422,9 +422,10 @@ function renderLeague() {
     + (MODE === "custom" ? `<option value="__custom" selected>Rosa salvata in questo browser</option>` : "")
     + T.map(t => `<option${t === me ? " selected" : ""}>${esc(t)}</option>`).join("");
   const isTop = MODE === "top";
-  const tog = `<div class="lg-tog" role="radiogroup" aria-label="Quale squadra vedere"><button type="button" role="radio" data-m="mine" aria-checked="${!isTop}" class="${isTop ? "" : "on"}">La mia squadra</button><button type="button" role="radio" data-m="top" aria-checked="${isTop}" class="${isTop ? "on" : ""}">⭐ Squadra della giornata</button></div>`;
-  box.innerHTML = T.length ? `${tog}${isTop ? `<p class="lg-top">I migliori undici della giornata in tutta la Serie A, utile come idea o per confronto. Per i consigli sulla tua rosa scegli "La mia squadra".</p>` : `<div class="lg2"><label class="lg2-me"><span>La tua squadra</span><select id="lega-me">${meOpts}</select></label></div>`}
-    <div class="lega-files">${fileChip("Rose", LEGA.at)}${fileChip("Classifica", LEGA.stAt)}${fileChip("Calendario", LEGA.calAt)}<span class="lf-sum">${(() => { const d = [LEGA.at, LEGA.stAt, LEGA.calAt].filter(Boolean).map(x => +new Date(x)); return d.length ? `File di Leghe del ${new Date(Math.min(...d)).toLocaleDateString("it-IT", { day: "numeric", month: "short" })}` : "File di Leghe"; })()}</span><label class="lg2-up">Aggiorna i file<input type="file" class="vh lega-file" accept=".xlsx" multiple></label></div><p class="muted small" id="lega-msg" role="status"></p>`
+  const tog = `<div class="lg-tog" role="group" aria-label="Quale squadra vedere">${isTop ? `<button type="button" data-m="mine">La mia squadra</button>` : `<label class="lg-sel on"><span class="vh">La tua squadra</span><select id="lega-me">${meOpts}</select></label>`}<button type="button" data-m="top" aria-pressed="${isTop}" class="${isTop ? "on" : ""}">⭐ <span class="lt-l">Squadra della </span><span class="lt-s">giornata</span></button></div>`;
+  const files = T.length ? `<div class="lega-files">${fileChip("Rose", LEGA.at)}${fileChip("Classifica", LEGA.stAt)}${fileChip("Calendario", LEGA.calAt)}<label class="lg2-up">Aggiorna i file<input type="file" class="vh lega-file" accept=".xlsx" multiple></label></div>` : "";
+  const ls = $("#lega-set"); if (ls) ls.innerHTML = T.length ? `<b>File della tua lega</b><span>Rose, classifica e calendario scaricati dal sito di Leghe Fantacalcio</span>${files}` : `<b>File della tua lega</b><span>Non ancora caricati: puoi farlo da Formazione.</span>`;
+  box.innerHTML = T.length ? `${tog}${isTop ? `<p class="lg-top">I migliori undici della giornata in tutta la Serie A. Per i consigli sulla tua rosa scegli "La mia squadra".</p>` : ""}${files}<p class="muted small" id="lega-msg" role="status"></p>`
     : `<div class="lega-in"><div><b>Hai il file della tua lega?</b><span class="muted small">Sul sito di Leghe Fantacalcio (da computer) scarica gli Excel di rose, classifica e calendario e caricali qui, anche tutti insieme. Poi scegli la tua squadra, senza password.</span></div>
       ${MODE === "custom" ? `<label>Squadra<select id="lega-me"><option value="__top">⭐ Squadra della giornata</option><option value="__custom" selected>Rosa salvata in questo browser</option></select></label>` : ""}
       <label class="btn sm">Carica i file di Leghe<input type="file" class="vh lega-file" accept=".xlsx" multiple></label></div><p class="muted small" id="lega-msg" role="status"></p>`;
@@ -1544,6 +1545,7 @@ function pairsHtml(mine, ob, meN, opN, a, b) {
     ${rows}</div>`;
 }
 $("#duel-out")?.addEventListener("click", e => { const b = e.target.closest(".pl[data-k]"); if (b) openCard2(b.dataset.k, b); });
+$("#lega-set")?.addEventListener("change", e => { if (e.target.classList.contains("lega-file")) { const fs = [...e.target.files]; if (fs.length) loadLeagueFiles(fs); e.target.value = ""; } });
 $("#fx")?.addEventListener("click", e => {
   const t = e.target.closest(".mx-t"); if (t) { const m = t.closest(".mc2").querySelector(".mx"); m.hidden = !m.hidden; t.setAttribute("aria-expanded", String(!m.hidden)); t.closest(".mc2").classList.toggle("open", !m.hidden); return; }
   const p = e.target.closest(".mx-p[data-k]"); if (p) openCard2(p.dataset.k, p);
@@ -1584,11 +1586,12 @@ function renderNews(list) {
 }
 let MODE_PICK = false;
 function renderLeagueMine(T) {
-  // nessuna squadra scelta finora: mostra subito l'elenco delle squadre della lega
+  // nessuna squadra scelta finora: al posto di "La mia squadra" compare subito l'elenco delle squadre della lega
   const box = $("#lega");
   box.querySelector(".lg-top")?.remove();
-  box.querySelectorAll(".lg-tog button").forEach(b => { const on = b.dataset.m === "mine"; b.classList.toggle("on", on); b.setAttribute("aria-checked", String(on)); });
-  if (!box.querySelector("#lega-me")) box.querySelector(".lg-tog").insertAdjacentHTML("afterend", `<div class="lg2"><label class="lg2-me"><span>La tua squadra</span><select id="lega-me"><option value="" selected disabled>Scegli la tua squadra</option>${T.map(t => `<option>${esc(t)}</option>`).join("")}</select></label></div>`);
+  const b = box.querySelector('.lg-tog [data-m="mine"]'); const t = box.querySelector('.lg-tog [data-m="top"]');
+  if (t) { t.classList.remove("on"); t.setAttribute("aria-pressed", "false"); }
+  if (b) b.outerHTML = `<label class="lg-sel on"><span class="vh">La tua squadra</span><select id="lega-me"><option value="" selected disabled>Scegli la squadra</option>${T.map(t => `<option>${esc(t)}</option>`).join("")}</select></label>`;
   const sel = box.querySelector("#lega-me"); sel.focus(); try { sel.showPicker(); } catch (_) { }
 }
 }
