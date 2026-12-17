@@ -357,16 +357,19 @@ async function main() {
     } catch (e) { ko("kp", e); }
   }
 
-  // SONDA TEMPORANEA (ok di sam 17/12): probabili di Gazzetta e Sky come seconda fonte
-  for (const u of ["https://www.gazzetta.it/Calcio/prob_form/", "https://sport.sky.it/calcio/serie-a/probabili-formazioni"]) {
-    try {
-      const h = await get(u); const i = h.search(/Lautaro|Martinez L/i);
-      log("SONDA", u, "len", h.length, "lautaro@", i);
-      const cls = {}; for (const m of h.matchAll(/class="([^"]{3,60})"/g)) cls[m[1]] = (cls[m[1]] || 0) + 1;
-      log("SONDA classi", Object.entries(cls).filter(([k, v]) => v >= 20 && v <= 800).sort((a, b) => b[1] - a[1]).slice(0, 40).map(([k, v]) => k + ":" + v).join(" | "));
-      if (i >= 0) log("SONDA intorno", JSON.stringify(h.slice(Math.max(0, i - 1500), i + 700)));
-    } catch (e) { log("SONDA", u, "errore", e.message); }
-  }
+  // SONDA TEMPORANEA 2 (ok di sam 17/12)
+  try {
+    const h = await get("https://www.gazzetta.it/Calcio/prob_form/"); const i = h.indexOf("lineup-team__player");
+    log("SONDA G prima", JSON.stringify(h.slice(Math.max(0, i - 3500), i + 200)));
+    const k = h.indexOf("match-details__note-row"); log("SONDA G note", JSON.stringify(h.slice(k - 200, k + 1500)));
+  } catch (e) { log("SONDA G errore", e.message); }
+  try {
+    const h = await get("https://sport.sky.it/calcio/serie-a/probabili-formazioni");
+    const keys = {}; for (const m of h.matchAll(/\\?"([a-zA-Z]{3,30})\\?":/g)) keys[m[1]] = (keys[m[1]] || 0) + 1;
+    log("SONDA S chiavi", Object.entries(keys).sort((a, b) => b[1] - a[1]).slice(0, 70).map(([k, v]) => k + ":" + v).join(" "));
+    const i = h.search(/formationPlace/); log("SONDA S prima", JSON.stringify(h.slice(Math.max(0, i - 2500), i + 300)));
+    const b = h.search(/bench|substitut|reserve/i); log("SONDA S panchina", JSON.stringify(h.slice(Math.max(0, b - 300), b + 600)));
+  } catch (e) { log("SONDA S errore", e.message); }
   try {
     const l = await lineups(); let n = 0;
     const byFid = new Map(players.filter(p => p.fid).map(p => [p.fid, p]));
