@@ -897,11 +897,10 @@ function renderDuel() {
   const pw = ncdf((a - b) / SD);
   const ga = goals(a), gb = goals(b);
   const oppName = LEGA && LEGA.opp ? LEGA.opp : "il tuo avversario";
-  const st = strategy(pw);
-  teaser(`<span class="k">Sfida di giornata${venue === "casa" && LEGA && LEGA.oppRound ? ", in casa" : venue === "fuori" && LEGA && LEGA.oppRound ? ", fuori casa" : ""}</span>
+    teaser(`<span class="k">Sfida di giornata${venue === "casa" && LEGA && LEGA.oppRound ? ", in casa" : venue === "fuori" && LEGA && LEGA.oppRound ? ", fuori casa" : ""}</span>
     <b>Contro ${esc(oppName)}</b>
     <span class="tz-bar" role="img" aria-label="Vinci al ${pct(pw)}"><i style="width:${pw * 100}%"></i></span>
-    <span class="tz-row"><span><b class="tz-n">${pct(pw)}</b> vittoria</span><span class="muted small">${f1(a)} a ${f1(b)} punti previsti</span></span>${strategyHtml(st, pw, true)}`);
+    <span class="tz-row"><span><b class="tz-n">${pct(pw)}</b> vittoria</span><span class="muted small">${f1(a)} a ${f1(b)} punti previsti</span></span>`);
   const side = (name, best, pts, g) => `<div class="duel-side"><div class="k">${name}</div><div class="duel-num">${f1(pts)}</div><div class="muted small">punti previsti · ${g} gol</div>
     <div class="muted small" style="margin-top:6px">${best.mo} · capitano ${esc(best.cap ? best.cap.x.p.name : "–")}</div>
     <ol class="duel-xi">${best.xi.map(x => `<li><span class="rb ${x.p.role}" style="width:22px;height:22px;font-size:12px">${x.p.role}</span>${absIcon(x.p)}${esc(x.p.name)} <span class="muted small">${x.e.m ? "contro " + esc(short(x.e.m.opp)) + (x.e.m.home ? " in casa" : " fuori") : ""} · ${pct(x.e.pp)}</span></li>`).join("")}</ol></div>`;
@@ -909,7 +908,6 @@ function renderDuel() {
   el.innerHTML = `<div class="score" aria-label="Risultato previsto ${ga} a ${gb}"><div class="sc-t"><span>${esc(meN)}</span><small>${venue === "casa" ? "in casa" : venue === "fuori" ? "fuori casa" : ""}</small></div><div class="sc-n">${ga}<i>–</i>${gb}</div><div class="sc-t r"><span>${esc(opN)}</span><small>${venue === "fuori" ? "in casa" : venue === "casa" ? "fuori casa" : ""}</small></div></div>
     <div class="duel-bar" role="img" aria-label="Probabilità di vittoria ${pct(pw)}"><div style="flex:0 1 ${pw * 100}%"><b>${pw < 0.2 ? "" : "Tu "}${pct(pw)}</b></div><div><b>${pw > 0.8 ? "" : "Avversario "}${pct(1 - pw)}</b></div></div>
     <p class="muted small">Probabilità che il tuo punteggio superi il suo, con entrambe le formazioni consigliate. Il risultato in gol dipende dalle soglie: ${String(S.g1).replace(".", ",")} punti per il primo gol, poi uno ogni ${String(S.gStep).replace(".", ",")}.</p>
-    ${strategyHtml(st, pw, false)}
     ${S.fc ? `<label class="lbl" for="venue">Nella sfida di Fantacalcio giochi</label><select id="venue"><option value="casa"${venue === "casa" ? " selected" : ""}>In casa (+${f1(S.fc)} a te)</option><option value="fuori"${venue === "fuori" ? " selected" : ""}>Fuori casa (+${f1(S.fc)} all'avversario)</option><option value="neutro"${venue === "neutro" ? " selected" : ""}>Campo neutro</option></select>` : ""}
     ${pairsHtml(mine, ob, meN, opN, a, b)}`;
   const vs = $("#venue"); if (vs) vs.onchange = () => { store.set("ff-venue", vs.value); renderDuel(); };

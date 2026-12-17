@@ -910,3 +910,27 @@ input,select,textarea{border-radius:10px}
 .duel-bar div:first-child{flex-grow:0}
 .lg2-me select option,.lg2-me select optgroup{font:400 15px/1.4 Figtree,system-ui,sans-serif;letter-spacing:0}
 .lg2-me select optgroup{font-weight:700;font-style:normal}
+
+/* 17/12: sfida compatta */
+#opp-msg:empty{display:none}
+#sfida .sec-head{margin-bottom:14px}
+#sfida-pick .lega-in{padding:10px 14px!important;gap:6px 12px!important}
+#sfida-pick .lega-in b{font-size:18px!important}
+#sfida-pick select{min-height:40px}
+#duel-out .score{padding:12px 18px!important;margin-bottom:8px}
+#duel-out .sc-n{font-size:clamp(44px,7vw,64px)!important}
+#duel-out .duel-bar{height:32px;margin:8px 0 6px;font-size:13px}
+#duel-out>p.muted{font-size:12px;margin:0 0 8px}
+.pairs{padding:10px 10px!important;margin-top:10px}
+.ph b{font-size:30px!important}
+.pw-sum{margin:6px 4px 2px!important}
+.pr{padding:4px 2px!important}
+.pl b{font-size:13.5px}.pl small{font-size:10.5px}
+@media(min-width:941px){
+  #sfida .sf-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:0 22px;align-items:start;max-width:none}
+  #sfida .sf-grid>#sfida-pick,#sfida .sf-grid>#opp-msg{grid-column:1}
+  #sfida .sf-grid>#duel-out{display:contents;max-width:none}
+  #sfida .sf-grid .score,#sfida .sf-grid .duel-bar,#sfida .sf-grid #duel-out>p,#sfida .sf-grid .lbl,#sfida .sf-grid #venue{grid-column:1}
+  #sfida .sf-grid .pairs{grid-column:2;grid-row:1 / span 12;margin-top:0}
+  #sfida-pick{max-width:none!important;margin-bottom:10px}
+}
