@@ -188,7 +188,8 @@ function evaluate(p) {
   if (p.role === "P") {
     parts.push(["Gol subiti", m.xa * bm.golSub]);
     if (S.cs) parts.push(["Porta imbattuta", cs * bm.cs]);
-    const rp = ((p.rp || 0) + 0.02 * K) / (pv + K);
+    // rigori parati: rari e molto casuali, quindi forte spinta verso la media (circa 0,2 rigori a partita, parato uno su cinque)
+    const RPK = 40, rp = ((p.rp || 0) + 0.04 * RPK) / (pv + RPK);
     parts.push(["Rigori parati", rp * bm.rigPar]);
   }
   const bonus = parts.slice(1).reduce((s, x) => s + x[1], 0);
