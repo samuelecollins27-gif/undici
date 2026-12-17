@@ -444,7 +444,7 @@ function renderLeague() {
   const files = T.length ? `<div class="lega-files">${fileChip("Rose", LEGA.at)}${fileChip("Classifica", LEGA.stAt)}${fileChip("Calendario", LEGA.calAt)}<label class="lg2-up">Aggiorna i file<input type="file" class="vh lega-file" accept=".xlsx" multiple></label></div>` : "";
   const ls = $("#lega-set"); if (ls) ls.innerHTML = T.length ? `<b>File della tua lega</b><span>Rose, classifica e calendario scaricati dal sito di Leghe Fantacalcio</span>${files}` : `<b>File della tua lega</b><span>Non ancora caricati: puoi farlo da Formazione.</span>`;
   box.innerHTML = T.length ? `${tog}${isTop ? `<p class="lg-top">I migliori undici della giornata in tutta la Serie A. Per i consigli sulla tua rosa scegli "La mia squadra".</p>` : ""}${files}<p class="muted small" id="lega-msg" role="status"></p>`
-    : `<div class="lega-in"><div><b>Hai il file della tua lega?</b><span class="muted small">Sul sito di Leghe Fantacalcio (da computer) scarica gli Excel di rose, classifica e calendario e caricali qui, anche tutti insieme. Poi scegli la tua squadra, senza password.</span></div>
+    : `<div class="lega-in"><div><b>Hai il file della tua lega?</b><span class="muted small">Sul sito di Leghe Fantacalcio (va bene anche dal browser del telefono, non dall'app) scarica gli Excel di rose, classifica e calendario e caricali qui, anche tutti insieme. Poi scegli la tua squadra, senza password.</span></div>
       ${MODE === "custom" ? `<label>Squadra<select id="lega-me"><option value="__top">⭐ Squadra della giornata</option><option value="__custom" selected>Rosa salvata in questo browser</option></select></label>` : ""}
       <label class="btn sm">Carica i file di Leghe<input type="file" class="vh lega-file" accept=".xlsx" multiple></label></div><p class="muted small" id="lega-msg" role="status"></p>`;
   const sp = $("#sfida-pick");
@@ -756,7 +756,7 @@ function render() {
   const dm = $("#demo"); if (dm) dm.hidden = true;
   const list = rosaPlayers().map(p => ({ p, e: evaluate(p) }));
   const best = optimize(list.filter(x => !x.p.missing));
-  renderPitch(best); renderBoard(best); renderWhy(best); renderBench(best, list); renderTable(list, best);
+  renderPitch(best); renderBoard(best); renderWhy(best); renderBench(best, list); renderTable(list, best); renderTopNote();
   try { renderMarket(); renderStandings(); } catch (e) { console.error(e); }
   LAST = { best, list }; renderDuel(); renderFixtures(); if (MODE !== "top") saveHistory(best, list);
 }
@@ -1638,4 +1638,14 @@ document.addEventListener("mousedown", e => {
   if (!e.target.closest(".lg-menu")) closeLgMenu();
 });
 window.addEventListener("resize", closeLgMenu);
+
+function renderTopNote() {
+  // nella squadra della giornata spiega che quei giocatori non sono la rosa di chi guarda
+  let el = $("#top-note");
+  if (!el) { el = document.createElement("div"); el.id = "top-note"; el.className = "top-note"; $("#lega-wrap")?.after(el); }
+  if (MODE !== "top") { el.hidden = true; return; }
+  const hasLega = LEGA && LEGA.teams && Object.keys(LEGA.teams).length;
+  el.innerHTML = `<span class="tn-i" aria-hidden="true">⭐</span><span><b>Squadra della giornata</b>I migliori undici di tutta la Serie A. ${hasLega ? "Scegli la tua squadra dal menu qui sopra per vedere la tua." : "Carica il file della tua lega per vedere la tua."}</span>`;
+  el.hidden = false;
+}
 }

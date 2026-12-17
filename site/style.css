@@ -1025,3 +1025,8 @@ input,select,textarea{border-radius:10px}
 .lg-menu button{all:unset;cursor:pointer;padding:9px 14px;border-radius:10px;font:600 15px/1.2 Figtree,system-ui,sans-serif;color:#e8ecf7;white-space:nowrap}
 .lg-menu button:hover,.lg-menu button:focus-visible{background:rgba(246,200,76,.14);color:#fff}
 .lg-menu button[aria-selected="true"]{background:var(--gold);color:#1a1300;font-weight:800}
+/* riga squadra della giornata */
+.top-note{display:flex;gap:10px;align-items:center;margin:14px 0 4px;padding:10px 14px;border-radius:14px;background:rgba(246,200,76,.10);border:1px solid rgba(246,200,76,.35);color:#f3e7c4;font-size:14px;line-height:1.35}
+.top-note[hidden]{display:none}
+.top-note .tn-i{font-size:18px}
+.top-note b{display:block;color:var(--gold)}
