@@ -1020,3 +1020,8 @@ input,select,textarea{border-radius:10px}
 .lg-tog .lg-sel{justify-content:flex-start!important}.lg-sel select{flex:1 1 0;width:0!important;min-width:0}
 .lg-sel{position:relative}.lg-sel select{background:none!important;padding-right:30px!important}.lg-sel::after{content:"";position:absolute;right:14px;top:50%;width:7px;height:7px;border-right:2px solid #1a1300;border-bottom:2px solid #1a1300;transform:translateY(-70%) rotate(45deg);pointer-events:none}
 #subtitle{display:none!important}
+/* menu squadre su PC */
+.lg-menu{position:absolute;z-index:60;max-height:min(60vh,420px);overflow:auto;padding:6px;border-radius:16px;background:#101c3a;border:1px solid rgba(246,200,76,.35);box-shadow:0 18px 40px rgba(0,0,0,.45);display:flex;flex-direction:column;gap:2px}
+.lg-menu button{all:unset;cursor:pointer;padding:9px 14px;border-radius:10px;font:600 15px/1.2 Figtree,system-ui,sans-serif;color:#e8ecf7;white-space:nowrap}
+.lg-menu button:hover,.lg-menu button:focus-visible{background:rgba(246,200,76,.14);color:#fff}
+.lg-menu button[aria-selected="true"]{background:var(--gold);color:#1a1300;font-weight:800}

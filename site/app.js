@@ -1608,6 +1608,34 @@ function renderLeagueMine(T) {
   const b = box.querySelector('.lg-tog [data-m="mine"]'); const t = box.querySelector('.lg-tog [data-m="top"]');
   if (t) { t.classList.remove("on"); t.setAttribute("aria-pressed", "false"); }
   if (b) b.outerHTML = `<label class="lg-sel on"><span class="vh">La tua squadra</span><select id="lega-me"><option value="" selected disabled>Scegli la squadra</option>${T.map(t => `<option>${esc(t)}</option>`).join("")}</select></label>`;
-  const sel = box.querySelector("#lega-me"); sel.focus(); try { sel.showPicker(); } catch (_) { }
+  const sel = box.querySelector("#lega-me"); sel.focus(); if (FINE.matches) setTimeout(() => openLgMenu(sel)); else try { sel.showPicker(); } catch (_) { }
 }
+
+// menu squadre su PC: elenco nello stile del sito al posto della tendina grigia di Windows
+const FINE = { get matches() { return !matchMedia("(pointer:coarse)").matches; } };
+function closeLgMenu() { document.querySelector(".lg-menu")?.remove(); }
+function openLgMenu(sel) {
+  closeLgMenu();
+  const wrap = sel.closest(".lg-sel"); if (!wrap) return;
+  const opts = [...sel.options].filter(o => !o.disabled);
+  const m = document.createElement("div"); m.className = "lg-menu"; m.setAttribute("role", "listbox");
+  m.innerHTML = opts.map(o => `<button type="button" role="option" data-v="${esc(o.value)}" aria-selected="${o.selected && sel.value === o.value}">${esc(o.text)}</button>`).join("");
+  const r = wrap.getBoundingClientRect();
+  m.style.left = r.left + "px"; m.style.top = (r.bottom + window.scrollY + 6) + "px"; m.style.minWidth = r.width + "px";
+  document.body.appendChild(m);
+  (m.querySelector('[aria-selected="true"]') || m.querySelector("button"))?.focus();
+  m.addEventListener("click", e => { const b = e.target.closest("button[data-v]"); if (!b) return; closeLgMenu(); if (sel.value !== b.dataset.v || !sel.value) { sel.value = b.dataset.v; sel.dispatchEvent(new Event("change", { bubbles: true })); } });
+  m.addEventListener("keydown", e => {
+    const bs = [...m.querySelectorAll("button")], k = bs.indexOf(document.activeElement);
+    if (e.key === "ArrowDown") { e.preventDefault(); bs[Math.min(k + 1, bs.length - 1)].focus(); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); bs[Math.max(k - 1, 0)].focus(); }
+    else if (e.key === "Escape") { closeLgMenu(); sel.focus(); }
+  });
+}
+document.addEventListener("mousedown", e => {
+  const sel = e.target.closest("#lega-me");
+  if (sel && FINE.matches) { e.preventDefault(); document.querySelector(".lg-menu") ? closeLgMenu() : openLgMenu(sel); return; }
+  if (!e.target.closest(".lg-menu")) closeLgMenu();
+});
+window.addEventListener("resize", closeLgMenu);
 }
