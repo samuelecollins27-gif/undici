@@ -423,15 +423,23 @@ async function main() {
     for (const k of ["gz", "sk"]) {
       const S = src[k]; if (!S || S.rows.length < 150) continue;
       teams[k] = new Set(S.rows.filter(r => r.kind === "tit").map(r => r.team));
-      let hit = 0;
-      for (const r of S.rows) { const p = findP(r.team, r.name); if (!p) continue; hit++; (got[p.name + "|" + p.team] ??= {})[k] = r.kind; }
-      log("probabili", k, "abbinati", hit, "su", S.rows.length);
+      let hit = 0; const miss = [];
+      const NICK = { lautaro: "Martinez L." };
+      for (const r of S.rows) {
+        const p = findP(r.team, NICK[norm(r.name)] || r.name);
+        if (!p) { miss.push(r); continue; }
+        hit++; (got[p.name + "|" + p.team] ??= {})[k] = r.kind;
+      }
+      // se un titolare della fonte non è stato riconosciuto, per quella squadra chi manca non vale come "non c'è"
+      const unsure = new Set(miss.filter(r => r.kind === "tit").map(r => r.team));
+      for (const t of unsure) teams[k].delete(t);
+      log("probabili", k, "abbinati", hit, "su", S.rows.length, "squadre incerte", [...unsure].join(", "), "non riconosciuti", miss.filter(r => r.kind === "tit").map(r => r.team + ":" + r.name).join(", "));
     }
     let changed = 0;
     for (const p of players) {
       if (p.abs || p.titP == null || p.titP === 0) continue;
       const g = got[p.name + "|" + p.team] || {}, parts = [[p.titP, 0.5]], srcs = { fc: p.titP };
-      for (const k of ["gz", "sk"]) if (teams[k] && teams[k].has(p.team)) { const v = g[k] ? VAL[g[k]] : 0.05; parts.push([v, 0.25]); srcs[k] = g[k] || "no"; }
+      for (const k of ["gz", "sk"]) { if (!teams[k]) continue; if (g[k]) { parts.push([VAL[g[k]], 0.25]); srcs[k] = g[k]; } else if (teams[k].has(p.team)) { parts.push([0.05, 0.25]); srcs[k] = "no"; } }
       if (parts.length === 1) continue;
       const w = parts.reduce((a, [, x]) => a + x, 0), v = parts.reduce((a, [x, y]) => a + x * y, 0) / w;
       const nv = Math.round(v * 100) / 100; if (Math.abs(nv - p.titP) >= 0.05) changed++;
