@@ -442,7 +442,7 @@ async function main() {
       for (const k of ["gz", "sk"]) { if (!teams[k]) continue; if (g[k]) { parts.push([VAL[g[k]], 0.25]); srcs[k] = g[k]; } else if (teams[k].has(p.team)) { parts.push([0.05, 0.25]); srcs[k] = "no"; } }
       if (parts.length === 1) continue;
       const w = parts.reduce((a, [, x]) => a + x, 0), v = parts.reduce((a, [x, y]) => a + x * y, 0) / w;
-      const nv = Math.round(v * 100) / 100; if (Math.abs(nv - p.titP) >= 0.05) changed++;
+      const nv = Math.round(v * 20) / 20; // a passi di 5 punti: le probabili non hanno più precisione di così if (Math.abs(nv - p.titP) >= 0.05) changed++;
       p.titP = nv; p.titSrc = srcs;
       p.lineup = p.titP >= 0.7 ? "tit" : p.titP >= 0.4 ? "dub" : "pan";
     }

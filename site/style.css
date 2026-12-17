@@ -1019,3 +1019,4 @@ input,select,textarea{border-radius:10px}
 @media(max-width:600px){#lega-wrap #lega-msg{display:none}}
 .lg-tog .lg-sel{justify-content:flex-start!important}.lg-sel select{flex:1 1 0;width:0!important;min-width:0}
 .lg-sel{position:relative}.lg-sel select{background:none!important;padding-right:30px!important}.lg-sel::after{content:"";position:absolute;right:14px;top:50%;width:7px;height:7px;border-right:2px solid #1a1300;border-bottom:2px solid #1a1300;transform:translateY(-70%) rotate(45deg);pointer-events:none}
+#subtitle{display:none!important}
