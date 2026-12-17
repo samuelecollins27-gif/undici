@@ -1524,6 +1524,22 @@ function route() {
   if (changed) window.scrollTo(0, 0);
   countView(v);
 }
+// classifica visibile solo sul dispositivo di sam: si attiva con ?io=1 nel link oppure toccando 5 volte il logo
+function ownerMode() {
+  if (/[?&]io=1\b/.test(location.search)) { store.set("ff-owner", true); history.replaceState(null, "", location.pathname + location.hash); }
+  if (/[?&]io=0\b/.test(location.search)) { store.set("ff-owner", false); history.replaceState(null, "", location.pathname + location.hash); }
+  const on = store.get("ff-owner", false), sec = $("#classifica");
+  if (on) sec.dataset.view = "classifica"; else delete sec.dataset.view;
+  sec.hidden = true;
+  document.querySelectorAll(".own-link").forEach(a => a.remove());
+  if (on) {
+    $(".nav a[href='#storico']")?.insertAdjacentHTML("beforebegin", `<a class="own-link" href="#classifica">Classifica</a>`);
+    $("nav.more")?.insertAdjacentHTML("afterbegin", `<a class="own-link" href="#classifica"><b>Classifica della lega</b><span>Classifica di oggi e come potrebbe finire (la vedi solo tu)</span></a>`);
+  }
+}
+ownerMode();
+{ let n = 0, t0 = 0; $(".logo")?.addEventListener("click", () => { const now = Date.now(); n = now - t0 < 800 ? n + 1 : 1; t0 = now; if (n >= 5) { n = 0; store.set("ff-owner", !store.get("ff-owner", false)); ownerMode(); route(); } }); }
+VIEW_TAB.classifica = "impostazioni";
 addEventListener("hashchange", route);
 countVisit();
 route();
