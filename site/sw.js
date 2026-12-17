@@ -1,5 +1,5 @@
 // Prima la rete (dati sempre freschi), la copia salvata solo se sei offline.
-const CACHE = "undici-v5";
+const CACHE = "undici-v6";
 self.addEventListener("install", e => self.skipWaiting());
 self.addEventListener("activate", e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n !== CACHE).map(n => caches.delete(n)))).then(() => self.clients.claim())));
 self.addEventListener("fetch", e => {

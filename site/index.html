@@ -58,10 +58,10 @@
   <div class="wrap">
     <div class="sec-head">
       <h2>La tua rosa</h2>
-      <p>La tua squadra dal file della lega. Tocca lo stato di un giocatore se sai qualcosa che le probabili non dicono ancora.</p>
+      <p>Tocca un giocatore per la sua scheda. Se sai qualcosa che le probabili non dicono, tocca il suo stato e correggilo.</p>
     </div>
     <div class="lega" id="lega"></div>
-    <details class="why-box"><summary>Perché questi undici</summary><div class="why" id="why"></div></details>
+    <div class="rosa-tools">
     <div class="tools">
       <div class="combo" id="combo">
         <label for="q" class="vh">Cerca un giocatore</label>
@@ -70,12 +70,14 @@
       </div>
     </div>
     <div class="rosa-bar">
-      <label for="rosa-sort">Ordina per</label>
+      <label for="rosa-sort" class="vh">Ordina per</label>
       <select id="rosa-sort">
         <option value="conf">Indice di schierabilità</option><option value="fm">Fantamedia</option><option value="mv">Media voto</option><option value="gf">Gol</option><option value="ass">Assist</option><option value="xg">xG</option><option value="xa">xA</option><option value="pv">Presenze</option><option value="pp">Probabilità di giocare</option>
       </select>
     </div>
+    </div>
     <div id="rosa-t" class="groups"></div>
+    <details class="why-box"><summary>Perché questi undici</summary><div class="why" id="why"></div></details>
   </div>
 </section>
 

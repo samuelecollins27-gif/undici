@@ -846,3 +846,51 @@ input,select,textarea{border-radius:10px}
 .h-empty{display:flex;flex-direction:column;gap:4px;padding:16px 18px;border-radius:var(--r-md,14px);background:var(--card);border:1px solid var(--line)}
 .h-empty b{font-size:16px}
 @media(min-width:941px){.side .bench{margin-top:20px!important}}
+
+/* ---- 17/12 Rosa ridisegnata ---- */
+#rosa .lega{background:transparent!important;border:0!important;padding:0!important;margin:0 0 18px}
+.lg2{display:flex;align-items:end;gap:12px;flex-wrap:wrap}
+.lg2-me{display:flex;flex-direction:column;gap:4px;flex:1 1 240px;min-width:0}
+.lg2-me span{font-size:13px;color:var(--mute);font-weight:600}
+.lg2-me select{font:900 24px/1.1 var(--disp)!important;letter-spacing:.01em;min-height:52px;padding:8px 40px 8px 14px;border-radius:14px;background:var(--card);color:var(--ink);border:1px solid var(--line);width:100%}
+.lg2-up{min-height:52px;display:inline-flex;align-items:center;border-radius:14px}
+#rosa .lega-files{margin-top:10px;padding:0!important}
+#rosa .lega-files .chip,#rosa .lega-files>*{font-size:12px}
+#rosa #lega-msg{padding:0;margin:6px 0 0}
+#rosa #lega-msg:empty{display:none}
+.rosa-tools{display:flex;gap:10px;align-items:center;margin:0 0 22px}
+.rosa-tools .tools{flex:1;margin:0}
+.rosa-tools .rosa-bar{margin:0}
+.rosa-tools .rosa-bar select{min-height:46px;border-radius:10px}
+@media(max-width:600px){.rosa-tools{flex-direction:column;align-items:stretch}.rosa-tools .rosa-bar select{width:100%}}
+.rg{margin:0 0 26px}
+.rg-h{display:flex;align-items:center;gap:10px;margin:0 0 10px}
+.rg-h h3{font:900 26px/1 var(--disp);margin:0}
+.rg-n{margin-left:auto;font-size:13px;color:var(--mute)}.rg-n b{color:var(--gold)}
+.rl2{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+@media(min-width:900px){.rl2{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.pc{position:relative;display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 12px 10px 14px;background:var(--card);border:1px solid var(--line);border-radius:14px;cursor:pointer;transition:background .15s}
+.pc:hover{background:light-dark(#f4f6fb,#13264d)}
+.pc.in{border-color:color-mix(in srgb,var(--gold) 55%,var(--line))}
+.pc.in::before{content:"";position:absolute;left:-1px;top:10px;bottom:10px;width:3px;border-radius:0 3px 3px 0;background:var(--gold)}
+.pc.out{opacity:.62}
+.pf{width:44px;height:44px;border-radius:50%;object-fit:cover;object-position:top;background:#e6ebf3;display:block}
+.pf.ph{display:grid;place-items:center;font:900 20px var(--disp);color:#53627c}
+.pc-main{display:flex;flex-direction:column;gap:2px;min-width:0}
+.pc-n{font-size:16px;font-weight:700;display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden}
+.pc-n:focus-visible{outline:2px solid var(--gold);border-radius:4px}
+.pc-xi{font-size:10.5px;font-weight:700;color:var(--gold);border:1px solid color-mix(in srgb,var(--gold) 50%,transparent);border-radius:99px;padding:0 6px}
+.pc-m{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--mute);min-width:0}
+.pc-m span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pc-m .ci{width:16px;height:16px;object-fit:contain;flex:none}
+.pc-m .ct{font-size:10px;font-weight:700;opacity:.8}
+.pc-s{font-size:12px;color:var(--mute);opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pc-r{display:flex;flex-direction:column;align-items:flex-end;gap:5px}
+.pc-i{font:900 30px/1 var(--disp);color:var(--mute)}
+.pc-i.s{color:#3ddc84}.pc-i.v{color:var(--gold)}.pc-i.p{color:#ff6b7a}
+.pc .stp{font-size:11.5px;padding:2px 9px}
+.pc select[data-f=st]{min-height:34px;padding:4px 8px;border-radius:8px;background:var(--card);color:var(--ink);border:1px solid var(--line);max-width:170px}
+.pc .x{position:absolute;top:4px;right:6px}
+#rosa .why-box{margin-top:6px}
+.pc-f{position:relative;width:44px;height:44px}.pc-f img.pf{position:absolute;inset:0}
+#rosa .lg2-up{min-height:0;border:0;background:none;padding:4px 6px;font-size:13px;font-weight:700;color:var(--gold);cursor:pointer;text-decoration:underline;text-underline-offset:3px;border-radius:6px}#rosa .lg2-up:focus-within{outline:2px solid var(--gold)}#rosa .lega-files{align-items:center;gap:6px}

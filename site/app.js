@@ -421,9 +421,11 @@ function renderLeague() {
   const meOpts = `<option value="__top"${me === "__top" ? " selected" : ""}>⭐ Squadra consigliata della giornata</option>`
     + (MODE === "custom" ? `<option value="__custom" selected>Rosa salvata in questo browser</option>` : "")
     + (T.length ? `<optgroup label="Squadre della lega">${T.map(t => `<option${t === me ? " selected" : ""}>${esc(t)}</option>`).join("")}</optgroup>` : "");
-  box.innerHTML = `<div class="lega-in"><div><b>${T.length ? "La tua lega" : "Hai il file della tua lega?"}</b><span class="muted small">${T.length ? `${T.length} squadre` : "Sul sito di Leghe Fantacalcio (da computer) scarica gli Excel di rose, classifica e calendario e caricali qui, anche tutti insieme. Poi scegli la tua squadra, senza password."}</span></div>
+  box.innerHTML = T.length ? `<div class="lg2"><label class="lg2-me"><span>La tua squadra</span><select id="lega-me">${meOpts}</select></label></div>
+    <div class="lega-files">${fileChip("Rose", LEGA.at)}${fileChip("Classifica", LEGA.stAt)}${fileChip("Calendario", LEGA.calAt)}<label class="lg2-up">Aggiorna i file<input type="file" class="vh lega-file" accept=".xlsx" multiple></label></div><p class="muted small" id="lega-msg" role="status"></p>`
+    : `<div class="lega-in"><div><b>Hai il file della tua lega?</b><span class="muted small">Sul sito di Leghe Fantacalcio (da computer) scarica gli Excel di rose, classifica e calendario e caricali qui, anche tutti insieme. Poi scegli la tua squadra, senza password.</span></div>
       <label>Squadra<select id="lega-me">${meOpts}</select></label>
-      <label class="btn ${T.length ? "ghost " : ""}sm">${T.length ? "Aggiorna i file" : "Carica i file di Leghe"}<input type="file" class="vh lega-file" accept=".xlsx" multiple></label></div>${T.length ? `<div class="lega-files">${fileChip("Rose", LEGA.at)}${fileChip("Classifica", LEGA.stAt)}${fileChip("Calendario", LEGA.calAt)}</div>` : ""}<p class="muted small" id="lega-msg" role="status"></p>`;
+      <label class="btn sm">Carica i file di Leghe<input type="file" class="vh lega-file" accept=".xlsx" multiple></label></div><p class="muted small" id="lega-msg" role="status"></p>`;
   const sp = $("#sfida-pick");
   if (sp) sp.innerHTML = T.length ? `<label class="lega-in"><span><b>Avversario di giornata</b></span><select id="lega-opp"><option value="">Nessuno</option>${T.filter(t => t !== LEGA.me || MODE !== "lega").map(t => `<option${t === LEGA.opp ? " selected" : ""}>${esc(t)}</option>`).join("")}</select></label>`
     : `<p class="muted">Carica il file della tua lega nella sezione <a href="#rosa">La tua rosa</a> e qui potrai scegliere il tuo avversario.</p>`;
@@ -976,33 +978,29 @@ function stLabel(p, e) {
   return ["Gioca " + pct(e.pp), ""];
 }
 function renderTable(list, best) {
-  const c = { P: 0, D: 0, C: 0, A: 0 }; list.forEach(x => c[x.p.role]++);
   $("#rosa-sort").value = SORT;
   const el = $("#rosa-t");
-  if (!list.length) { el.innerHTML = `<p class="empty-r">La rosa è vuota. Cerca un giocatore qui sopra, importa il file dall'app o carica la rosa di esempio.</p>`; return; }
+  if (!list.length) { el.innerHTML = `<p class="empty-r">La rosa è vuota. Carica il file della tua lega qui sopra.</p>`; return; }
   const inXI = new Set(best ? best.xi.map(x => x.p.key) : []);
   const key = SORTS[SORT] || SORTS.conf;
+  const stat = p => [p.mv ? `MV ${f2(p.mv)}` : "", p.fm ? `FM ${f2(p.fm)}` : "", p.gf ? `${p.gf} gol` : "", p.ass ? `${p.ass} ass.` : "", p.xg != null && SORT === "xg" ? `xG ${f1(p.xg)}` : "", p.pv != null ? `${p.pv} pres.` : ""].filter(Boolean).join(" · ");
   el.innerHTML = ROLES.map(r => {
     const rows = list.filter(x => x.p.role === r).sort((a, b) => key(b) - key(a) || b.e.pts - a.e.pts);
     if (!rows.length) return "";
     const n = rows.filter(x => inXI.has(x.p.key)).length;
-    return `<details class="grp" data-r="${r}"${OPEN.has(r) ? " open" : ""}><summary><span class="rb ${r}">${r}</span><span class="gt">${ROLE_NAME[r]}</span><span class="gm">${rows.length} in rosa · ${n} in campo</span><span class="gp">${rows.slice(0, 4).map(x => `<span class="${inXI.has(x.p.key) ? "on" : ""}">${esc(x.p.name)}</span>`).join("")}</span></summary>
-    <div class="scroll"><table class="tbl"><thead><tr><th>Giocatore</th><th>Partita</th><th>Stato</th><th class="n" title="Media voto">MV</th><th class="n" title="Fantamedia">FM</th><th class="n">Gol</th><th class="n">Assist</th><th class="n">xG</th><th class="n" title="Presenze">Pres.</th><th title="Indice di schierabilità, da 0 a 100">Indice</th><th><span class="vh">Rimuovi</span></th></tr></thead><tbody>` + rows.map(x => {
-      const p = x.p, m = x.e.m, [lab, cls] = stLabel(p, x.e);
-      return `<tr data-k="${esc(p.key)}">
-        <td data-l="Giocatore"><div class="pn">${absIcon(p)}<div><b>${esc(p.name)}</b>${inXI.has(p.key) ? ` <span class="chip e" style="font-size:11px">in campo</span>` : ""}<small>${esc(p.team)}${p.missing ? " · non trovato nei dati" : ""}</small></div></div></td>
-        <td data-l="Partita">${matchTxt(m)}</td>
-        <td data-l="Stato"><button type="button" class="stp ${cls}" data-edit title="Cambia lo stato se sai qualcosa che le probabili non dicono">${esc(lab)}</button>
-          <select data-f="st" hidden aria-label="Stato di ${esc(p.name)}"><option value="">Come da probabili (${pct(p.st ? playProb({ ...p, st: undefined }) : x.e.pp)})</option>${Object.entries(STATUS).map(([k, v]) => `<option value="${k}"${p.st === k ? " selected" : ""}>${v[1]}</option>`).join("")}</select></td>
-        <td class="n" data-l="MV">${p.mv ? f2(p.mv) : "–"}</td>
-        <td class="n" data-l="FM">${p.fm ? f2(p.fm) : "–"}</td>
-        <td class="n" data-l="Gol">${p.gf ?? "–"}</td>
-        <td class="n" data-l="Assist">${p.ass ?? "–"}</td>
-        <td class="n" data-l="xG">${p.xg != null ? f1(p.xg) : "–"}</td>
-        <td class="n" data-l="Presenze">${p.pv ?? "–"}</td>
-        <td data-l="Indice"><span class="pts-c">${m ? confTxt(x.conf || 0) : "–"}</span> ${m ? tierChip(x.conf) : ""}${m ? meter(x.conf) : ""}</td>
-        <td><button class="x" data-del aria-label="Rimuovi ${esc(p.name)}">×</button></td></tr>`;
-    }).join("") + `</tbody></table></div></details>`;
+    return `<section class="rg"><header class="rg-h"><span class="rb ${r}">${r}</span><h3>${ROLE_NAME[r]}</h3><span class="rg-n"><b>${n}</b> in campo su ${rows.length}</span></header><ol class="rl2">` + rows.map(x => {
+      const p = x.p, m = x.e.m, [lab, cls] = stLabel(p, x.e), on = inXI.has(p.key), out = !m || p.abs;
+      const [tk] = TIER(x.conf || 0);
+      return `<li class="pc${on ? " in" : ""}${out ? " out" : ""}" data-k="${esc(p.key)}">
+        <span class="pc-f"><span class="pf ph">${esc((p.name || "?")[0])}</span>${face(p, "pf")}</span>
+        <span class="pc-main"><b class="pc-n" role="button" tabindex="0">${absIcon(p)}${esc(p.name)}${on ? `<span class="pc-xi">in campo</span>` : ""}</b>
+          <span class="pc-m">${crestImg(p.team)}<span>${m ? `${m.home ? "in casa con" : "fuori con"} ${esc(m.opp)}` : esc(p.team) + (p.missing ? " · non trovato nei dati" : " · non gioca")}</span></span>
+          <span class="pc-s">${stat(p)}</span></span>
+        <span class="pc-r"><span class="pc-i ${out ? "" : tk}">${m && !p.abs ? confTxt(x.conf || 0) : "–"}</span>
+          <button type="button" class="stp ${cls}" data-edit title="Cambia lo stato se sai qualcosa che le probabili non dicono">${esc(lab)}</button>
+          <select data-f="st" hidden aria-label="Stato di ${esc(p.name)}"><option value="">Come da probabili (${pct(p.st ? playProb({ ...p, st: undefined }) : x.e.pp)})</option>${Object.entries(STATUS).map(([k, v]) => `<option value="${k}"${p.st === k ? " selected" : ""}>${v[1]}</option>`).join("")}</select></span>
+        ${MODE === "custom" ? `<button class="x" data-del aria-label="Rimuovi ${esc(p.name)}">×</button>` : ""}</li>`;
+    }).join("") + `</ol></section>`;
   }).join("");
 }
 
@@ -1137,7 +1135,7 @@ function bind() {
   $("#sfida-pick").addEventListener("change", e => { if (e.target.id === "lega-opp") { LEGA.opp = e.target.value; store.set("ff-lega", LEGA); applyLeagueTeam("opp"); } });
 
   $("#rosa-t").addEventListener("change", e => {
-    const tr = e.target.closest("tr[data-k]"); if (!tr) return; const r = ROSA.find(x => x.id === tr.dataset.k); if (!r) return;
+    const tr = e.target.closest("[data-k]"); if (!tr) return; const r = ROSA.find(x => x.id === tr.dataset.k); if (!r) return;
     if (e.target.dataset.f === "st") { if (e.target.value) r.st = e.target.value; else delete r.st; }
     saveRosa(); render();
   });
@@ -1145,7 +1143,7 @@ function bind() {
   $("#rosa-t").addEventListener("focusout", e => { if (e.target.dataset.f === "st") setTimeout(() => { if (document.contains(e.target) && document.activeElement !== e.target) { e.target.hidden = true; e.target.previousElementSibling.hidden = false; } }, 150); });
   $("#rosa-t").addEventListener("toggle", e => { const d = e.target; if (!d.matches || !d.matches("details.grp")) return; d.open ? OPEN.add(d.dataset.r) : OPEN.delete(d.dataset.r); store.set("ff-open", [...OPEN]); }, true);
   $("#rosa-sort").addEventListener("change", e => { SORT = e.target.value; store.set("ff-sort", SORT); render(); });
-  $("#rosa-t").addEventListener("click", e => { if (!e.target.closest("[data-del]")) return; const k = e.target.closest("tr").dataset.k; ROSA = ROSA.filter(r => r.id !== k); saveRosa(); render(); });
+  $("#rosa-t").addEventListener("click", e => { if (!e.target.closest("[data-del]")) return; const k = e.target.closest("[data-k]").dataset.k; ROSA = ROSA.filter(r => r.id !== k); saveRosa(); render(); });
   $("#pitch").addEventListener("click", e => {
     const b = e.target.closest(".fig"); if (!b) return; openCard(b.dataset.k, b);
   });
@@ -1154,7 +1152,8 @@ function bind() {
   $("#why").addEventListener("click", e => { const it = e.target.closest(".it"); if (it) openCard(it.id.slice(2), it); });
   $("#bench").addEventListener("click", e => { const it = e.target.closest("li[data-k]"); if (it) openCard(it.dataset.k, it); });
   for (const id of ["#why", "#bench"]) $(id).addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && e.target.matches("[role=button]")) { e.preventDefault(); e.target.click(); } });
-  $("#rosa-t").addEventListener("click", e => { const b = e.target.closest(".pn b"); if (b) openCard(b.closest("tr").dataset.k, b); });
+  $("#rosa-t").addEventListener("click", e => { if (e.target.closest("[data-edit],select,[data-del]")) return; const li = e.target.closest(".pc[data-k]"); if (li) openCard(li.dataset.k, li); });
+  $("#rosa-t").addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && e.target.matches(".pc-n")) { e.preventDefault(); e.target.click(); } });
   $("#bm").addEventListener("input", e => { const k = e.target.dataset.bm; if (!k) return; const v = parseFloat(e.target.value); if (!isNaN(v)) { S.bm[k] = v; saveSettings(); } });
   $("#mods").addEventListener("change", e => { const m = e.target.dataset.mod; if (!m) return; S.mods = MODULES.filter(x => x === m ? e.target.checked : S.mods.includes(x)); saveSettings(); });
   $("#o-cs").addEventListener("change", e => { S.cs = e.target.checked; saveSettings(); });
