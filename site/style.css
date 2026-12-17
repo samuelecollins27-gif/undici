@@ -826,3 +826,23 @@ input,select,textarea{border-radius:10px}
 .lega .lega-files,.lega>p,.lega>.muted{padding:0 16px}
 #sfida-pick .lega-in{background:var(--card)!important;border:1px solid var(--line)!important;padding:14px 16px!important;border-radius:var(--r-md,14px)}
 .cdown{border-radius:14px}
+
+/* ---- 17/12 interfaccia v4 ---- */
+.cd-upd{font-size:12.5px;color:#93a6cc;padding-left:10px;border-left:1px solid rgba(255,255,255,.15)}
+.cd-upd.old{color:#ff8a96}
+.news{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:10px 0 0}
+.nw-k{font-size:13px;font-weight:700;color:#cfdaf3;margin-right:2px}
+.nw{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;font-size:13.5px;font-weight:600;color:#fff;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1)}
+.nw:focus-visible{outline:2px solid var(--gold)}
+.nw i{font-style:normal;font-size:10px}
+.nw.up i{color:#3ddc84}.nw.dn i{color:#ff5a6a}
+.nw-more{font-size:13px;color:#93a6cc}
+@media(min-width:941px){.side .bench{margin-top:4px}.side .bn2{gap:10px}}
+.dh{background:var(--card);border:1px solid var(--line);border-radius:var(--r-md,16px);padding:16px 18px;margin-top:14px}
+.dh .score{background:none!important;box-shadow:none!important;border:0!important;padding:0 0 4px!important;margin:0}
+.dh .duel-bar{margin:10px 0 8px}
+.dh .strat{margin:12px 0 0}
+@media(min-width:941px){#duel-out,#sfida-pick{max-width:860px}}
+.h-empty{display:flex;flex-direction:column;gap:4px;padding:16px 18px;border-radius:var(--r-md,14px);background:var(--card);border:1px solid var(--line)}
+.h-empty b{font-size:16px}
+@media(min-width:941px){.side .bench{margin-top:20px!important}}

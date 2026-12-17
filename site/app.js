@@ -733,7 +733,7 @@ function render() {
   const dm = $("#demo"); if (dm) dm.hidden = MODE !== "top";
   const list = rosaPlayers().map(p => ({ p, e: evaluate(p) }));
   const best = optimize(list.filter(x => !x.p.missing));
-  renderPitch(best); renderBoard(best); renderWhy(best); renderBench(best, list); renderTable(list, best);
+  renderPitch(best); renderBoard(best); renderWhy(best); renderBench(best, list); renderTable(list, best); renderNews(list);
   try { renderMarket(); renderStandings(); } catch (e) { console.error(e); }
   LAST = { best, list }; renderDuel(); if (MODE !== "top") saveHistory(best, list);
 }
@@ -745,13 +745,16 @@ async function renderVerify() {
   try { const r = await fetch("data/snap/index.json", { cache: "no-cache" }); if (r.ok) idx = await r.json(); } catch (e) { }
   const rounds = idx.filter(r => VOTES[r]).sort((a, b) => b - a).slice(0, 8);
   if (!rounds.length) {
-    el.innerHTML = `<p class="muted">Prima di ogni giornata il sito salva i dati che usa per i consigli. Quando escono i voti li confronta con quello che era successo davvero, su tutti i giocatori della Serie A. La prima verifica arriva dopo la ${DATA.round}ª giornata.</p>`;
+    el.innerHTML = `<div class="h-empty"><b>La prima verifica su tutta la Serie A arriva dopo la ${DATA.round}ª giornata.</b></div>`;
     return;
   }
+  // scarica prima tutti gli snapshot: DATA si scambia solo nel ciclo sincrono qui sotto, così nessun altro render vede dati vecchi
+  const snaps = {};
+  for (const r of rounds) { try { snaps[r] = await (await fetch(`data/snap/${r}.json`, { cache: "no-cache" })).json(); } catch (e) { } }
   const keep = { DATA, CTX }, res = [];
   for (const r of rounds) {
     try {
-      const snap = await (await fetch(`data/snap/${r}.json`, { cache: "no-cache" })).json();
+      const snap = snaps[r]; if (!snap) continue;
       DATA = snap; buildContext();
       const V = VOTES[r], rows = [];
       for (const p of snap.players) { if (!ROLES.includes(p.role) || !CTX.games[p.team]) continue; const e = evaluate(p); rows.push({ p, e, v: p.fid && V[p.fid] ? V[p.fid][1] : null }); }
@@ -805,7 +808,7 @@ function renderHistory() {
   const el = $("#hist-out"); if (!el) return;
   const rounds = Object.keys(HIST).map(Number).filter(r => VOTES[r]).sort((a, b) => b - a);
   if (!rounds.length) {
-    el.innerHTML = `<p class="muted">Ancora niente da confrontare. Il sito salva il consiglio che vedi prima dell'inizio di ogni giornata e, quando escono i voti, lo confronta con la formazione migliore che avresti potuto schierare. Il primo confronto arriva dopo la ${DATA.round}ª giornata.</p>`;
+    el.innerHTML = `<div class="h-empty"><b>Il primo confronto arriva dopo la ${DATA.round}ª giornata.</b><span class="muted small">Quando escono i voti vedrai quanti punti ha fatto l'undici consigliato e quanti ne potevi fare.</span></div>`;
     return;
   }
   el.innerHTML = rounds.map(r => {
@@ -901,10 +904,10 @@ function renderDuel() {
     <div class="muted small" style="margin-top:6px">${best.mo} · capitano ${esc(best.cap ? best.cap.x.p.name : "–")}</div>
     <ol class="duel-xi">${best.xi.map(x => `<li><span class="rb ${x.p.role}" style="width:22px;height:22px;font-size:12px">${x.p.role}</span>${absIcon(x.p)}${esc(x.p.name)} <span class="muted small">${x.e.m ? "contro " + esc(short(x.e.m.opp)) + (x.e.m.home ? " in casa" : " fuori") : ""} · ${pct(x.e.pp)}</span></li>`).join("")}</ol></div>`;
   const meN = LEGA && LEGA.me && MODE === "lega" ? LEGA.me : "La tua squadra", opN = LEGA && LEGA.opp ? LEGA.opp : "Avversario";
-  el.innerHTML = `<div class="score" aria-label="Risultato previsto ${ga} a ${gb}"><div class="sc-t"><span>${esc(meN)}</span><small>${venue === "casa" ? "in casa" : venue === "fuori" ? "fuori casa" : ""}</small></div><div class="sc-n">${ga}<i>–</i>${gb}</div><div class="sc-t r"><span>${esc(opN)}</span><small>${venue === "fuori" ? "in casa" : venue === "casa" ? "fuori casa" : ""}</small></div></div>
+  el.innerHTML = `<div class="dh"><div class="score" aria-label="Risultato previsto ${ga} a ${gb}"><div class="sc-t"><span>${esc(meN)}</span><small>${venue === "casa" ? "in casa" : venue === "fuori" ? "fuori casa" : ""}</small></div><div class="sc-n">${ga}<i>–</i>${gb}</div><div class="sc-t r"><span>${esc(opN)}</span><small>${venue === "fuori" ? "in casa" : venue === "casa" ? "fuori casa" : ""}</small></div></div>
     <div class="duel-bar" role="img" aria-label="Probabilità di vittoria ${pct(pw)}"><div style="width:${pw * 100}%"><b>Tu ${pct(pw)}</b></div><div><b>Avversario ${pct(1 - pw)}</b></div></div>
     <p class="muted small">Probabilità che il tuo punteggio superi il suo, con entrambe le formazioni consigliate. Il risultato in gol dipende dalle soglie: ${String(S.g1).replace(".", ",")} punti per il primo gol, poi uno ogni ${String(S.gStep).replace(".", ",")}.</p>
-    ${strategyHtml(st, pw, false)}
+    ${strategyHtml(st, pw, false)}</div>
     ${S.fc ? `<label class="lbl" for="venue">Nella sfida di Fantacalcio giochi</label><select id="venue"><option value="casa"${venue === "casa" ? " selected" : ""}>In casa (+${f1(S.fc)} a te)</option><option value="fuori"${venue === "fuori" ? " selected" : ""}>Fuori casa (+${f1(S.fc)} all'avversario)</option><option value="neutro"${venue === "neutro" ? " selected" : ""}>Campo neutro</option></select>` : ""}
     ${pairsHtml(mine, ob, meN, opN, a, b)}`;
   const vs = $("#venue"); if (vs) vs.onchange = () => { store.set("ff-venue", vs.value); renderDuel(); };
@@ -1495,9 +1498,9 @@ function renderCountdown() {
       const m = Math.floor((first - now) / 6e4), d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60), mm = m % 60;
       const left = d ? `${d} g ${h} h` : h ? `${h} h ${mm} min` : `${mm} min`;
       el.className = "cdown" + (m < 180 ? " soon" : "");
-      el.innerHTML = `<span class="cd-dot"></span><span>Schiera entro <b>${esc(when)}</b></span><span class="cd-left">mancano ${left}</span>`;
+      el.innerHTML = `<span class="cd-dot"></span><span>Schiera entro <b>${esc(when)}</b></span><span class="cd-left">mancano ${left}</span>${dataAge()}`;
     } else if (now < +last + 2.5 * 36e5) {
-      el.className = "cdown live"; el.innerHTML = `<span class="cd-dot"></span><span>Giornata in corso: la formazione è chiusa</span>`;
+      el.className = "cdown live"; el.innerHTML = `<span class="cd-dot"></span><span>Giornata in corso: la formazione è chiusa</span>${dataAge()}`;
     } else { el.hidden = true; return; }
     el.hidden = false;
   };
@@ -1521,4 +1524,37 @@ function pairsHtml(mine, ob, meN, opN, a, b) {
     ${rows}</div>`;
 }
 $("#duel-out")?.addEventListener("click", e => { const b = e.target.closest(".pl[data-k]"); if (b) openCard(b.dataset.k, b); });
+/* ---------- età dei dati e novità dall'ultima volta ---------- */
+function dataAge() {
+  const t = Date.parse(DATA.updated); if (!t) return "";
+  const m = Math.max(0, Math.round((Date.now() - t) / 6e4));
+  const txt = m < 60 ? `${m} min fa` : m < 1440 ? `${Math.round(m / 60)} h fa` : `${Math.round(m / 1440)} g fa`;
+  return `<span class="cd-upd${m > 1440 ? " old" : ""}" title="Ultimo aggiornamento di probabili e statistiche">dati di ${txt}</span>`;
+}
+function renderNews(list) {
+  const el = $("#news"); if (!el) return;
+  if (!list || !list.length || MODE === "top") { el.hidden = true; return; }
+  const now = Date.now(), snap = { t: now, round: DATA.round, upd: DATA.updated, pp: {} };
+  for (const x of list) snap.pp[x.p.key] = [Math.round(x.e.pp * 100), x.p.abs || ""];
+  let st = store.get("ff-news", null);
+  // la base resta quella di almeno 6 ore fa, così le novità restano visibili per tutta la giornata
+  if (!st || !st.base || DATA.round > st.base.round) st = { base: snap, cur: snap };
+  else if (DATA.round < st.base.round) return;
+  else if (now - st.cur.t > 6 * 36e5) st = { base: st.cur, cur: snap };
+  else st.cur = snap;
+  store.set("ff-news", st);
+  const b = st.base.pp, ch = [];
+  if (st.base.upd !== DATA.updated) for (const x of list) {
+    const o = b[x.p.key]; if (!o) continue;
+    const [pp, abs] = snap.pp[x.p.key];
+    if (abs && abs !== o[1]) ch.push({ x, w: 2, t: `${esc(x.p.name)} ${ABS[abs] ? ABS[abs].toLowerCase() : "fuori"}`, c: "dn" });
+    else if (Math.abs(pp - o[0]) >= 15) ch.push({ x, w: Math.abs(pp - o[0]) / 100, t: `${esc(x.p.name)} ${o[0]}% → ${pp}%`, c: pp > o[0] ? "up" : "dn" });
+  }
+  if (!ch.length) { el.hidden = true; return; }
+  ch.sort((a, b) => b.w - a.w);
+  const ago = now - st.base.t, when = ago < 20 * 36e5 && new Date(st.base.t).getDate() !== new Date().getDate() ? "Da ieri" : ago < 36e5 * 3 ? "Ultime novità" : "Dall'ultima volta";
+  el.innerHTML = `<span class="nw-k">${when}</span>${ch.slice(0, 4).map(c => `<button type="button" class="nw ${c.c}" data-k="${esc(c.x.p.key)}"><i aria-hidden="true">${c.c === "up" ? "▲" : "▼"}</i>${c.t}</button>`).join("")}${ch.length > 4 ? `<span class="nw-more">e altri ${ch.length - 4}</span>` : ""}`;
+  el.hidden = false;
+  el.onclick = e => { const k = e.target.closest(".nw"); if (k) openCard(k.dataset.k, k); };
+}
 }
