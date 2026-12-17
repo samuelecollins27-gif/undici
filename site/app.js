@@ -308,6 +308,8 @@ function confidence(best, list) {
   }
 }
 const confTxt = c => String(Math.round((c || 0) * 100));
+// dal 17/12 (scelta di sam) sulle figurine si mostra il fantavoto previsto, già pesato sulla probabilità di giocare
+const fvTxt = x => x && x.e && x.e.m && !x.p.abs && x.e.pp > 0 ? f1(x.e.pts) : "–";
 const tierChip = (c, x) => { const [k, l] = TIER(c || 0, x); return `<span class="tier ${k}">${l}</span>`; };
 
 /* ---------- rosa ---------- */
@@ -657,7 +659,7 @@ function openCard(key, opener) {
   const maxB = Math.max(0.5, ...parts.slice(1).map(([, v]) => Math.abs(v)));
   const sg = v => (v >= 0 ? "+" : "−") + f2(Math.abs(v));
   const fvHtml = m && !p.abs ? `<div class="c2-fv">
-      <div class="c2-fvtop"><div><span class="k">Se gioca, fantavoto previsto</span><b class="c2-big">${f2(e.fv)}</b></div>
+      <div class="c2-fvtop"><div><span class="k">Se gioca dall'inizio</span><b class="c2-big">${f2(e.fv)}</b></div>
         <div class="c2-pp"><span class="k">Gioca</span><b>${pct(e.pp)}</b><span class="muted small">${p.titP != null || p.lineup ? "dalle probabili" : "stimato dalle presenze"}</span></div></div>
       <ul class="c2-parts">${parts.map(([l, v], i) => `<li><span>${esc(l)}</span>${i ? `<span class="c2-bar ${v < 0 ? "neg" : ""}"><i style="width:${Math.min(100, Math.abs(v) / maxB * 100)}%"></i></span>` : `<span class="muted small">in pagella</span>`}<b>${i ? sg(v) : f2(v)}</b></li>`).join("")}</ul>
       ${e.penG > 0.01 ? `<p class="muted small">Tira i rigori della squadra: conta circa ${f2(e.penG)} gol a partita in più.</p>` : ""}
@@ -672,21 +674,21 @@ function openCard(key, opener) {
     ${ROSA.some(r => r.id === key) ? `<label class="cd-st"><span>Sai qualcosa che le probabili non dicono?</span><select id="cd-st"><option value="">Come da probabili (${pct(p.st ? playProb({ ...p, st: undefined }) : e.pp)})</option>${Object.entries(STATUS).map(([k, v]) => `<option value="${k}"${p.st === k ? " selected" : ""}>${v[1]}</option>`).join("")}</select></label>` : ""}
     <div class="cd-body">
       <div class="c2-hero">
-        <div class="c2-ring ${TIER(x.conf || 0, x)[0]}" style="--v:${ci}" role="img" aria-label="Indice di schierabilità ${ci} su 100"><b>${ci}</b><span>su 100</span></div>
-        <div class="c2-verd"><span class="k">Indice di schierabilità</span><p class="c2-v ${vk}">${verdict}</p>
-          <span class="muted small">${best ? (inXI ? "È nella formazione consigliata." : "Nella formazione consigliata parte dalla panchina.") : ""} ${m && !p.abs ? `Vale circa ${f1(e.pts)} punti previsti.` : ""}</span></div>
+        <div class="c2-ring ${TIER(x.conf || 0, x)[0]}" style="--v:${ci}" role="img" aria-label="Fantavoto previsto ${fvTxt(x)}"><b>${fvTxt(x)}</b><span>previsto</span></div>
+        <div class="c2-verd"><span class="k">Fantavoto previsto</span><p class="c2-v ${vk}">${verdict}</p>
+          <span class="muted small">${best ? (inXI ? "È nella formazione consigliata." : "Nella formazione consigliata parte dalla panchina.") : ""} ${m && !p.abs ? `Conta già che gioca al ${pct(e.pp)}: se resta fuori entra un cambio.` : ""}</span></div>
       </div>
       ${fvHtml}
-      ${facHtml ? `<h4>Cosa sposta l'indice</h4>${facHtml}` : ""}
+      ${facHtml ? `<h4>Cosa sposta il fantavoto</h4>${facHtml}` : ""}
       <h4>Perché</h4><ul class="cd-why">${why.map(w => `<li>${w}</li>`).join("")}</ul>
       ${lastHtml ? `<h4>Ultime giornate</h4>${lastHtml}` : ""}
       <h4>Stagione</h4>
       ${grp("Rendimento", [stat("Presenze", nd(p.pv)), stat("Minuti", nd(p.xgMin), "Minuti giocati in Serie A"), stat("Minuti a partita", avgMin(p) ? Math.round(avgMin(p)) : nd(null)), stat("Media voto", p.mv ? f2(p.mv) : nd(null)), stat("Fantamedia", p.fm ? f2(p.fm) : nd(null)), stat("Forma", p.form != null ? f2(p.form) : nd(null), "Media voto nelle ultime giornate con voto"), stat("Casa / fuori", p.mvH != null || p.mvA != null ? `${p.mvH != null ? f2(p.mvH) : "–"} / ${p.mvA != null ? f2(p.mvA) : "–"}` : nd(null), "Media voto in casa e fuori")])}
       ${p.role === "P" ? grp("Porta", [stat("Gol subiti", nd(p.gs)), stat("Rigori parati", nd(p.rp)), stat("Imbattibilità prevista", m ? pct(e.cs) : nd(null))]) : grp("Bonus", [stat("Gol", nd(p.gf)), stat("Assist", nd(p.ass)), stat("Gol attesi (xG)", p.xg != null ? f1(p.xg) : nd(null), "Quanti gol valevano le sue occasioni"), stat("Assist attesi (xA)", p.xa != null ? f1(p.xa) : nd(null)), stat("Occasioni create", nd(p.kp), "Passaggi che portano a un tiro"), stat("Rigori segnati", p.rigT ? `${p.rigS || 0} su ${p.rigT}` : "0")])}
       ${grp("Disciplina", [stat("Ammonizioni", nd(p.amm)), stat("Espulsioni", nd(p.esp)), stat("Diffidato", p.diff ? "Sì" : "No")])}
-      <details class="c2-how"><summary>Come si calcola l'indice</summary>
+      <details class="c2-how"><summary>Come si calcola</summary>
         <p>Per ogni giocatore stimiamo il fantavoto se gioca: voto in pagella previsto (media voto, forma, casa o fuori, partita) più i bonus attesi (gol e assist ogni 90 minuti, rigori, porta imbattuta) meno i malus (cartellini, gol subiti). Chi ha giocato pochi minuti viene avvicinato alla media del suo ruolo, così due gol in uno spezzone non bastano a farne un bomber.</p>
-        <p>Poi teniamo conto di quanto è probabile che giochi: se resta fuori entra un cambio, che di solito vale meno. Il numero dipende solo da questi punti previsti, non dagli altri giocatori, ed è sulla stessa scala per difensori, centrocampisti e attaccanti: 50 vuol dire circa 6,2 punti previsti, 100 almeno 7. Così puoi confrontare anche ruoli diversi quando scegli il modulo. I portieri hanno una scala loro. L'etichetta (Schiera, In bilico, Panchina) dice invece se è nella formazione consigliata per la tua rosa.</p></details>
+        <p>Poi teniamo conto di quanto è probabile che giochi: se resta fuori entra un cambio, che di solito vale meno. Il numero sulla figurina è questo fantavoto previsto, già pesato sulla probabilità che giochi: vale per tutti i ruoli, quindi puoi confrontare anche un attaccante con un centrocampista quando scegli il modulo. L'etichetta (Schiera, In bilico, Panchina) dice se è nella formazione consigliata per la tua rosa.</p></details>
       <div class="cmp-pick"><label for="cmp-sel">Confronta con un altro giocatore della rosa</label>
         <select id="cmp-sel"><option value="">Scegli…</option>${all.filter(y => y !== x).sort((a, b) => (b.p.role === p.role) - (a.p.role === p.role) || ROLES.indexOf(a.p.role) - ROLES.indexOf(b.p.role) || b.e.pts - a.e.pts).map(y => `<option value="${esc(y.p.key)}">${y.p.role} · ${esc(y.p.name)}</option>`).join("")}</select></div>
     </div>`;
@@ -929,10 +931,10 @@ function renderDuel() {
 function fig(x, best) {
   const p = x.p, c = COLORS[p.team] || ["#0b3d91", "#fff"], m = x.e.m;
   const isC = best.cap && best.cap.x === x, isV = best.vice && best.vice.x === x;
-  return `<button class="fig${SEL === p.key ? " on" : ""}" data-k="${esc(p.key)}" aria-label="${esc(p.name)}, indice ${confTxt(x.conf)} su 100, ${TIER(x.conf, x)[1]}, gioca al ${pct(x.e.pp)}">
+  return `<button class="fig${SEL === p.key ? " on" : ""}" data-k="${esc(p.key)}" aria-label="${esc(p.name)}, fantavoto previsto ${fvTxt(x)}, ${TIER(x.conf, x)[1]}, gioca al ${pct(x.e.pp)}">
     <span class="tm" style="background:${c[0]};color:${c[1]}">${m ? crestImg(p.team) + `<i class="tvs">${m.home ? "vs" : "a"}</i>` + crestImg(m.opp) : esc(p.team)}</span>
     <span class="rl">${p.role}</span>${isC ? '<span class="arm" title="Capitano">C</span>' : isV ? '<span class="arm v" title="Vice">V</span>' : ""}
-    <span class="fr">${face(p)}<span class="pts">${confTxt(x.conf)}</span></span><span class="lab">${tierChip(x.conf, x)}${x.close ? `<span class="bil" title="In bilico con ${esc(x.close.p.name)}">≈</span>` : ""}</span><span class="nm${p.name.length > 12 ? " xl" : p.name.length > 9 ? " l" : ""}">${absIcon(p)}${esc(p.name)}</span>
+    <span class="fr">${face(p)}<span class="pts">${fvTxt(x)}</span></span><span class="lab">${tierChip(x.conf, x)}${x.close ? `<span class="bil" title="In bilico con ${esc(x.close.p.name)}">≈</span>` : ""}</span><span class="nm${p.name.length > 12 ? " xl" : p.name.length > 9 ? " l" : ""}">${absIcon(p)}${esc(p.name)}</span>
     <span class="vs">${m ? "gioca al " + pct(x.e.pp) : "non gioca"}</span></button>`;
 }
 function renderPitch(best) {
@@ -958,12 +960,12 @@ const meter = c => `<span class="mt" aria-hidden="true"><i style="width:${Math.r
 function renderWhy(best) {
   const el = $("#why");
   if (!best) { el.innerHTML = `<h3>La tua formazione</h3><p class="muted">Aggiungi i giocatori della tua rosa e qui vedrai il consiglio per ognuno.</p>`; return; }
-  el.innerHTML = `<h3>La tua formazione</h3><p class="muted small lead">Il numero va da 0 a 100 ed è sulla stessa scala per tutti i ruoli (portieri a parte). Tocca un nome per il perché.</p><ul class="xi">` + best.xi.map(x => {
+  el.innerHTML = `<h3>La tua formazione</h3><p class="muted small lead">Il numero è il fantavoto previsto, già pesato sulla probabilità che giochi. Tocca un nome per il perché.</p><ul class="xi">` + best.xi.map(x => {
     const p = x.p, e = x.e, m = e.m, d = difficulty(p, e);
     return `<li class="it${SEL === p.key ? " on" : ""}" id="w-${esc(p.key)}" tabindex="0" role="button" aria-label="Scheda di ${esc(p.name)}">
       <span class="rb ${p.role}">${p.role}</span>
       <span class="nmw"><b>${absIcon(p)}${esc(p.name)}${best.cap && best.cap.x === x ? ` <span class="cap">C</span>` : best.vice && best.vice.x === x ? ` <span class="cap v">V</span>` : ""}</b><span class="muted small">${m ? matchTxt(m) : "non gioca"} · gioca al ${pct(e.pp)}</span></span>
-      <span class="s">${confTxt(x.conf)}${meter(x.conf)}</span></li>`;
+      <span class="s">${fvTxt(x)}${meter(x.conf)}</span></li>`;
   }).join("") + `</ul>`;
 }
 function renderBench(best, list) {
@@ -972,8 +974,8 @@ function renderBench(best, list) {
   const inXI = new Set(best.xi.map(x => x.p.key));
   const bench = ROLES.flatMap(r => best.by[r].filter(x => !inXI.has(x.p.key)));
   const note = x => x.p.abs ? ABS[x.p.abs] : !x.e.m ? "non gioca" : x.e.pp < 0.75 ? "gioca al " + pct(x.e.pp) : "";
-  const li = x => { const n = note(x); return `<li tabindex="0" role="button" data-k="${esc(x.p.key)}" class="${x.p.abs || !x.e.m ? "out" : ""}" aria-label="Scheda di ${esc(x.p.name)}, indice ${confTxt(x.conf)}${n ? ", " + n : ""}"><b>${absIcon(x.p)}${esc(x.p.name)}</b><span class="n2">${x.p.abs || !x.e.m ? "–" : confTxt(x.conf)}</span>${n && x.e.m && !x.p.abs ? `<small>${n}</small>` : ""}</li>`; };
-  el.innerHTML = bench.length ? `<h3>Panchina</h3><p class="bn-lead">In ordine di indice, per ruolo. Tocca un nome per la scheda.</p><div class="bn2">${ROLES.map(r => { const b = bench.filter(x => x.p.role === r); return b.length ? `<div class="bg2"><span class="rb ${r}">${r}</span><ol class="bl2">${b.map(li).join("")}</ol></div>` : ""; }).join("")}</div>` : "";
+  const li = x => { const n = note(x); return `<li tabindex="0" role="button" data-k="${esc(x.p.key)}" class="${x.p.abs || !x.e.m ? "out" : ""}" aria-label="Scheda di ${esc(x.p.name)}, fantavoto previsto ${fvTxt(x)}${n ? ", " + n : ""}"><b>${absIcon(x.p)}${esc(x.p.name)}</b><span class="n2">${fvTxt(x)}</span>${n && x.e.m && !x.p.abs ? `<small>${n}</small>` : ""}</li>`; };
+  el.innerHTML = bench.length ? `<h3>Panchina</h3><p class="bn-lead">In ordine di fantavoto previsto, per ruolo. Tocca un nome per la scheda.</p><div class="bn2">${ROLES.map(r => { const b = bench.filter(x => x.p.role === r); return b.length ? `<div class="bg2"><span class="rb ${r}">${r}</span><ol class="bl2">${b.map(li).join("")}</ol></div>` : ""; }).join("")}</div>` : "";
 }
 const ICON_HOME = `<svg class="ic" viewBox="0 0 24 24" aria-label="in casa" role="img"><path d="M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z" fill="currentColor"/></svg>`;
 const ICON_AWAY = `<svg class="ic" viewBox="0 0 24 24" aria-label="in trasferta" role="img"><path d="M21 15.5v-2l-8-5V3.8a1.5 1.5 0 0 0-3 0v4.7l-8 5v2l8-2.5V18l-2 1.5V21l3.5-1 3.5 1v-1.5L13 18v-5z" fill="currentColor"/></svg>`;
@@ -1005,7 +1007,7 @@ function renderTable(list, best) {
         <span class="pc-main"><b class="pc-n" role="button" tabindex="0">${absIcon(p)}${esc(p.name)}${on ? `<span class="pc-xi">in campo</span>` : ""}</b>
           <span class="pc-m">${crestImg(p.team)}<span>${m ? `${m.home ? "in casa con" : "fuori con"} ${esc(m.opp)}` : esc(p.team) + (p.missing ? " · non trovato nei dati" : " · non gioca")}</span></span>
           <span class="pc-s">${stat(p)}</span></span>
-        <span class="pc-r"><span class="pc-i ${out ? "" : tk}">${m && !p.abs ? confTxt(x.conf || 0) : "–"}</span>
+        <span class="pc-r"><span class="pc-i ${out ? "" : tk}">${fvTxt(x)}</span>
           <button type="button" class="stp ${cls}" data-edit title="Cambia lo stato se sai qualcosa che le probabili non dicono">${esc(lab)}</button>
           <select data-f="st" hidden aria-label="Stato di ${esc(p.name)}"><option value="">Come da probabili (${pct(p.st ? playProb({ ...p, st: undefined }) : x.e.pp)})</option>${Object.entries(STATUS).map(([k, v]) => `<option value="${k}"${p.st === k ? " selected" : ""}>${v[1]}</option>`).join("")}</select></span>
         ${MODE === "custom" ? `<button class="x" data-del aria-label="Rimuovi ${esc(p.name)}">×</button>` : ""}</li>`;
@@ -1053,7 +1055,7 @@ function renderFixtures() {
       ${row(g.f.away, g.la, g.l, g.l === top && g.l > g.d)}
       <div class="pb2" role="img" aria-label="Vittoria ${esc(g.f.home)} ${pct(g.w)}, pareggio ${pct(g.d)}, vittoria ${esc(g.f.away)} ${pct(g.l)}"><i class="w" style="width:${g.w * 100}%"></i><i class="d" style="width:${g.d * 100}%"></i><i class="l" style="width:${g.l * 100}%"></i></div>
       <div class="mf"><span>Pareggio <b>${pct(g.d)}</b></span>${g.odds ? `<span title="Media delle quote dei principali bookmaker">Quote <b>${f2(g.odds.q[0])}</b> <b>${f2(g.odds.q[1])}</b> <b>${f2(g.odds.q[2])}</b></span>` : ""}${W.my.length || W.op.length ? `<button type="button" class="mx-t" aria-expanded="false">${[W.my.length ? `${W.my.length} tuo${W.my.length > 1 ? "i" : ""}` : "", W.op.length ? `${W.op.length} dell'avversario` : ""].filter(Boolean).join(" · ")}</button>` : ""}</div>
-      ${W.my.length || W.op.length ? `<div class="mx" hidden>${W.my.length ? `<div class="mx-g"><span class="mx-k">I tuoi</span>${W.my.map(x => chip(x.p, ` <b>${x.p.abs || !x.e.m ? "–" : confTxt(x.conf || 0)}</b>`, inXI.has(x.p.key))).join("")}</div>` : ""}${W.op.length ? `<div class="mx-g"><span class="mx-k">${esc(oppN)}</span>${W.op.map(p => chip(p, "", false)).join("")}</div>` : ""}</div>` : ""}
+      ${W.my.length || W.op.length ? `<div class="mx" hidden>${W.my.length ? `<div class="mx-g"><span class="mx-k">I tuoi</span>${W.my.map(x => chip(x.p, ` <b>${fvTxt(x)}</b>`, inXI.has(x.p.key))).join("")}</div>` : ""}${W.op.length ? `<div class="mx-g"><span class="mx-k">${esc(oppN)}</span>${W.op.map(p => chip(p, "", false)).join("")}</div>` : ""}</div>` : ""}
     </article>`;
   }
   $("#fx").innerHTML = html || `<p class="muted">Nessuna partita trovata per la prossima giornata.</p>`;
