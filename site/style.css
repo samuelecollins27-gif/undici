@@ -894,3 +894,19 @@ input,select,textarea{border-radius:10px}
 #rosa .why-box{margin-top:6px}
 .pc-f{position:relative;width:44px;height:44px}.pc-f img.pf{position:absolute;inset:0}
 #rosa .lg2-up{min-height:0;border:0;background:none;padding:4px 6px;font-size:13px;font-weight:700;color:var(--gold);cursor:pointer;text-decoration:underline;text-underline-offset:3px;border-radius:6px}#rosa .lg2-up:focus-within{outline:2px solid var(--gold)}#rosa .lega-files{align-items:center;gap:6px}
+
+/* 17/12: strategia sobria, sfida come prima, barra e menu squadra */
+.strat{margin:14px 0;padding:12px 16px 12px 18px;border-radius:14px;border:1px solid var(--line)!important;background:var(--card)!important;position:relative}
+.strat::before{content:"";position:absolute;left:0;top:12px;bottom:12px;width:3px;border-radius:0 3px 3px 0;background:var(--mute)}
+.strat.risk::before{background:#ff5a6a}.strat.safe::before{background:#3ddc84}
+.strat>b{font-size:15px}.strat p{font-size:13px;margin-top:4px}
+.strat-sw{gap:0;margin-top:8px}
+.strat-sw li{display:flex!important;flex-direction:row!important;flex-wrap:wrap;align-items:baseline;gap:4px 10px;padding:6px 0!important;background:none!important;border-top:1px solid var(--line);border-radius:0!important}
+.sw-in{font-weight:700;color:var(--ink)}.sw-in::before{content:"Entra ";font-weight:500;color:var(--mute);font-size:12px}
+.sw-out{color:var(--mute);text-decoration:line-through;text-decoration-color:#ff5a6a99}
+.sw-x{color:var(--mute);font-size:13px}
+.sw-why{font-size:12px;color:var(--mute);margin-left:auto}
+.duel-bar div{min-width:max-content}
+.duel-bar div:first-child{flex-grow:0}
+.lg2-me select option,.lg2-me select optgroup{font:400 15px/1.4 Figtree,system-ui,sans-serif;letter-spacing:0}
+.lg2-me select optgroup{font-weight:700;font-style:normal}

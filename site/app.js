@@ -877,7 +877,7 @@ function strategyHtml(st, pw, short) {
   if (!st.mode) return short ? "" : `<div class="strat eq"><b>Partita equilibrata</b><p>Siete quasi alla pari: va benissimo la formazione consigliata, senza rischiare di più né di meno.</p></div>`;
   const risk = st.mode === "risk";
   const why = x => risk ? `più occasioni di bonus (${x.p.role === "P" ? `porta imbattuta ${pct(x.e.cs)}` : `${f2(x.e.xG + x.e.xA)} gol+assist attesi`})` : `più sicuro (gioca al ${pct(x.e.pp)})`;
-  const sw = st.swaps.map(({ i, o }) => `<li><b>${esc(i.p.name)}</b> al posto di ${o ? esc(o.p.name) : "–"}<span class="muted small">${why(i)}</span></li>`).join("");
+  const sw = st.swaps.map(({ i, o }) => `<li><span class="sw-in" title="Entra">${esc(i.p.name)}</span><span class="sw-x" aria-label="al posto di">⇄</span><span class="sw-out" title="Esce">${o ? esc(o.p.name) : "–"}</span><span class="sw-why">${why(i)}</span></li>`).join("");
   if (short) return st.swaps.length ? `<span class="tz-strat">${risk ? "Sei sfavorito: rischia" : "Sei favorito: vai sul sicuro"}, ${esc(st.swaps[0].i.p.name)} al posto di ${st.swaps[0].o ? esc(st.swaps[0].o.p.name) : "–"}${st.swaps.length > 1 ? ` e altri ${st.swaps.length - 1}` : ""}</span>` : "";
   return `<div class="strat ${st.mode}"><b>${risk ? `Sei sfavorito (${pct(pw)}): conviene rischiare` : `Sei favorito (${pct(pw)}): conviene andare sul sicuro`}</b>
     <p>${risk ? "Per ribaltare il pronostico servono bonus: nelle scelte in bilico meglio chi può segnare o fare assist, anche se è un po' meno sicuro." : "Ti basta non sbagliare: nelle scelte in bilico meglio chi gioca di sicuro e prende un voto stabile, anche se fa meno bonus."}</p>
@@ -906,10 +906,10 @@ function renderDuel() {
     <div class="muted small" style="margin-top:6px">${best.mo} · capitano ${esc(best.cap ? best.cap.x.p.name : "–")}</div>
     <ol class="duel-xi">${best.xi.map(x => `<li><span class="rb ${x.p.role}" style="width:22px;height:22px;font-size:12px">${x.p.role}</span>${absIcon(x.p)}${esc(x.p.name)} <span class="muted small">${x.e.m ? "contro " + esc(short(x.e.m.opp)) + (x.e.m.home ? " in casa" : " fuori") : ""} · ${pct(x.e.pp)}</span></li>`).join("")}</ol></div>`;
   const meN = LEGA && LEGA.me && MODE === "lega" ? LEGA.me : "La tua squadra", opN = LEGA && LEGA.opp ? LEGA.opp : "Avversario";
-  el.innerHTML = `<div class="dh"><div class="score" aria-label="Risultato previsto ${ga} a ${gb}"><div class="sc-t"><span>${esc(meN)}</span><small>${venue === "casa" ? "in casa" : venue === "fuori" ? "fuori casa" : ""}</small></div><div class="sc-n">${ga}<i>–</i>${gb}</div><div class="sc-t r"><span>${esc(opN)}</span><small>${venue === "fuori" ? "in casa" : venue === "casa" ? "fuori casa" : ""}</small></div></div>
-    <div class="duel-bar" role="img" aria-label="Probabilità di vittoria ${pct(pw)}"><div style="width:${pw * 100}%"><b>Tu ${pct(pw)}</b></div><div><b>Avversario ${pct(1 - pw)}</b></div></div>
+  el.innerHTML = `<div class="score" aria-label="Risultato previsto ${ga} a ${gb}"><div class="sc-t"><span>${esc(meN)}</span><small>${venue === "casa" ? "in casa" : venue === "fuori" ? "fuori casa" : ""}</small></div><div class="sc-n">${ga}<i>–</i>${gb}</div><div class="sc-t r"><span>${esc(opN)}</span><small>${venue === "fuori" ? "in casa" : venue === "casa" ? "fuori casa" : ""}</small></div></div>
+    <div class="duel-bar" role="img" aria-label="Probabilità di vittoria ${pct(pw)}"><div style="flex:0 1 ${pw * 100}%"><b>${pw < 0.2 ? "" : "Tu "}${pct(pw)}</b></div><div><b>${pw > 0.8 ? "" : "Avversario "}${pct(1 - pw)}</b></div></div>
     <p class="muted small">Probabilità che il tuo punteggio superi il suo, con entrambe le formazioni consigliate. Il risultato in gol dipende dalle soglie: ${String(S.g1).replace(".", ",")} punti per il primo gol, poi uno ogni ${String(S.gStep).replace(".", ",")}.</p>
-    ${strategyHtml(st, pw, false)}</div>
+    ${strategyHtml(st, pw, false)}
     ${S.fc ? `<label class="lbl" for="venue">Nella sfida di Fantacalcio giochi</label><select id="venue"><option value="casa"${venue === "casa" ? " selected" : ""}>In casa (+${f1(S.fc)} a te)</option><option value="fuori"${venue === "fuori" ? " selected" : ""}>Fuori casa (+${f1(S.fc)} all'avversario)</option><option value="neutro"${venue === "neutro" ? " selected" : ""}>Campo neutro</option></select>` : ""}
     ${pairsHtml(mine, ob, meN, opN, a, b)}`;
   const vs = $("#venue"); if (vs) vs.onchange = () => { store.set("ff-venue", vs.value); renderDuel(); };
