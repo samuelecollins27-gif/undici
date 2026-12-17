@@ -309,6 +309,7 @@ function confidence(best, list) {
 }
 const confTxt = c => String(Math.round((c || 0) * 100));
 // dal 17/12 (scelta di sam) sulle figurine si mostra il fantavoto previsto, già pesato sulla probabilità di giocare
+const srcTxt = t => { const K = { tit: "titolare", pan: "panchina", no: "non c'è" }; return [t.fc != null ? `Fantacalcio ${pct(t.fc)}` : "", t.gz ? `Gazzetta ${K[t.gz]}` : "", t.sk ? `Sky ${K[t.sk]}` : ""].filter(Boolean).join(" · "); };
 const fvTxt = x => x && x.e && x.e.m && !x.p.abs && x.e.pp > 0 ? f1(x.e.pts) : "–";
 const tierChip = (c, x) => { const [k, l] = TIER(c || 0, x); return `<span class="tier ${k}">${l}</span>`; };
 
@@ -660,7 +661,7 @@ function openCard(key, opener) {
   const sg = v => (v >= 0 ? "+" : "−") + f2(Math.abs(v));
   const fvHtml = m && !p.abs ? `<div class="c2-fv">
       <div class="c2-fvtop"><div><span class="k">Se gioca dall'inizio</span><b class="c2-big">${f2(e.fv)}</b></div>
-        <div class="c2-pp"><span class="k">Gioca</span><b>${pct(e.pp)}</b><span class="muted small">${p.titP != null || p.lineup ? "dalle probabili" : "stimato dalle presenze"}</span></div></div>
+        <div class="c2-pp"><span class="k">Gioca</span><b>${pct(e.pp)}</b><span class="muted small">${p.titSrc ? srcTxt(p.titSrc) : p.titP != null || p.lineup ? "dalle probabili" : "stimato dalle presenze"}</span></div></div>
       <ul class="c2-parts">${parts.map(([l, v], i) => `<li><span>${esc(l)}</span>${i ? `<span class="c2-bar ${v < 0 ? "neg" : ""}"><i style="width:${Math.min(100, Math.abs(v) / maxB * 100)}%"></i></span>` : `<span class="muted small">in pagella</span>`}<b>${i ? sg(v) : f2(v)}</b></li>`).join("")}</ul>
       ${e.penG > 0.01 ? `<p class="muted small">Tira i rigori della squadra: conta circa ${f2(e.penG)} gol a partita in più.</p>` : ""}
     </div>` : "";
@@ -1065,7 +1066,7 @@ function renderSources() {
   const d = new Date(DATA.updated);
   $("#upd").textContent = `Ultimo aggiornamento: ${d.toLocaleString("it-IT", { dateStyle: "long", timeStyle: "short" })}. I dati si aggiornano da soli ogni giorno.` + (DATA.seed ? " Questi sono i dati iniziali inseriti a mano." : "");
   const s = DATA.sources || {};
-  const names = { fixtures: "Calendario e risultati", stats: "Voti, fantamedie, gol e cartellini", xg: "Expected goals", kp: "Assist attesi e occasioni create", odds: "Quote dei bookmaker (media di Bet365, Pinnacle, Betfair e altri)", lineups: "Probabili formazioni, infortunati e squalificati", votes: "Voti delle giornate giocate (storico)" };
+  const names = { fixtures: "Calendario e risultati", stats: "Voti, fantamedie, gol e cartellini", xg: "Expected goals", kp: "Assist attesi e occasioni create", odds: "Quote dei bookmaker (media di Bet365, Pinnacle, Betfair e altri)", lineups: "Probabili formazioni, infortunati e squalificati", lineups2: "Probabili formazioni (seconda fonte)", lineups3: "Probabili formazioni (terza fonte)", votes: "Voti delle giornate giocate (storico)" };
   $("#src").innerHTML = Object.entries(names).map(([k, n]) => { const x = s[k] || {}; return `<li><b><span class="dot${x.ok ? "" : " ko"}"></span>${n}</b><span class="muted small">${x.url ? `<a href="${esc(x.url)}" rel="noopener">${esc(x.name || x.url)}</a>` : esc(x.name || "non disponibile")}${x.note ? " · " + esc(x.note) : ""}</span></li>`; }).join("");
 }
 

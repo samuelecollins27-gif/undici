@@ -175,6 +175,41 @@ async function lineups() {
   return { url, map, absent, warned };
 }
 
+/* ---------- seconda e terza fonte di probabili (ok di sam 17/12): Gazzetta e Sky Sport ---------- */
+// restituiscono [{ team, name, kind: "tit" | "pan" }] per le partite pubblicate
+async function lineupsGazzetta() {
+  const url = "https://www.gazzetta.it/Calcio/prob_form/";
+  const html = await get(url), out = [];
+  for (const blk of html.split(/<div id="match-\d+" class="bck-box-match-details">/).slice(1)) {
+    const teams = [...blk.matchAll(/class="details-team__name"[^>]*>([^<]+)</g)].map(m => team(txt(m[1])));
+    if (teams.length < 2) continue;
+    const lists = [...blk.matchAll(/<div class="lineup-team (is--home|is--away)">([\s\S]*?)<\/ul>/g)];
+    for (const [, side, body] of lists) {
+      const t = teams[side === "is--home" ? 0 : 1];
+      for (const m of body.matchAll(/class="lineup-team__name">([^<]+)</g)) out.push({ team: t, name: txt(m[1]), kind: "tit" });
+    }
+    for (const m of blk.matchAll(/<p class="(?:[^"]*\s)?(is--home|is--away)">\s*<strong>Panchina:\s*<\/strong>([\s\S]*?)<\/p>/g)) {
+      const t = teams[m[1] === "is--home" ? 0 : 1];
+      for (const n of txt(m[2]).split(",")) { const nm = n.replace(/^\s*\d+\s*/, "").trim(); if (nm) out.push({ team: t, name: nm, kind: "pan" }); }
+    }
+  }
+  return { url, rows: out };
+}
+async function lineupsSky(round) {
+  const url = "https://sport.sky.it/calcio/serie-a/probabili-formazioni";
+  const html = await get(url), out = [];
+  const js = (html.match(/<script type="application\/json" data-props="true">([\s\S]*?)<\/script>/) || [])[1];
+  if (!js) throw new Error("dati Sky non trovati");
+  const d = JSON.parse(js);
+  if (+d.round !== round) return { url, rows: [], note: `Sky ha ancora la ${d.round}ª giornata` };
+  for (const m of d.matchList || []) for (const side of ["home", "away"]) {
+    const T = m[side]; if (!T || !T.playerList) continue; const t = team(T.name);
+    for (const p of T.playerList.startingLineup || []) if (p.fullName) out.push({ team: t, name: p.fullName, kind: "tit" });
+    for (const p of T.playerList.substitutes || []) for (const n of String(p.fullName || "").split(",")) if (n.trim()) out.push({ team: t, name: n.trim(), kind: "pan" });
+  }
+  return { url, rows: out };
+}
+
 /* ---------- voti della giornata (fantacalcio.it) ---------- */
 async function votes(want) {
   const url = "https://www.fantacalcio.it/voti-fantacalcio-serie-a" + (want ? `/${seasonStart}-${String(seasonStart + 1).slice(2)}/${want}` : "");
@@ -357,19 +392,6 @@ async function main() {
     } catch (e) { ko("kp", e); }
   }
 
-  // SONDA TEMPORANEA 2 (ok di sam 17/12)
-  try {
-    const h = await get("https://www.gazzetta.it/Calcio/prob_form/"); const i = h.indexOf("lineup-team__player");
-    log("SONDA G prima", JSON.stringify(h.slice(Math.max(0, i - 3500), i + 200)));
-    const k = h.indexOf("match-details__note-row"); log("SONDA G note", JSON.stringify(h.slice(k - 200, k + 1500)));
-  } catch (e) { log("SONDA G errore", e.message); }
-  try {
-    const h = await get("https://sport.sky.it/calcio/serie-a/probabili-formazioni");
-    const keys = {}; for (const m of h.matchAll(/\\?"([a-zA-Z]{3,30})\\?":/g)) keys[m[1]] = (keys[m[1]] || 0) + 1;
-    log("SONDA S chiavi", Object.entries(keys).sort((a, b) => b[1] - a[1]).slice(0, 70).map(([k, v]) => k + ":" + v).join(" "));
-    const i = h.search(/formationPlace/); log("SONDA S prima", JSON.stringify(h.slice(Math.max(0, i - 2500), i + 300)));
-    const b = h.search(/bench|substitut|reserve/i); log("SONDA S panchina", JSON.stringify(h.slice(Math.max(0, b - 300), b + 600)));
-  } catch (e) { log("SONDA S errore", e.message); }
   try {
     const l = await lineups(); let n = 0;
     const byFid = new Map(players.filter(p => p.fid).map(p => [p.fid, p]));
@@ -390,6 +412,36 @@ async function main() {
     for (const p of players) if (p.lineup == null && teamsListed.has(p.team)) { p.lineup = "out"; p.titP = 0.03; }
     ok("lineups", "Fantacalcio.it", l.url, `${n} giocatori abbinati`);
   } catch (e) { ko("lineups", e); }
+
+  // media con Gazzetta e Sky: Fantacalcio.it pesa metà, le altre due fonti si dividono il resto
+  if (sources.lineups && sources.lineups.ok && sources.lineups.at === stamp) {
+    const src = {};
+    try { src.gz = await lineupsGazzetta(); log("probabili Gazzetta", src.gz.rows.length, "righe"); } catch (e) { log("probabili Gazzetta", e.message); }
+    try { src.sk = await lineupsSky(out.round); log("probabili Sky", src.sk.rows.length, "righe", src.sk.note || ""); } catch (e) { log("probabili Sky", e.message); }
+    const VAL = { tit: 0.88, pan: 0.12 };
+    const got = {}, teams = {};
+    for (const k of ["gz", "sk"]) {
+      const S = src[k]; if (!S || S.rows.length < 150) continue;
+      teams[k] = new Set(S.rows.filter(r => r.kind === "tit").map(r => r.team));
+      let hit = 0;
+      for (const r of S.rows) { const p = findP(r.team, r.name); if (!p) continue; hit++; (got[p.name + "|" + p.team] ??= {})[k] = r.kind; }
+      log("probabili", k, "abbinati", hit, "su", S.rows.length);
+    }
+    let changed = 0;
+    for (const p of players) {
+      if (p.abs || p.titP == null || p.titP === 0) continue;
+      const g = got[p.name + "|" + p.team] || {}, parts = [[p.titP, 0.5]], srcs = { fc: p.titP };
+      for (const k of ["gz", "sk"]) if (teams[k] && teams[k].has(p.team)) { const v = g[k] ? VAL[g[k]] : 0.05; parts.push([v, 0.25]); srcs[k] = g[k] || "no"; }
+      if (parts.length === 1) continue;
+      const w = parts.reduce((a, [, x]) => a + x, 0), v = parts.reduce((a, [x, y]) => a + x * y, 0) / w;
+      const nv = Math.round(v * 100) / 100; if (Math.abs(nv - p.titP) >= 0.05) changed++;
+      p.titP = nv; p.titSrc = srcs;
+      p.lineup = p.titP >= 0.7 ? "tit" : p.titP >= 0.4 ? "dub" : "pan";
+    }
+    log("probabili mediate, cambiati di almeno 5 punti", changed);
+    if (src.gz && teams.gz) ok("lineups2", "Gazzetta dello Sport", src.gz.url, `${teams.gz.size} squadre`); else ko("lineups2", new Error("Gazzetta non disponibile"));
+    if (src.sk && teams.sk) ok("lineups3", "Sky Sport", src.sk.url, `${teams.sk.size} squadre`); else ko("lineups3", new Error(src.sk && src.sk.note ? src.sk.note : "Sky non disponibile"));
+  }
 
   // rigorista: chi ha calciato più rigori nella sua squadra
   const topPen = {};
