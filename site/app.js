@@ -756,7 +756,7 @@ function render() {
   const dm = $("#demo"); if (dm) dm.hidden = true;
   const list = rosaPlayers().map(p => ({ p, e: evaluate(p) }));
   const best = optimize(list.filter(x => !x.p.missing));
-  renderPitch(best); renderBoard(best); renderWhy(best); renderBench(best, list); renderTable(list, best); renderNews(list);
+  renderPitch(best); renderBoard(best); renderWhy(best); renderBench(best, list); renderTable(list, best);
   try { renderMarket(); renderStandings(); } catch (e) { console.error(e); }
   LAST = { best, list }; renderDuel(); renderFixtures(); if (MODE !== "top") saveHistory(best, list);
 }
