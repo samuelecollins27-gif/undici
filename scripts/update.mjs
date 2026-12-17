@@ -357,6 +357,16 @@ async function main() {
     } catch (e) { ko("kp", e); }
   }
 
+  // SONDA TEMPORANEA (ok di sam 17/12): probabili di Gazzetta e Sky come seconda fonte
+  for (const u of ["https://www.gazzetta.it/Calcio/prob_form/", "https://sport.sky.it/calcio/serie-a/probabili-formazioni"]) {
+    try {
+      const h = await get(u); const i = h.search(/Lautaro|Martinez L/i);
+      log("SONDA", u, "len", h.length, "lautaro@", i);
+      const cls = {}; for (const m of h.matchAll(/class="([^"]{3,60})"/g)) cls[m[1]] = (cls[m[1]] || 0) + 1;
+      log("SONDA classi", Object.entries(cls).filter(([k, v]) => v >= 20 && v <= 800).sort((a, b) => b[1] - a[1]).slice(0, 40).map(([k, v]) => k + ":" + v).join(" | "));
+      if (i >= 0) log("SONDA intorno", JSON.stringify(h.slice(Math.max(0, i - 1500), i + 700)));
+    } catch (e) { log("SONDA", u, "errore", e.message); }
+  }
   try {
     const l = await lineups(); let n = 0;
     const byFid = new Map(players.filter(p => p.fid).map(p => [p.fid, p]));
