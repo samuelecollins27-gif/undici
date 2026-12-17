@@ -424,13 +424,13 @@ function renderLeague() {
   const isTop = MODE === "top";
   const tog = `<div class="lg-tog" role="radiogroup" aria-label="Quale squadra vedere"><button type="button" role="radio" data-m="mine" aria-checked="${!isTop}" class="${isTop ? "" : "on"}">La mia squadra</button><button type="button" role="radio" data-m="top" aria-checked="${isTop}" class="${isTop ? "on" : ""}">⭐ Squadra della giornata</button></div>`;
   box.innerHTML = T.length ? `${tog}${isTop ? `<p class="lg-top">I migliori undici della giornata in tutta la Serie A, utile come idea o per confronto. Per i consigli sulla tua rosa scegli "La mia squadra".</p>` : `<div class="lg2"><label class="lg2-me"><span>La tua squadra</span><select id="lega-me">${meOpts}</select></label></div>`}
-    <div class="lega-files">${fileChip("Rose", LEGA.at)}${fileChip("Classifica", LEGA.stAt)}${fileChip("Calendario", LEGA.calAt)}<label class="lg2-up">Aggiorna i file<input type="file" class="vh lega-file" accept=".xlsx" multiple></label></div><p class="muted small" id="lega-msg" role="status"></p>`
+    <div class="lega-files">${fileChip("Rose", LEGA.at)}${fileChip("Classifica", LEGA.stAt)}${fileChip("Calendario", LEGA.calAt)}<span class="lf-sum">${(() => { const d = [LEGA.at, LEGA.stAt, LEGA.calAt].filter(Boolean).map(x => +new Date(x)); return d.length ? `File di Leghe del ${new Date(Math.min(...d)).toLocaleDateString("it-IT", { day: "numeric", month: "short" })}` : "File di Leghe"; })()}</span><label class="lg2-up">Aggiorna i file<input type="file" class="vh lega-file" accept=".xlsx" multiple></label></div><p class="muted small" id="lega-msg" role="status"></p>`
     : `<div class="lega-in"><div><b>Hai il file della tua lega?</b><span class="muted small">Sul sito di Leghe Fantacalcio (da computer) scarica gli Excel di rose, classifica e calendario e caricali qui, anche tutti insieme. Poi scegli la tua squadra, senza password.</span></div>
       ${MODE === "custom" ? `<label>Squadra<select id="lega-me"><option value="__top">⭐ Squadra della giornata</option><option value="__custom" selected>Rosa salvata in questo browser</option></select></label>` : ""}
       <label class="btn sm">Carica i file di Leghe<input type="file" class="vh lega-file" accept=".xlsx" multiple></label></div><p class="muted small" id="lega-msg" role="status"></p>`;
   const sp = $("#sfida-pick");
   if (sp) sp.innerHTML = T.length ? `<label class="lega-in"><span><b>Avversario di giornata</b></span><select id="lega-opp"><option value="">Nessuno</option>${T.filter(t => t !== LEGA.me || MODE !== "lega").map(t => `<option${t === LEGA.opp ? " selected" : ""}>${esc(t)}</option>`).join("")}</select></label>`
-    : `<p class="muted">Carica il file della tua lega nella sezione <a href="#rosa">La tua rosa</a> e qui potrai scegliere il tuo avversario.</p>`;
+    : `<p class="muted">Carica il file della tua lega in <a href="#formazione">Formazione</a> e qui potrai scegliere il tuo avversario.</p>`;
 }
 // classifica esportata da Leghe: riga con "Squadra", "Pt." e "Pt. Totali"
 function parseStandings(rows) {
@@ -662,6 +662,7 @@ function openCard(key, opener) {
   const grp = (t, items) => `<div class="c2-grp"><h5>${t}</h5><div class="cd-stats">${items.join("")}</div></div>`;
   $("#card").innerHTML = `<div class="cd-head" style="background:${c[0]};color:${c[1]}">${face(p, "face big")}<span class="rb ${p.role}">${p.role}</span><div><h3>${absIcon(p)}${esc(p.name)}</h3><div>${esc(p.team)}${m ? (m.home ? " in casa contro " : " in trasferta contro ") + esc(m.opp) : ""}</div></div>
       <button class="cd-x" id="card-x" aria-label="Chiudi">×</button></div>
+    ${ROSA.some(r => r.id === key) ? `<label class="cd-st"><span>Sai qualcosa che le probabili non dicono?</span><select id="cd-st"><option value="">Come da probabili (${pct(p.st ? playProb({ ...p, st: undefined }) : e.pp)})</option>${Object.entries(STATUS).map(([k, v]) => `<option value="${k}"${p.st === k ? " selected" : ""}>${v[1]}</option>`).join("")}</select></label>` : ""}
     <div class="cd-body">
       <div class="c2-hero">
         <div class="c2-ring ${TIER(x.conf || 0)[0]}" style="--v:${ci}" role="img" aria-label="Indice di schierabilità ${ci} su 100"><b>${ci}</b><span>su 100</span></div>
@@ -684,6 +685,7 @@ function openCard(key, opener) {
     </div>`;
   const dlg = $("#card-dlg"); if (!dlg.open) dlg.showModal(); $("#card-x").focus();
   $("#card-x").onclick = () => dlg.close();
+  const cs = $("#cd-st"); if (cs) cs.onchange = () => { const r = ROSA.find(r => r.id === key); if (!r) return; if (cs.value) r.st = cs.value; else delete r.st; saveRosa(); render(); openCard(key, opener); };
   $("#cmp-sel").onchange = ev => { if (ev.target.value) openCompare(key, ev.target.value); };
   if (opener) dlg._opener = opener;
 }
@@ -734,7 +736,7 @@ function openCompare(ka, kb) {
 /* ---------- render ---------- */
 
 function render() {
-  const dm = $("#demo"); if (dm) dm.hidden = MODE !== "top";
+  const dm = $("#demo"); if (dm) dm.hidden = true;
   const list = rosaPlayers().map(p => ({ p, e: evaluate(p) }));
   const best = optimize(list.filter(x => !x.p.missing));
   renderPitch(best); renderBoard(best); renderWhy(best); renderBench(best, list); renderTable(list, best); renderNews(list);
@@ -1278,7 +1280,7 @@ function priceModel(rosters) {
 function renderMarket() {
   const el = $("#mk-out"); if (!el || !DATA) return;
   const mineP = MODE === "top" ? [] : rosaPlayers(ROSA).filter(p => !p.missing);
-  if (!mineP.length) { el.innerHTML = `<p class="muted">Carica il file della tua lega e scegli la tua squadra nella sezione <a href="#rosa">La tua rosa</a>: qui vedrai chi tagliare e chi prendere.</p>`; return; }
+  if (!mineP.length) { el.innerHTML = `<p class="muted">Carica il file della tua lega e scegli la tua squadra in <a href="#formazione">Formazione</a>: qui vedrai chi tagliare e chi prendere.</p>`; return; }
   const rosters = leagueRosters(), taken = new Set(Object.values(rosters).flat().map(p => p.id));
   mineP.forEach(p => taken.add(p.id));
   const free = PL.filter(p => !taken.has(p.id) && (p.pv || 0) > 0).map(p => ({ p, v: seasonVal(p) }));
@@ -1362,7 +1364,7 @@ function teamStrength(players) {
 }
 function renderStandings() {
   const el = $("#cl-out"); if (!el || !DATA) return;
-  if (!LEGA || !LEGA.teams) { el.innerHTML = `<p class="muted">Carica il file della tua lega nella sezione <a href="#rosa">La tua rosa</a> per vedere la classifica prevista.</p>`; return; }
+  if (!LEGA || !LEGA.teams) { el.innerHTML = `<p class="muted">Carica il file della tua lega in <a href="#formazione">Formazione</a> per vedere la classifica prevista.</p>`; return; }
   const rosters = leagueRosters(), T = Object.keys(rosters);
   const todo = (LEGA.cal || []).filter(m => !m.played && T.includes(m.h) && T.includes(m.a));
   const calRounds = [...new Set(todo.map(m => m.lr))].sort((a, b) => a - b).map(r => todo.filter(m => m.lr === r));
@@ -1485,7 +1487,7 @@ function countView(v) { if (seenViews.has(v)) return; seenViews.add(v); hit("sez
 const VIEW_TAB = { regole: "impostazioni", fonti: "impostazioni", altro: "impostazioni" };
 function route() {
   const secs = [...document.querySelectorAll("main > section[data-view]")], views = secs.map(x => x.dataset.view);
-  let v = location.hash.slice(1) || "formazione"; if (v === "altro") v = "impostazioni"; if (!views.includes(v)) v = "formazione";
+  let v = location.hash.slice(1) || "formazione"; if (v === "altro") v = "impostazioni"; if (v === "rosa") v = "formazione"; if (!views.includes(v)) v = "formazione";
   const changed = document.body.dataset.view !== v;
   secs.forEach(x => x.hidden = x.dataset.view !== v);
   document.body.dataset.view = v;
