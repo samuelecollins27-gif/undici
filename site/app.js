@@ -281,27 +281,34 @@ function roleRef(r) {
   const med = k => { const v = rows.map(x => x[k]).sort((a, b) => a - b); return v.length ? v[Math.floor(v.length / 2)] : 0; };
   return CTX.ref[r] = { pts: rows.map(x => x.pts).sort((a, b) => a - b), fm: med("fm"), bo: med("bo"), cs: med("cs"), d: med("d") };
 }
+// Indice assoluto (dal 17/12, scelta di sam): dipende solo dai punti previsti del giocatore, non dagli altri,
+// ed è sulla stessa scala per difensori, centrocampisti e attaccanti (i portieri hanno la loro, si sceglie sempre un portiere).
+// D/C/A: 5,3 punti previsti = 0, 6,15 = 50, 7,0 = 100. P: 3,8 = 0, 4,9 = 50, 6,0 = 100.
+const IDX_SCALE = { P: [3.8, 6.0], X: [5.3, 7.0] };
 function schier(p, e) {
   if (!e.m || e.pp === 0 || p.abs) return 0;
-  const a = roleRef(p.role).pts; if (!a.length) return e.pp;
-  let lo = 0, hi = a.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (a[mid] < e.pts) lo = mid + 1; else hi = mid; }
-  return clamp(lo / a.length, 0.01, 0.99);
+  const [lo, hi] = IDX_SCALE[p.role === "P" ? "P" : "X"];
+  return clamp((e.pts - lo) / (hi - lo), 0.01, 0.99);
 }
-const TIER = c => c >= 0.6 ? ["s", "Schiera"] : c >= 0.4 ? ["v", "Valuta"] : ["p", "Panchina"];
+const TIER_N = { s: "Schiera", v: "In bilico", p: "Panchina" };
+// l'etichetta viene dalla scelta (nell'undici consigliato o no), il numero dice quanto vale
+const TIER = (c, x) => x && x.tier ? [x.tier, TIER_N[x.tier]] : c >= 0.6 ? ["s", "Schiera"] : c >= 0.4 ? ["v", "Valuta"] : ["p", "Panchina"];
 function confidence(best, list) {
-  for (const x of list) { x.conf = schier(x.p, x.e); x.close = null; }
+  const inXI = new Set(best.xi);
+  for (const x of list) { x.conf = schier(x.p, x.e); x.close = null; x.tier = null; }
   // scelta in bilico: l'ultimo dentro e il primo fuori dello stesso ruolo quasi alla pari (meno di 0,2 punti attesi)
   for (const r of ROLES) {
     const k = best.need[r], inn = best.by[r][k - 1], out = best.by[r][k];
     if (inn && out && !out.p.abs && out.e.pp > 0.3 && inn.e.pts - out.e.pts < 0.2) { inn.close = out; out.close = inn; }
   }
+  for (const x of list) x.tier = x.p.abs || !x.e.m ? "p" : x.close ? "v" : inXI.has(x) ? "s" : "p";
   if (best.md !== undefined) {
     const gk = best.xi.find(x => x.p.role === "P"), ds = best.xi.filter(x => x.p.role === "D");
     if (gk && ds.length >= (S.mdMin || 4)) { const top = ds.map(x => x.e.pure).sort((a, b) => b - a).slice(0, 3); const mu = (gk.e.pure + top.reduce((s, v) => s + v, 0)) / 4; best.mdP = 1 - ncdf((6 - mu) / 0.38); }
   }
 }
 const confTxt = c => String(Math.round((c || 0) * 100));
-const tierChip = c => { const [k, l] = TIER(c || 0); return `<span class="tier ${k}">${l}</span>`; };
+const tierChip = (c, x) => { const [k, l] = TIER(c || 0, x); return `<span class="tier ${k}">${l}</span>`; };
 
 /* ---------- rosa ---------- */
 function resolve(entry) {
@@ -642,10 +649,9 @@ function openCard(key, opener) {
   else if (!m) { verdict = "La sua squadra non gioca in questa giornata."; vk = "p"; }
   else if (e.pp < 0.35) { verdict = `Probabilmente non gioca (al ${pct(e.pp)}): tienilo in panchina.`; vk = "p"; }
   else if (x.close) { verdict = `In bilico con ${esc(x.close.p.name)}: sono quasi alla pari, qui decide il tuo istinto.`; vk = "v"; }
-  else if (ci >= 75) { verdict = `Schieralo: è tra i migliori ${RN} della giornata.`; vk = "s"; }
-  else if (ci >= 60) { verdict = `Schieralo: è sopra la media dei ${RN} titolari.`; vk = "s"; }
-  else if (ci >= 40) { verdict = `Valuta: è nella media dei ${RN} titolari${e.pp < 0.7 ? `, e gioca al ${pct(e.pp)}` : ""}.`; vk = "v"; }
-  else { verdict = `Panchina se hai di meglio: è sotto la media dei ${RN} titolari.`; vk = "p"; }
+  else if (best && inXI) { verdict = ci >= 70 ? `Schieralo: è tra i più forti della giornata.` : ci >= 45 ? `Schieralo: è tra i migliori undici della tua rosa.` : `Schieralo, ma è una scelta obbligata: nel suo ruolo non hai di meglio.`; vk = "s"; }
+  else if (best) { verdict = ci >= 50 ? `Panchina: vale, ma nella tua rosa c'è di meglio nel suo ruolo o nel modulo.` : `Panchina: nella tua rosa c'è di meglio.`; vk = "p"; }
+  else { verdict = ci >= 60 ? "Buona scelta per questa giornata." : ci >= 40 ? "Nella media per questa giornata." : "Sotto la media per questa giornata."; vk = ci >= 60 ? "s" : ci >= 40 ? "v" : "p"; }
   // fantavoto previsto se gioca, voce per voce
   const parts = (e.parts || []).filter(([, v]) => Math.abs(v) >= 0.005);
   const maxB = Math.max(0.5, ...parts.slice(1).map(([, v]) => Math.abs(v)));
@@ -666,9 +672,9 @@ function openCard(key, opener) {
     ${ROSA.some(r => r.id === key) ? `<label class="cd-st"><span>Sai qualcosa che le probabili non dicono?</span><select id="cd-st"><option value="">Come da probabili (${pct(p.st ? playProb({ ...p, st: undefined }) : e.pp)})</option>${Object.entries(STATUS).map(([k, v]) => `<option value="${k}"${p.st === k ? " selected" : ""}>${v[1]}</option>`).join("")}</select></label>` : ""}
     <div class="cd-body">
       <div class="c2-hero">
-        <div class="c2-ring ${TIER(x.conf || 0)[0]}" style="--v:${ci}" role="img" aria-label="Indice di schierabilità ${ci} su 100"><b>${ci}</b><span>su 100</span></div>
+        <div class="c2-ring ${TIER(x.conf || 0, x)[0]}" style="--v:${ci}" role="img" aria-label="Indice di schierabilità ${ci} su 100"><b>${ci}</b><span>su 100</span></div>
         <div class="c2-verd"><span class="k">Indice di schierabilità</span><p class="c2-v ${vk}">${verdict}</p>
-          <span class="muted small">${best ? (inXI ? "È nella formazione consigliata." : "Nella formazione consigliata parte dalla panchina.") : ""} ${m && !p.abs ? `Meglio del ${ci}% dei ${RN} titolari di questa giornata.` : ""}</span></div>
+          <span class="muted small">${best ? (inXI ? "È nella formazione consigliata." : "Nella formazione consigliata parte dalla panchina.") : ""} ${m && !p.abs ? `Vale circa ${f1(e.pts)} punti previsti.` : ""}</span></div>
       </div>
       ${fvHtml}
       ${facHtml ? `<h4>Cosa sposta l'indice</h4>${facHtml}` : ""}
@@ -680,7 +686,7 @@ function openCard(key, opener) {
       ${grp("Disciplina", [stat("Ammonizioni", nd(p.amm)), stat("Espulsioni", nd(p.esp)), stat("Diffidato", p.diff ? "Sì" : "No")])}
       <details class="c2-how"><summary>Come si calcola l'indice</summary>
         <p>Per ogni giocatore stimiamo il fantavoto se gioca: voto in pagella previsto (media voto, forma, casa o fuori, partita) più i bonus attesi (gol e assist ogni 90 minuti, rigori, porta imbattuta) meno i malus (cartellini, gol subiti). Chi ha giocato pochi minuti viene avvicinato alla media del suo ruolo, così due gol in uno spezzone non bastano a farne un bomber.</p>
-        <p>Poi teniamo conto di quanto è probabile che giochi: se resta fuori entra un cambio, che di solito vale meno. Il risultato si confronta con tutti i titolari probabili del suo ruolo in Serie A: 50 vuol dire nella media, 80 meglio dell'80% di loro. Da 60 in su schieralo, tra 40 e 60 valuta, sotto 40 panchina.</p></details>
+        <p>Poi teniamo conto di quanto è probabile che giochi: se resta fuori entra un cambio, che di solito vale meno. Il numero dipende solo da questi punti previsti, non dagli altri giocatori, ed è sulla stessa scala per difensori, centrocampisti e attaccanti: 50 vuol dire circa 6,2 punti previsti, 100 almeno 7. Così puoi confrontare anche ruoli diversi quando scegli il modulo. I portieri hanno una scala loro. L'etichetta (Schiera, In bilico, Panchina) dice invece se è nella formazione consigliata per la tua rosa.</p></details>
       <div class="cmp-pick"><label for="cmp-sel">Confronta con un altro giocatore della rosa</label>
         <select id="cmp-sel"><option value="">Scegli…</option>${all.filter(y => y !== x).sort((a, b) => (b.p.role === p.role) - (a.p.role === p.role) || ROLES.indexOf(a.p.role) - ROLES.indexOf(b.p.role) || b.e.pts - a.e.pts).map(y => `<option value="${esc(y.p.key)}">${y.p.role} · ${esc(y.p.name)}</option>`).join("")}</select></div>
     </div>`;
@@ -923,10 +929,10 @@ function renderDuel() {
 function fig(x, best) {
   const p = x.p, c = COLORS[p.team] || ["#0b3d91", "#fff"], m = x.e.m;
   const isC = best.cap && best.cap.x === x, isV = best.vice && best.vice.x === x;
-  return `<button class="fig${SEL === p.key ? " on" : ""}" data-k="${esc(p.key)}" aria-label="${esc(p.name)}, indice ${confTxt(x.conf)} su 100, ${TIER(x.conf)[1]}, gioca al ${pct(x.e.pp)}">
+  return `<button class="fig${SEL === p.key ? " on" : ""}" data-k="${esc(p.key)}" aria-label="${esc(p.name)}, indice ${confTxt(x.conf)} su 100, ${TIER(x.conf, x)[1]}, gioca al ${pct(x.e.pp)}">
     <span class="tm" style="background:${c[0]};color:${c[1]}">${m ? crestImg(p.team) + `<i class="tvs">${m.home ? "vs" : "a"}</i>` + crestImg(m.opp) : esc(p.team)}</span>
     <span class="rl">${p.role}</span>${isC ? '<span class="arm" title="Capitano">C</span>' : isV ? '<span class="arm v" title="Vice">V</span>' : ""}
-    <span class="fr">${face(p)}<span class="pts">${confTxt(x.conf)}</span></span><span class="lab">${tierChip(x.conf)}${x.close ? `<span class="bil" title="In bilico con ${esc(x.close.p.name)}">≈</span>` : ""}</span><span class="nm${p.name.length > 12 ? " xl" : p.name.length > 9 ? " l" : ""}">${absIcon(p)}${esc(p.name)}</span>
+    <span class="fr">${face(p)}<span class="pts">${confTxt(x.conf)}</span></span><span class="lab">${tierChip(x.conf, x)}${x.close ? `<span class="bil" title="In bilico con ${esc(x.close.p.name)}">≈</span>` : ""}</span><span class="nm${p.name.length > 12 ? " xl" : p.name.length > 9 ? " l" : ""}">${absIcon(p)}${esc(p.name)}</span>
     <span class="vs">${m ? "gioca al " + pct(x.e.pp) : "non gioca"}</span></button>`;
 }
 function renderPitch(best) {
@@ -952,7 +958,7 @@ const meter = c => `<span class="mt" aria-hidden="true"><i style="width:${Math.r
 function renderWhy(best) {
   const el = $("#why");
   if (!best) { el.innerHTML = `<h3>La tua formazione</h3><p class="muted">Aggiungi i giocatori della tua rosa e qui vedrai il consiglio per ognuno.</p>`; return; }
-  el.innerHTML = `<h3>La tua formazione</h3><p class="muted small lead">Il numero va da 0 a 100: da 60 in su schieralo, tra 40 e 60 valuta, sotto 40 panchina. Tocca un nome per il perché.</p><ul class="xi">` + best.xi.map(x => {
+  el.innerHTML = `<h3>La tua formazione</h3><p class="muted small lead">Il numero va da 0 a 100 ed è sulla stessa scala per tutti i ruoli (portieri a parte). Tocca un nome per il perché.</p><ul class="xi">` + best.xi.map(x => {
     const p = x.p, e = x.e, m = e.m, d = difficulty(p, e);
     return `<li class="it${SEL === p.key ? " on" : ""}" id="w-${esc(p.key)}" tabindex="0" role="button" aria-label="Scheda di ${esc(p.name)}">
       <span class="rb ${p.role}">${p.role}</span>
@@ -993,7 +999,7 @@ function renderTable(list, best) {
     const n = rows.filter(x => inXI.has(x.p.key)).length;
     return `<section class="rg"><header class="rg-h"><span class="rb ${r}">${r}</span><h3>${ROLE_NAME[r]}</h3><span class="rg-n"><b>${n}</b> in campo su ${rows.length}</span></header><ol class="rl2">` + rows.map(x => {
       const p = x.p, m = x.e.m, [lab, cls] = stLabel(p, x.e), on = inXI.has(p.key), out = !m || p.abs;
-      const [tk] = TIER(x.conf || 0);
+      const [tk] = TIER(x.conf || 0, x);
       return `<li class="pc${on ? " in" : ""}${out ? " out" : ""}" data-k="${esc(p.key)}">
         <span class="pc-f"><span class="pf ph">${esc((p.name || "?")[0])}</span>${face(p, "pf")}</span>
         <span class="pc-main"><b class="pc-n" role="button" tabindex="0">${absIcon(p)}${esc(p.name)}${on ? `<span class="pc-xi">in campo</span>` : ""}</b>
