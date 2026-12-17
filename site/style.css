@@ -1030,3 +1030,46 @@ input,select,textarea{border-radius:10px}
 .top-note[hidden]{display:none}
 .top-note .tn-i{font-size:18px}
 .top-note b{display:block;color:var(--gold)}
+/* Partite: giocatori per squadra, legenda */
+.mx-g{display:block}
+.mx-g .mx-k{display:block;margin:2px 0 4px}
+.mx-tm{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:var(--ink,#e8ecf7);margin:6px 0 4px}
+.mx-tm .crest img{width:16px;height:16px}.mx-tm .tc{width:10px;height:10px}
+.mx-row{display:flex;flex-wrap:wrap;gap:6px}
+.fx-leg{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mute);margin:0 0 10px}
+.fx-leg>span{display:flex;align-items:center;gap:8px}
+.fx-leg .fd{display:inline-flex;gap:3px}
+.pb2.lg{width:46px;margin:0;flex:none}.pb2.lg i{flex:1}
+.mx-tm .crest{width:16px;height:16px}
+/* barra in basso su iPhone: appoggiata sopra la barra home, non sospesa; spazio in fondo per l'ultimo elemento */
+@media(max-width:800px){
+  body{padding-bottom:calc(104px + env(safe-area-inset-bottom))}
+  .tabbar{bottom:max(6px,calc(env(safe-area-inset-bottom) - 10px))}
+  main section[data-view]{padding-bottom:12px}
+}
+/* righe da 4 e 5 su telefono: carte un po' più strette ma non schiacciate */
+@media(max-width:600px){
+  .prow:has(> .fig:nth-child(4)){gap:4px;padding:0 2px}
+  .prow:has(> .fig:nth-child(4)) .fig{flex:0 1 80px}
+  .prow:has(> .fig:nth-child(4)) .fig .face{width:22px;height:22px}
+  .prow:has(> .fig:nth-child(4)) .fig .pts{font-size:24px}
+  .prow:has(> .fig:nth-child(5)){gap:3px;padding:0}
+  .prow:has(> .fig:nth-child(5)) .fig{flex:0 1 68px}
+  .prow:has(> .fig:nth-child(5)) .fig .face{display:none}
+  .prow:has(> .fig:nth-child(5)) .fig .nm{font-size:10.5px;padding:2px 2px}
+  .prow:has(> .fig:nth-child(5)) .fig .tier{font-size:8.5px;padding:0 3px}
+  .prow:has(> .fig:nth-child(5)) .fig .vs{font-size:9.5px}
+}
+.k-m{display:none}
+@media(max-width:600px){.k-m{display:inline;font-weight:400;opacity:.8}}
+/* Sfida: avversario corto su telefono, fantavoto migliore evidente */
+.pl .vsh{display:none}
+@media(max-width:600px){.pl .vl{display:none}.pl .vsh{display:inline}}
+.pr.me .pv.me,.pr.op .pv.op{color:var(--gold);font-weight:900;font-size:18px;text-shadow:0 0 12px var(--gold-glow,rgba(246,200,76,.4))}
+.pr.me .pv.op,.pr.op .pv.me{opacity:.55}
+/* Sfida: barra a tre esiti */
+.duel-bar.d3{gap:2px}
+.duel-bar.d3 div{flex-grow:1;min-width:max-content;padding:0 10px}
+.duel-bar.d3 .w{background:var(--azz);color:#fff}
+.duel-bar.d3 .d{background:#5b6984;color:#fff;justify-content:center}
+.duel-bar.d3 .l{background:var(--red);color:#fff;justify-content:flex-end}

@@ -41,6 +41,8 @@ const nf = (d) => new Intl.NumberFormat("it-IT", { minimumFractionDigits: d, max
 const f1 = n => nf(1).format(n), f2 = n => nf(2).format(n);
 const sgn = n => (n > 0 ? "+" : "") + f2(n);
 const pct = n => Math.round(n * 100) + "%";
+// percentuali che sommano sempre a 100 (metodo del resto maggiore)
+const pct3 = a => { const r = a.map(x => x * 100), f = r.map(Math.floor); let left = 100 - f.reduce((s, x) => s + x, 0); r.map((x, i) => [x - f[i], i]).sort((x, y) => y[0] - x[0]).forEach(([, i]) => { if (left > 0) { f[i]++; left--; } }); return f.map(x => x + "%"); };
 const norm = s => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const short = t => (t || "").slice(0, 3).toUpperCase();
@@ -64,6 +66,8 @@ const bandEV = (mu, sd, bands) => { let ev = 0; for (let i = 0; i < bands.length
 let DATA = null, PL = [], BYID = new Map(), CTX = {};
 let S = Object.assign(structuredClone(DEFAULTS), store.get("ff-settings", {}));
 S.bm = Object.assign({}, DEFAULTS.bm, S.bm || {});
+// impostazioni del modello definitive (sam 17/12): quote e vantaggio casa sempre ai valori di default
+S.odds = true; S.home = null;
 if (S.home === 1.12) S.home = null; // vecchio valore fisso di default: ora si calcola dai dati
 let ROSA = store.get("ff-rosa", null); // [{id,name,team,st?,role?}]
 let OPP = store.get("ff-rosa-opp", []);
@@ -298,7 +302,7 @@ function schier(p, e) {
   const [lo, hi] = IDX_SCALE[p.role === "P" ? "P" : "X"];
   return clamp((e.pts - lo) / (hi - lo), 0.01, 0.99);
 }
-const TIER_N = { s: "Schiera", v: "In bilico", p: "Panchina" };
+const TIER_N = { s: "Schiera", v: "Valuta", p: "Panchina" };
 // l'etichetta viene dalla scelta (nell'undici consigliato o no), il numero dice quanto vale
 const TIER = (c, x) => x && x.tier ? [x.tier, TIER_N[x.tier]] : c >= 0.6 ? ["s", "Schiera"] : c >= 0.4 ? ["v", "Valuta"] : ["p", "Panchina"];
 function confidence(best, list) {
@@ -442,11 +446,11 @@ function renderLeague() {
   const isTop = MODE === "top";
   const tog = `<div class="lg-tog" role="group" aria-label="Quale squadra vedere">${isTop ? `<button type="button" data-m="mine">La mia squadra</button>` : `<label class="lg-sel on"><span class="vh">La tua squadra</span><select id="lega-me">${meOpts}</select></label>`}<button type="button" data-m="top" aria-pressed="${isTop}" class="${isTop ? "on" : ""}">⭐ <span class="lt-l">Squadra della </span><span class="lt-s">giornata</span></button></div>`;
   const files = T.length ? `<div class="lega-files">${fileChip("Rose", LEGA.at)}${fileChip("Classifica", LEGA.stAt)}${fileChip("Calendario", LEGA.calAt)}<label class="lg2-up">Aggiorna i file<input type="file" class="vh lega-file" accept=".xlsx" multiple></label></div>` : "";
-  const ls = $("#lega-set"); if (ls) ls.innerHTML = T.length ? `<b>File della tua lega</b><span>Rose, classifica e calendario scaricati dal sito di Leghe Fantacalcio</span>${files}` : `<b>File della tua lega</b><span>Non ancora caricati: puoi farlo da Formazione.</span>`;
+  const ls = $("#lega-set"); if (ls) ls.innerHTML = T.length ? `<b>File della tua lega</b><span>Rose scaricate dal sito di Leghe Fantacalcio</span>${files}` : `<b>File della tua lega</b><span>Non ancora caricati: puoi farlo da Formazione.</span>`;
   box.innerHTML = T.length ? `${tog}${isTop ? `<p class="lg-top">I migliori undici della giornata in tutta la Serie A. Per i consigli sulla tua rosa scegli "La mia squadra".</p>` : ""}${files}<p class="muted small" id="lega-msg" role="status"></p>`
-    : `<div class="lega-in"><div><b>Hai il file della tua lega?</b><span class="muted small">Sul sito di Leghe Fantacalcio (va bene anche dal browser del telefono, non dall'app) scarica gli Excel di rose, classifica e calendario e caricali qui, anche tutti insieme. Poi scegli la tua squadra, senza password.</span></div>
+    : `<div class="lega-in"><div><b>Hai il file della tua lega?</b><span class="muted small">Sul sito di Leghe Fantacalcio (va bene anche dal browser del telefono, non dall'app) scarica l'Excel delle rose e caricalo qui. Poi scegli la tua squadra, senza password.</span></div>
       ${MODE === "custom" ? `<label>Squadra<select id="lega-me"><option value="__top">⭐ Squadra della giornata</option><option value="__custom" selected>Rosa salvata in questo browser</option></select></label>` : ""}
-      <label class="btn sm">Carica i file di Leghe<input type="file" class="vh lega-file" accept=".xlsx" multiple></label></div><p class="muted small" id="lega-msg" role="status"></p>`;
+      <label class="btn sm">Carica il file delle rose<input type="file" class="vh lega-file" accept=".xlsx" multiple></label></div><p class="muted small" id="lega-msg" role="status"></p>`;
   const sp = $("#sfida-pick");
   if (sp) sp.innerHTML = T.length ? `<label class="lega-in"><span><b>Avversario di giornata</b></span><select id="lega-opp"><option value="">Nessuno</option>${T.filter(t => t !== LEGA.me || MODE !== "lega").map(t => `<option${t === LEGA.opp ? " selected" : ""}>${esc(t)}</option>`).join("")}</select></label>`
     : `<p class="muted">Carica il file della tua lega in <a href="#formazione">Formazione</a> e qui potrai scegliere il tuo avversario.</p>`;
@@ -556,7 +560,7 @@ const loadLeagueFile = (f, msgEl) => loadLeagueFiles([f], msgEl);
 function applyLeagueTeam(which) {
   const t = LEGA[which], names = t ? LEGA.teams[t] : null;
   if (which === "opp") {
-    OPP = names ? matchNames(names).found.map(p => ({ id: p.id, name: p.name, team: p.team })) : []; store.set("ff-rosa-opp", OPP); renderDuel();
+    OPP = names ? matchNames(names).found.map(p => ({ id: p.id, name: p.name, team: p.team })) : []; store.set("ff-rosa-opp", OPP); renderDuel(); renderFixtures();
     $("#opp-msg").textContent = ""; return;
   }
   if (!names) return;
@@ -659,7 +663,7 @@ function openCard(key, opener) {
   if (p.abs) { verdict = `Non schierarlo: è ${ABS[p.abs].toLowerCase()}.`; vk = "p"; }
   else if (!m) { verdict = "La sua squadra non gioca in questa giornata."; vk = "p"; }
   else if (e.pp < 0.35) { verdict = `Probabilmente non gioca (${alP(e.pp)}): tienilo in panchina.`; vk = "p"; }
-  else if (x.close) { verdict = `In bilico con ${esc(x.close.p.name)}: sono quasi alla pari, qui decide il tuo istinto.`; vk = "v"; }
+  else if (x.close) { verdict = `Da valutare: è quasi alla pari con ${esc(x.close.p.name)} per un posto nei tuoi undici, qui decide il tuo istinto.`; vk = "v"; }
   else if (best && inXI) { verdict = ci >= 70 ? `Schieralo: è tra i più forti della giornata.` : ci >= 45 ? `Schieralo: è tra i migliori undici della tua rosa.` : `Schieralo, ma è una scelta obbligata: nel suo ruolo non hai di meglio.`; vk = "s"; }
   else if (best) { verdict = ci >= 50 ? `Panchina: vale, ma nella tua rosa c'è di meglio nel suo ruolo o nel modulo.` : `Panchina: nella tua rosa c'è di meglio.`; vk = "p"; }
   else { verdict = ci >= 60 ? "Buona scelta per questa giornata." : ci >= 40 ? "Nella media per questa giornata." : "Sotto la media per questa giornata."; vk = ci >= 60 ? "s" : ci >= 40 ? "v" : "p"; }
@@ -696,7 +700,7 @@ function openCard(key, opener) {
       ${grp("Disciplina", [stat("Ammonizioni", nd(p.amm)), stat("Espulsioni", nd(p.esp)), stat("Diffidato", p.diff ? "Sì" : "No")])}
       <details class="c2-how"><summary>Come si calcola</summary>
         <p>Per ogni giocatore stimiamo il fantavoto se gioca: voto in pagella previsto (media voto, forma, casa o fuori, partita) più i bonus attesi (gol e assist ogni 90 minuti, rigori, porta imbattuta) meno i malus (cartellini, gol subiti). Chi ha giocato pochi minuti viene avvicinato alla media del suo ruolo, così due gol in uno spezzone non bastano a farne un bomber.</p>
-        <p>Poi teniamo conto di quanto è probabile che giochi: se resta fuori entra un cambio, che di solito vale meno. Il numero sulla figurina è questo fantavoto previsto, già pesato sulla probabilità che giochi: vale per tutti i ruoli, quindi puoi confrontare anche un attaccante con un centrocampista quando scegli il modulo. L'etichetta (Schiera, In bilico, Panchina) dice se è nella formazione consigliata per la tua rosa.</p></details>
+        <p>Poi teniamo conto di quanto è probabile che giochi: se resta fuori entra un cambio, che di solito vale meno. Il numero sulla figurina è questo fantavoto previsto, già pesato sulla probabilità che giochi: vale per tutti i ruoli, quindi puoi confrontare anche un attaccante con un centrocampista quando scegli il modulo. L'etichetta (Schiera, Valuta, Panchina) dice se è nella formazione consigliata per la tua rosa: Valuta vuol dire che è quasi alla pari con un compagno e la scelta è tua. «Gioca al 90%» invece è la probabilità che sia titolare in Serie A.</p></details>
       <div class="cmp-pick"><label for="cmp-sel">Confronta con un altro giocatore della rosa</label>
         <select id="cmp-sel"><option value="">Scegli…</option>${all.filter(y => y !== x).sort((a, b) => (b.p.role === p.role) - (a.p.role === p.role) || ROLES.indexOf(a.p.role) - ROLES.indexOf(b.p.role) || b.e.pts - a.e.pts).map(y => `<option value="${esc(y.p.key)}">${y.p.role} · ${esc(y.p.name)}</option>`).join("")}</select></div>
     </div>`;
@@ -917,18 +921,23 @@ function renderDuel() {
   const a = teamScore(mine) + (venue === "casa" ? (S.fc || 0) : 0), b = teamScore(ob) + (venue === "fuori" ? (S.fc || 0) : 0), SD = 9;
   const pw = ncdf((a - b) / SD);
   const ga = goals(a), gb = goals(b);
+  // esito in gol (vinci, pari, perdi) dalle soglie della lega: punteggi delle due squadre ~ normali indipendenti
+  const out3 = (() => { const sd = SD / Math.SQRT2, st = 0.5, n = Math.ceil(4 * sd / st); let W = 0, D = 0, L = 0, tot = 0; const pd = k => Math.exp(-((k * st) ** 2) / (2 * sd * sd));
+    for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) { const w = pd(i) * pd(j), g1 = goals(a + i * st), g2 = goals(b + j * st); tot += w; if (g1 > g2) W += w; else if (g1 < g2) L += w; else D += w; }
+    return [W / tot, D / tot, L / tot]; })();
+  const P3 = pct3(out3);
   const oppName = LEGA && LEGA.opp ? LEGA.opp : "il tuo avversario";
     teaser(`<span class="k">Sfida di giornata${venue === "casa" && LEGA && LEGA.oppRound ? ", in casa" : venue === "fuori" && LEGA && LEGA.oppRound ? ", fuori casa" : ""}</span>
     <b>Contro ${esc(oppName)}</b>
-    <span class="tz-bar" role="img" aria-label="Vinci ${alP(pw)}"><i style="width:${pw * 100}%"></i></span>
-    <span class="tz-row"><span><b class="tz-n">${pct(pw)}</b> vittoria</span><span class="muted small">${f1(a)} a ${f1(b)} punti previsti</span></span>`);
+    <span class="tz-bar" role="img" aria-label="Vinci ${P3[0]}"><i style="width:${out3[0] * 100}%"></i></span>
+    <span class="tz-row"><span><b class="tz-n">${P3[0]}</b> vittoria · ${P3[1]} pari</span><span class="muted small">${f1(a)} a ${f1(b)} punti previsti</span></span>`);
   const side = (name, best, pts, g) => `<div class="duel-side"><div class="k">${name}</div><div class="duel-num">${f1(pts)}</div><div class="muted small">punti previsti · ${g} gol</div>
     <div class="muted small" style="margin-top:6px">${best.mo} · capitano ${esc(best.cap ? best.cap.x.p.name : "–")}</div>
     <ol class="duel-xi">${best.xi.map(x => `<li><span class="rb ${x.p.role}" style="width:22px;height:22px;font-size:12px">${x.p.role}</span>${absIcon(x.p)}${esc(x.p.name)} <span class="muted small">${x.e.m ? "contro " + esc(short(x.e.m.opp)) + (x.e.m.home ? " in casa" : " fuori") : ""} · ${pct(x.e.pp)}</span></li>`).join("")}</ol></div>`;
   const meN = LEGA && LEGA.me && MODE === "lega" ? LEGA.me : "La tua squadra", opN = LEGA && LEGA.opp ? LEGA.opp : "Avversario";
   el.innerHTML = `<div class="score" aria-label="Risultato previsto ${ga} a ${gb}"><div class="sc-t"><span>${esc(meN)}</span><small>${venue === "casa" ? "in casa" : venue === "fuori" ? "fuori casa" : ""}</small></div><div class="sc-n">${ga}<i>–</i>${gb}</div><div class="sc-t r"><span>${esc(opN)}</span><small>${venue === "fuori" ? "in casa" : venue === "casa" ? "fuori casa" : ""}</small></div></div>
-    <div class="duel-bar" role="img" aria-label="Probabilità di vittoria ${pct(pw)}"><div style="flex:0 1 ${pw * 100}%"><b>${pw < 0.2 ? "" : "Tu "}${pct(pw)}</b></div><div><b>${pw > 0.8 ? "" : "Avversario "}${pct(1 - pw)}</b></div></div>
-    <p class="muted small">Probabilità che il tuo punteggio superi il suo, con entrambe le formazioni consigliate. Il risultato in gol dipende dalle soglie: ${String(S.g1).replace(".", ",")} punti per il primo gol, poi uno ogni ${String(S.gStep).replace(".", ",")}.</p>
+    <div class="duel-bar d3" role="img" aria-label="Vinci ${P3[0]}, pareggio ${P3[1]}, perdi ${P3[2]}"><div class="w" style="flex:${out3[0]} 1 0"><b>Tu ${P3[0]}</b></div><div class="d" style="flex:${out3[1]} 1 0"><b>Pari ${P3[1]}</b></div><div class="l" style="flex:${out3[2]} 1 0"><b>Avv. ${P3[2]}</b></div></div>
+    <p class="muted small">Probabilità di vincere, pareggiare o perdere la sfida in gol, con entrambe le formazioni consigliate. I gol seguono le soglie della lega: ${String(S.g1).replace(".", ",")} punti per il primo gol, poi uno ogni ${String(S.gStep).replace(".", ",")}.</p>
     ${S.fc ? `<label class="lbl" for="venue">Nella sfida di Fantacalcio giochi</label><select id="venue"><option value="casa"${venue === "casa" ? " selected" : ""}>In casa (+${f1(S.fc)} a te)</option><option value="fuori"${venue === "fuori" ? " selected" : ""}>Fuori casa (+${f1(S.fc)} all'avversario)</option><option value="neutro"${venue === "neutro" ? " selected" : ""}>Campo neutro</option></select>` : ""}
     ${pairsHtml(mine, ob, meN, opN, a, b)}`;
   const vs = $("#venue"); if (vs) vs.onchange = () => { store.set("ff-venue", vs.value); renderDuel(); };
@@ -942,7 +951,7 @@ function fig(x, best) {
   return `<button class="fig${SEL === p.key ? " on" : ""}" data-k="${esc(p.key)}" aria-label="${esc(p.name)}, fantavoto previsto ${fvTxt(x)}, ${TIER(x.conf, x)[1]}, gioca ${alP(x.e.pp)}">
     <span class="tm" style="background:${c[0]};color:${c[1]}">${m ? (m.home ? crestImg(p.team) + `<i class="tvs">–</i>` + crestImg(m.opp) : crestImg(m.opp) + `<i class="tvs">–</i>` + crestImg(p.team)) : esc(p.team)}</span>
     <span class="rl">${p.role}</span>${isC ? '<span class="arm" title="Capitano">C</span>' : isV ? '<span class="arm v" title="Vice">V</span>' : ""}
-    <span class="fr">${face(p)}<span class="pts">${fvTxt(x)}</span></span><span class="lab">${tierChip(x.conf, x)}${x.close ? `<span class="bil" title="In bilico con ${esc(x.close.p.name)}">≈</span>` : ""}</span><span class="nm${p.name.length > 12 ? " xl" : p.name.length > 9 ? " l" : ""}">${absIcon(p)}${esc(p.name)}</span>
+    <span class="fr">${face(p)}<span class="pts">${fvTxt(x)}</span></span><span class="lab">${tierChip(x.conf, x)}${x.close ? `<span class="bil" title="Da valutare: quasi alla pari con ${esc(x.close.p.name)}">≈</span>` : ""}</span><span class="nm${p.name.length > 12 ? " xl" : p.name.length > 9 ? " l" : ""}">${absIcon(p)}${esc(p.name)}</span>
     <span class="vs">${m ? "gioca " + alP(x.e.pp) : "non gioca"}</span></button>`;
 }
 function renderPitch(best) {
@@ -962,7 +971,7 @@ function renderBoard(best) {
   el.innerHTML = `
     <div class="big"><div><div class="k">Modulo</div><div class="num">${best.mo}</div></div></div>
     <div><div class="k">Capitano</div><div class="v">${capTxt}<small>${capSub}</small></div></div>
-    <div><div class="k">Mod. difesa</div><div class="v">${S.md ? (mdOn ? (best.mdP != null ? pct(best.mdP) : "–") : "Non attivo") : "Disattivato"}<small>${S.md ? (mdOn ? "che scatti almeno +1" : "serve la difesa a 4 o 5") : "attivalo nelle regole"}</small></div></div>`;
+    <div><div class="k">Mod. difesa<span class="k-m"> · prob. bonus</span></div><div class="v">${S.md ? (mdOn ? (best.mdP != null ? pct(best.mdP) : "–") : "Non attivo") : "Disattivato"}<small>${S.md ? (mdOn ? "che scatti almeno +1" : "serve la difesa a 4 o 5") : "attivalo nelle regole"}</small></div></div>`;
 }
 const meter = c => `<span class="mt" aria-hidden="true"><i style="width:${Math.round(clamp(c || 0, 0, 1) * 100)}%"></i></span>`;
 function renderWhy(best) {
@@ -1043,7 +1052,7 @@ function renderFixtures() {
   const row = (t, xg, p, fav) => { const c = COLORS[t] || ["#0b3d91", "#fff"]; return `<div class="tr${fav ? " fav" : ""}">
       ${crest(t, c)}<b class="tn">${esc(t)}</b>
       <span class="fd" title="${formLbl(t)}" aria-label="${formLbl(t)}">${dots(t)}</span>
-      <span class="tx">${f1(xg)}</span><span class="tp">${pct(p)}</span></div>`; };
+      <span class="tx">${f1(xg)}</span><span class="tp">${p}</span></div>`; };
   const mine = (LAST && LAST.list) || [], inXI = new Set(LAST && LAST.best ? LAST.best.xi.map(x => x.p.key) : []);
   const opp = (typeof OPP !== "undefined" && OPP.length ? rosaPlayers(OPP).filter(p => !p.missing) : []);
   const oppN = LEGA && LEGA.opp ? LEGA.opp : "Avversario";
@@ -1053,20 +1062,22 @@ function renderFixtures() {
     return { my, op };
   };
   const chip = (p, extra, on) => `<button type="button" class="mx-p${on ? " on" : ""}" data-k="${esc(p.key || p.id)}"><span class="rb ${p.role}">${p.role}</span>${esc(p.name)}${extra}</button>`;
-  let html = "", last = "";
+  // giocatori divisi per squadra di Serie A: prima quelli di casa, poi quelli in trasferta
+  const byTeam = (arr, P, ch, f) => [f.home, f.away].map(t => { const a = arr.filter(x => P(x).team === t); return a.length ? `<div class="mx-tm">${crest(t)}<span class="mx-tn">${esc(t)}</span></div><div class="mx-row">${a.map(ch).join("")}</div>` : ""; }).join("");
+  let html = `<p class="fx-leg"><span><span class="fd"><i class="V"></i><i class="N"></i><i class="P"></i></span> Forma: ultime 5 partite, la più recente a destra (verde vinta, grigio pari, rosso persa)</span><span><span class="pb2 lg"><i class="w"></i><i class="d"></i><i class="l"></i></span> Barra: vince la squadra di casa, pareggio, vince quella in trasferta</span></p>`, last = "";
   for (const g of out) {
     const dd = day(g.f.date); if (dd !== last) { html += `<h3 class="fx-day">${esc(dd)}</h3>`; last = dd; }
-    const top = Math.max(g.w, g.l), W = who(g.f.home, g.f.away);
+    const top = Math.max(g.w, g.l), W = who(g.f.home, g.f.away), P = pct3([g.w, g.d, g.l]);
     html += `<article class="mc2">
       <div class="mh"><span class="mtime">${esc(hh(g.f.date))}</span><span class="ml"><span>gol attesi</span><span>vince</span></span></div>
-      ${row(g.f.home, g.lh, g.w, g.w === top && g.w > g.d)}
-      ${row(g.f.away, g.la, g.l, g.l === top && g.l > g.d)}
-      <div class="pb2" role="img" aria-label="Vittoria ${esc(g.f.home)} ${pct(g.w)}, pareggio ${pct(g.d)}, vittoria ${esc(g.f.away)} ${pct(g.l)}"><i class="w" style="width:${g.w * 100}%"></i><i class="d" style="width:${g.d * 100}%"></i><i class="l" style="width:${g.l * 100}%"></i></div>
-      <div class="mf"><span>Pareggio <b>${pct(g.d)}</b></span>${g.odds ? `<span title="Media delle quote dei principali bookmaker">Quote <b>${f2(g.odds.q[0])}</b> <b>${f2(g.odds.q[1])}</b> <b>${f2(g.odds.q[2])}</b></span>` : ""}${W.my.length || W.op.length ? `<button type="button" class="mx-t" aria-expanded="false">${[W.my.length ? `${W.my.length} tuo${W.my.length > 1 ? "i" : ""}` : "", W.op.length ? `${W.op.length} dell'avversario` : ""].filter(Boolean).join(" · ")}</button>` : ""}</div>
-      ${W.my.length || W.op.length ? `<div class="mx" hidden>${W.my.length ? `<div class="mx-g"><span class="mx-k">I tuoi</span>${W.my.map(x => chip(x.p, ` <b>${fvTxt(x)}</b>`, inXI.has(x.p.key))).join("")}</div>` : ""}${W.op.length ? `<div class="mx-g"><span class="mx-k">${esc(oppN)}</span>${W.op.map(p => chip(p, "", false)).join("")}</div>` : ""}</div>` : ""}
+      ${row(g.f.home, g.lh, P[0], g.w === top && g.w > g.d)}
+      ${row(g.f.away, g.la, P[2], g.l === top && g.l > g.d)}
+      <div class="pb2" role="img" aria-label="Vittoria ${esc(g.f.home)} ${P[0]}, pareggio ${P[1]}, vittoria ${esc(g.f.away)} ${P[2]}"><i class="w" style="width:${g.w * 100}%"></i><i class="d" style="width:${g.d * 100}%"></i><i class="l" style="width:${g.l * 100}%"></i></div>
+      <div class="mf"><span>Pareggio <b>${P[1]}</b></span>${g.odds ? `<span title="Media delle quote dei principali bookmaker">Quote <b>${f2(g.odds.q[0])}</b> <b>${f2(g.odds.q[1])}</b> <b>${f2(g.odds.q[2])}</b></span>` : ""}${W.my.length || W.op.length ? `<button type="button" class="mx-t" aria-expanded="false">${[W.my.length ? `${W.my.length} tuo${W.my.length > 1 ? "i" : ""}` : "", W.op.length ? `${W.op.length} dell'avversario` : ""].filter(Boolean).join(" · ")}</button>` : ""}</div>
+      ${W.my.length || W.op.length ? `<div class="mx" hidden>${W.my.length ? `<div class="mx-g"><span class="mx-k">I tuoi</span>${byTeam(W.my, x => x.p, x => chip(x.p, ` <b>${fvTxt(x)}</b>`, inXI.has(x.p.key)), g.f)}</div>` : ""}${W.op.length ? `<div class="mx-g"><span class="mx-k">${esc(oppN)}</span>${byTeam(W.op, p => p, p => chip(p, "", false), g.f)}</div>` : ""}</div>` : ""}
     </article>`;
   }
-  $("#fx").innerHTML = html || `<p class="muted">Nessuna partita trovata per la prossima giornata.</p>`;
+  $("#fx").innerHTML = out.length ? html : `<p class="muted">Nessuna partita trovata per la prossima giornata.</p>`;
 }
 
 function renderSources() {
@@ -1545,7 +1556,7 @@ function renderCountdown() {
 }
 function pairsHtml(mine, ob, meN, opN, a, b) {
   const capOf = (best, x) => best.cap && best.cap.x === x ? ` <span class="cap">C</span>` : "";
-  const cell = (best, x, side) => x ? `<button type="button" class="pl ${side}" data-k="${esc(x.p.key || x.p.id)}"><b>${absIcon(x.p)}${esc(x.p.name)}${capOf(best, x)}</b><small>${x.e.m ? esc(vsTxt(x.e.m)) : "non gioca"}${x.e.pp < 0.75 ? " · " + pct(x.e.pp) : ""}</small></button>` : `<span class="pl ${side} none">–</span>`;
+  const cell = (best, x, side) => x ? `<button type="button" class="pl ${side}" data-k="${esc(x.p.key || x.p.id)}"><b>${absIcon(x.p)}${esc(x.p.name)}${capOf(best, x)}</b><small><span class="vl">${x.e.m ? esc(vsTxt(x.e.m)) : "non gioca"}</span><span class="vsh">${x.e.m ? `vs ${esc(x.e.m.opp)} (${x.e.m.home ? "C" : "T"})` : "non gioca"}</span>${x.e.pp < 0.75 ? " · " + pct(x.e.pp) : ""}</small></button>` : `<span class="pl ${side} none">–</span>`;
   let rows = "", win = 0, tot = 0;
   for (const r of ROLES) {
     const A = mine.xi.filter(x => x.p.role === r).sort((x, y) => y.e.pts - x.e.pts), B = ob.xi.filter(x => x.p.role === r).sort((x, y) => y.e.pts - x.e.pts);
