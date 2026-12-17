@@ -188,7 +188,8 @@ function evaluate(p) {
   pure += 0.8 * (xG - gpm) + 0.3 * (xA - apm);
   const parts = [["Voto", pure]];
   parts.push(["Gol", xG * bm.gol], ["Assist", xA * bm.ass]);
-  const amm = ((p.amm || 0) + b.amm * K) / (pv + K), espR = ((p.esp || 0) + 0.01 * K) / (pv + K);
+  const KC = 10; // cartellini: con poche presenze due gialli pesavano troppo
+  const amm = ((p.amm || 0) + b.amm * KC) / (pv + KC), espR = ((p.esp || 0) + 0.01 * KC) / (pv + KC);
   parts.push(["Cartellini", amm * bm.amm + espR * bm.esp]);
   if (p.rigT) { const miss = ((p.rigT - (p.rigS || 0)) + 0) / (pv + K); if (miss > 0) parts.push(["Rigori sbagliati", miss * bm.rigSb]); }
   if (p.role === "P") {
