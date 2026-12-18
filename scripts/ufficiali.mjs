@@ -16,3 +16,10 @@ if (n) {
   d.sources.official = { ok: true, name: "ESPN", url: "https://www.espn.com/soccer/", note: `formazioni ufficiali di ${Object.keys(off).length} squadre`, at: new Date().toISOString() };
 }
 await fs.writeFile(OUT, JSON.stringify(d));
+// blocco della giornata per l'app (lockRound): solo prima del calcio d'inizio della prima partita, poi mai più
+const first = Math.min(...(d.fixtures || []).filter(f => f.round === d.round).map(f => Date.parse(f.date)).filter(Boolean));
+if (Number.isFinite(first) && Date.now() < first) {
+  await fs.mkdir("site/data/lock", { recursive: true });
+  await fs.writeFile(`site/data/lock/${d.round}.json`, JSON.stringify(d));
+  console.log("blocco giornata aggiornato:", d.round);
+}

@@ -512,6 +512,9 @@ async function main() {
   if (first && now.getTime() < first) {
     await fs.mkdir("site/data/snap", { recursive: true });
     await fs.writeFile(`site/data/snap/${out.round}.json`, JSON.stringify(out));
+    // blocco della giornata per l'app (lockRound): stato più fresco prima del via; a giornata iniziata non si tocca più
+    await fs.mkdir("site/data/lock", { recursive: true });
+    await fs.writeFile(`site/data/lock/${out.round}.json`, JSON.stringify(out));
     const idx = "site/data/snap/index.json"; let li = []; try { li = JSON.parse(await fs.readFile(idx, "utf8")); } catch (e) { }
     if (!li.includes(out.round)) { li.push(out.round); li.sort((a, b) => a - b); await fs.writeFile(idx, JSON.stringify(li)); }
   }
