@@ -1,0 +1,7 @@
+name: tmp-feed
+on: workflow_dispatch
+jobs:
+  f:
+    runs-on: ubuntu-latest
+    steps:
+      - run: curl -sL https://fixturedownload.com/feed/json/serie-a-2026 | python3 -c "import json,sys;[print('FX',m['RoundNumber'],m['HomeTeam'],'|',m['AwayTeam']) for m in json.load(sys.stdin)]"
