@@ -1257,6 +1257,7 @@ async function start() {
     const r = await fetch("data/data.json", { cache: "no-cache" });
     if (!r.ok) throw new Error("HTTP " + r.status);
     DATA = await r.json();
+    if (r.headers.get("x-undici-cache")) setTimeout(refreshData, 2500); // rete lenta: mostrati i dati salvati, si aggiornano appena arrivano
   } catch (e) {
     $("#subtitle").textContent = "Non riesco a caricare i dati (" + e.message + "). Ricarica la pagina tra poco.";
     return;
@@ -1269,7 +1270,7 @@ async function start() {
   for (const r of [...ROSA, ...OPP]) { const p = resolve(r); if (p && p.id !== r.id) { r.id = p.id; r.name = p.name; } }
   store.set("ff-rosa-opp", OPP);
   saveRosa();
-  try { const r = await fetch("data/storico.json", { cache: "no-cache" }); if (r.ok) VOTES = await r.json(); } catch (e) { }
+  try { const r = await Promise.race([fetch("data/storico.json", { cache: "no-cache" }), new Promise((_, no) => setTimeout(() => no(), 4000))]); if (r.ok) VOTES = await r.json(); } catch (e) { }
   for (const r in VOTES) for (const k in VOTES[r]) if (VOTES[r][k][0] >= 50) delete VOTES[r][k]; // 55 = senza voto
   buildContext(); if (MODE === "top") ROSA = topRoster(); renderHeader(); renderSettings(); renderFixtures(); renderSources(); bind(); bindMarket(); renderLeague(); autoOpponent(); render(); renderHistory(); renderVerify();
 }
@@ -1980,5 +1981,19 @@ function simSeason(rosters, rounds, N) {
     }
   });
   return out;
+}
+
+/* dati salvati mostrati per lentezza della rete: appena arrivano quelli nuovi si ridisegna */
+async function refreshData(n = 0) {
+  try {
+    const r = await fetch("data/data.json?f=" + Date.now(), { cache: "no-store" });
+    if (!r.ok) throw 0;
+    const d = await r.json();
+    if (!d || d.updated === DATA.updated) return;
+    DATA = d; PL = DATA.players.filter(p => ROLES.includes(p.role)); BYID = new Map(PL.map(p => [p.id, p]));
+    for (const x of [...ROSA, ...OPP]) { const p = resolve(x); if (p && p.id !== x.id) { x.id = p.id; x.name = p.name; } }
+    VREF = null; SIMC = { key: "" };
+    buildContext(); if (MODE === "top") ROSA = topRoster(); renderHeader(); renderFixtures(); renderSources(); render();
+  } catch (e) { if (n < 3) setTimeout(() => refreshData(n + 1), 5000 * (n + 1)); }
 }
 }
