@@ -1260,7 +1260,10 @@ async function start() {
     const r = await fetch("data/data.json", { cache: "no-cache" });
     if (!r.ok) throw new Error("HTTP " + r.status);
     DATA = await r.json();
-    if (r.headers.get("x-undici-cache")) setTimeout(refreshData, 2500); // rete lenta: mostrati i dati salvati, si aggiornano appena arrivano
+    if (r.headers.get("x-undici-cache")) setTimeout(refreshData, 2500);
+    // giornata iniziata: si mostra la formazione consigliata com'era al calcio d'inizio (dati in data/lock/<giornata>.json),
+    // così le ufficiali delle partite dopo o un aggiornamento notturno non la cambiano. Risultati e calendario restano quelli nuovi.
+    DATA = await lockRound(DATA); // rete lenta: mostrati i dati salvati, si aggiornano appena arrivano
   } catch (e) {
     $("#subtitle").textContent = "Non riesco a caricare i dati (" + e.message + "). Ricarica la pagina tra poco.";
     return;
@@ -1991,8 +1994,8 @@ async function refreshData(n = 0) {
   try {
     const r = await fetch("data/data.json?f=" + Date.now(), { cache: "no-store" });
     if (!r.ok) throw 0;
-    const d = await r.json();
-    if (!d || d.updated === DATA.updated) return;
+    let d = await r.json(); d = await lockRound(d);
+    if (!d || (d.updated === DATA.updated && d.checked === DATA.checked)) return;
     DATA = d; PL = DATA.players.filter(p => ROLES.includes(p.role)); BYID = new Map(PL.map(p => [p.id, p]));
     for (const x of [...ROSA, ...OPP]) { const p = resolve(x); if (p && p.id !== x.id) { x.id = p.id; x.name = p.name; } }
     VREF = null; SIMC = { key: "" };
@@ -2070,5 +2073,15 @@ function optimizeB(list) {
     x.e.pts = x.e.fv * x.e.pp + (alt - DEP) * (1 - x.e.pp); x.e.subV = alt;
   }
   return optimize(list);
+}
+
+async function lockRound(live) {
+  try {
+    const first = Math.min(...live.fixtures.filter(f => f.round === live.round).map(f => Date.parse(f.date)).filter(Boolean));
+    if (!(Date.now() >= first)) return live;
+    const r = await fetch(`data/lock/${live.round}.json`, { cache: "no-cache" }); if (!r.ok) return live;
+    const L = await r.json(); if (!L || L.round !== live.round || !Array.isArray(L.players)) return live;
+    return { ...L, fixtures: live.fixtures, sources: live.sources, checked: live.checked, locked: true };
+  } catch (e) { return live; }
 }
 }
