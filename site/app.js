@@ -1654,10 +1654,10 @@ $("#fx")?.addEventListener("click", e => {
 document.body.classList.remove("loading");
 /* ---------- età dei dati e novità dall'ultima volta ---------- */
 function dataAge() {
-  const t = Date.parse(DATA.updated); if (!t) return "";
+  const t = Math.max(Date.parse(DATA.updated) || 0, Date.parse(DATA.checked) || 0); if (!t) return ""; // checked = ultimo controllo delle formazioni ufficiali
   const m = Math.max(0, Math.round((Date.now() - t) / 6e4));
   const txt = m < 60 ? `${m} min fa` : m < 1440 ? `${Math.round(m / 60)} h fa` : `${Math.round(m / 1440)} g fa`;
-  return `<span class="cd-upd${m > 1440 ? " old" : ""}" title="Ultimo aggiornamento di probabili e statistiche">dati di ${txt}</span>`;
+  return `<span class="cd-upd${m > 1440 ? " old" : ""}" title="Ultimo controllo di probabili, formazioni ufficiali e statistiche">aggiornato ${txt}</span>`;
 }
 function renderNews(list) {
   const el = $("#news"); if (!el) return;
