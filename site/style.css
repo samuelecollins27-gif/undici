@@ -1093,3 +1093,15 @@ input,select,textarea{border-radius:10px}
 body.tb-hide .tabbar{transform:translateY(140%);opacity:0;pointer-events:none}
 .lgs .lgs-in{flex:1;min-width:0;font:700 16px Figtree,system-ui,sans-serif;color:var(--ink,#e8ecf7);background:rgba(255,255,255,.06);border:1px solid color-mix(in srgb,var(--gold) 55%,transparent);border-radius:8px;padding:6px 8px}
 .lgs .lgs-ok{color:#1a1300;background:var(--gold);font-weight:800}
+/* squadra da screenshot */
+.lgs-add{display:flex;flex-wrap:wrap;gap:4px 14px}
+.shot{margin-top:10px;padding:12px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid rgba(246,200,76,.3);display:flex;flex-direction:column;gap:8px}
+.shot label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--mute)}
+.shot input{font:600 16px Figtree,system-ui,sans-serif;color:var(--ink,#e8ecf7);background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:8px;padding:7px 9px}
+.shot-r{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+.shot-r .rb{width:22px;height:22px;font-size:11px}
+.shot-n{font:800 13px var(--disp);color:#ff8a95;min-width:34px}.shot-n.ok{color:#3ddc84}
+.shot-p{all:unset;cursor:pointer;font-size:13px;font-weight:600;padding:3px 9px;border-radius:99px;background:rgba(255,255,255,.07)}
+.shot-p small{color:var(--mute);font-weight:500}
+.shot-p:focus-visible{outline:2px solid var(--gold)}
+.shot-act{display:flex;gap:14px;align-items:center}

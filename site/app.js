@@ -527,7 +527,7 @@ async function loadLeagueFiles(files, msgEl) {
   let R = null, ST = null, CAL = null, TITLE = "", FNAME = "";
   for (const f of files) {
     try {
-      const rows = await readXlsx(f);
+      const rows = f.rows || await readXlsx(f);
       // nome della lega: Leghe lo scrive in cima a classifica e calendario ("Classifica <nome>"); altrimenti dal nome del file
       for (const r of rows.slice(0, 3)) { const m = String((r || []).find(v => v) || "").match(/^(?:classifica|calendario|rose)\s+(.+)$/i); if (m && !TITLE) TITLE = m[1].trim(); }
       const fn = f.name.replace(/\.xlsx$/i, "").replace(/[_-]+/g, " ").replace(/\b(rose|rosa|classifica|calendario|export|lega|\(\d+\))\b/gi, "").replace(/\s+/g, " ").trim();
@@ -1741,7 +1741,9 @@ function leaguesHtml() {
   return `<div class="lgs"><b>Le tue leghe</b><span>Ogni lega ha i suoi file e le sue regole, salvati su questo dispositivo.</span>
     <ul>${LEGHE.map(l => `<li class="${l.id === LEGA_ID ? "on" : ""}"><button type="button" class="lgs-pick" data-id="${esc(l.id)}" aria-pressed="${l.id === LEGA_ID}">${esc(lgName(l))}</button>
 ${many ? `<button type="button" class="lgs-del" data-id="${esc(l.id)}" aria-label="Togli ${esc(lgName(l))}">Togli</button>` : ""}</li>`).join("")}</ul>
-    <label class="lg2-up">+ Aggiungi un'altra lega<input type="file" class="vh lega-file lega-new" accept=".xlsx" multiple></label></div>`;
+    <div class="lgs-add"><label class="lg2-up">+ Aggiungi un'altra lega<input type="file" class="vh lega-file lega-new" accept=".xlsx" multiple></label>
+    <label class="lg2-up">📷 Aggiungi da screenshot<input type="file" class="vh shot-in" accept="image/*" multiple></label></div>
+    <div id="shot-box" hidden></div></div>`;
 }
 $("#lega-set")?.addEventListener("click", e => {
   const b = e.target.closest("button[data-id]"); if (!b) return;
@@ -1775,4 +1777,110 @@ const _rl = renderLeague; renderLeague = function () { _rl(); rulesFor(); };
   addEventListener("scroll", () => { const y = scrollY, d = y - y0; if (Math.abs(d) < 8) return; document.body.classList.toggle("tb-hide", d > 0 && y > 120 && y + innerHeight < document.documentElement.scrollHeight - 40); y0 = y; }, { passive: true });
   addEventListener("hashchange", () => document.body.classList.remove("tb-hide"));
 }
+
+/* ---------- squadra da screenshot: il testo si legge sul telefono (Tesseract, file nel sito), niente viene inviato ---------- */
+let OCR = null, SHOT = null;
+function loadScript(src) { return new Promise((ok, ko) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => ko(new Error("non riesco a caricare " + src)); document.head.appendChild(s); }); }
+async function ocrWorker(msg) {
+  if (OCR) return OCR;
+  msg("Preparo la lettura delle immagini (solo la prima volta, circa 6 MB)…");
+  if (!window.Tesseract) await loadScript("vendor/ocr/tesseract.min.js");
+  const base = new URL("vendor/ocr/", location.href).href;
+  OCR = await Tesseract.createWorker("eng", 1, { workerPath: base + "worker.min.js", corePath: base + "core", langPath: base + "lang", gzip: true });
+  return OCR;
+}
+// immagine pronta per la lettura: ingrandita, in grigi, testo scuro su fondo chiaro
+async function prepImage(file) {
+  const bmp = await createImageBitmap(file);
+  const k = Math.min(2, 2400 / Math.max(bmp.width, bmp.height)) || 1;
+  const c = document.createElement("canvas"); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  const g = c.getContext("2d"); g.drawImage(bmp, 0, 0, c.width, c.height);
+  const d = g.getImageData(0, 0, c.width, c.height), a = d.data; let sum = 0;
+  for (let i = 0; i < a.length; i += 4) { const y = 0.299 * a[i] + 0.587 * a[i + 1] + 0.114 * a[i + 2]; a[i] = y; sum += y; }
+  const dark = sum / (a.length / 4) < 128;
+  for (let i = 0; i < a.length; i += 4) { let y = a[i]; if (dark) y = 255 - y; y = Math.max(0, Math.min(255, (y - 128) * 1.6 + 128)); a[i] = a[i + 1] = a[i + 2] = y; }
+  g.putImageData(d, 0, 0);
+  return c;
+}
+const lev = (a, b) => { if (Math.abs(a.length - b.length) > 2) return 9; const m = []; for (let i = 0; i <= a.length; i++) { m[i] = [i]; for (let j = 1; j <= b.length; j++) m[i][j] = i ? Math.min(m[i - 1][j] + 1, m[i][j - 1] + 1, m[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)) : j; } return m[a.length][b.length]; };
+// trova i giocatori di Serie A nel testo letto: nome intero, poi cognome con un errore di lettura al massimo; la squadra sotto il nome scioglie i doppioni
+function shotMatch(text) {
+  const lines = text.split(/\n+/).map(l => ({ raw: l, n: " " + norm(l) + " " })).filter(l => l.n.trim());
+  const teams = Object.keys(DATA.teams || {}).map(t => [t, norm(t)]);
+  const teamNear = i => { for (const k of [i, i + 1, i + 2]) { const l = lines[k]; if (!l) continue; const t = teams.find(([, n]) => l.n.includes(" " + n + " ")); if (t) return t[0]; } return null; };
+  const byName = PL.map(p => ({ p, n: norm(p.name), sur: norm(p.name).split(" ").filter(w => w.length > 2)[0] || norm(p.name) }));
+  const found = new Map();
+  lines.forEach((l, i) => {
+    const words = l.n.trim().split(" ");
+    let cand = byName.filter(x => l.n.includes(" " + x.n + " "));
+    const tm = teamNear(i);
+    // con un errore di lettura vale solo se sotto c'è la sua squadra
+    if (!cand.length && tm) cand = byName.filter(x => x.p.team === tm && x.sur.length >= 5 && words.some(w => w.length >= 4 && lev(w, x.sur) <= 1));
+    if (!cand.length) return;
+    const best = Math.max(...cand.map(x => x.n.length)); cand = cand.filter(x => x.n.length >= best - 2);
+    if (tm && cand.some(x => x.p.team === tm)) cand = cand.filter(x => x.p.team === tm);
+    if (cand.length > 1) cand.sort((a, b) => (b.p.pv || 0) - (a.p.pv || 0));
+    const p = cand[0].p; if (!found.has(p.id)) found.set(p.id, p);
+  });
+  // nome della squadra e della lega dall'intestazione della pagina di Leghe
+  const at = re => lines.findIndex(l => re.test(l.raw));
+  const iCr = at(/credit/i), iDet = at(/dettaglio\s+squadra/i);
+  const clean = s => String(s || "").replace(/[^\p{L}\p{N} '.&-]/gu, " ").replace(/\s+\d+\s*$/, "").replace(/\s+/g, " ").trim().replace(/^(?:[^\p{L}\p{N}]+|\p{Ll}\s+(?=\p{Lu}))/u, "");
+  const team = iCr > 0 ? clean(lines[iCr - 1].raw) : "", league = iDet > 0 ? clean(lines[iDet - 1].raw) : "";
+  return { players: [...found.values()], team, league };
+}
+async function readShots(files) {
+  const box = $("#shot-box"); box.hidden = false;
+  const msg = t => { box.innerHTML = `<p class="muted small" role="status">${esc(t)}</p>`; };
+  try {
+    const w = await ocrWorker(msg);
+    const acc = SHOT && SHOT.players ? SHOT : { players: [], team: "", league: "" };
+    let n = 0;
+    for (const f of files) {
+      msg(`Leggo lo screenshot ${++n} di ${files.length}…`);
+      const r = await w.recognize(await prepImage(f));
+      const m = shotMatch(r.data.text);
+      for (const p of m.players) if (!acc.players.some(x => x.id === p.id)) acc.players.push(p);
+      acc.team ||= m.team; acc.league ||= m.league;
+    }
+    SHOT = acc; renderShot();
+  } catch (e) { msg("Non sono riuscito a leggere le immagini: " + e.message); }
+}
+function renderShot() {
+  const box = $("#shot-box"); if (!box || !SHOT) return;
+  const need = { P: 3, D: 8, C: 8, A: 6 };
+  const by = r => SHOT.players.filter(p => p.role === r);
+  box.hidden = false;
+  box.innerHTML = `<div class="shot">
+    <b>Controlla la squadra letta dagli screenshot</b>
+    <label>Squadra<input id="shot-team" type="text" maxlength="40" value="${esc(SHOT.team)}" placeholder="Nome della squadra"></label>
+    <label>Lega<input id="shot-league" type="text" maxlength="40" value="${esc(SHOT.league)}" placeholder="Nome della lega"></label>
+    ${ROLES.map(r => `<div class="shot-r"><span class="rb ${r}">${r}</span><span class="shot-n${by(r).length === need[r] ? " ok" : ""}">${by(r).length}/${need[r]}</span>${by(r).map(p => `<button type="button" class="shot-p" data-id="${esc(p.id)}" aria-label="Togli ${esc(p.name)}">${esc(p.name)} <small>${esc(short(p.team))}</small> ×</button>`).join("")}</div>`).join("")}
+    <label>Manca qualcuno?<input id="shot-add" type="text" list="shot-dl" placeholder="Scrivi il cognome e sceglilo"></label>
+    <datalist id="shot-dl">${PL.map(p => `<option value="${esc(p.name)} (${esc(p.team)})">`).join("")}</datalist>
+    <p class="muted small">Puoi aggiungere altri screenshot della stessa squadra con "📷 Aggiungi da screenshot".</p>
+    <div class="shot-act"><button type="button" class="btn sm" id="shot-ok"${SHOT.players.length ? "" : " disabled"}>Crea la squadra</button><button type="button" class="lg2-up" id="shot-no">Annulla</button></div>
+  </div>`;
+}
+$("#lega-set")?.addEventListener("change", e => {
+  if (e.target.classList.contains("shot-in")) { const fs = [...e.target.files]; e.target.value = ""; if (fs.length) readShots(fs); return; }
+  if (e.target.id === "shot-add") {
+    const v = e.target.value, p = PL.find(p => `${p.name} (${p.team})` === v);
+    if (p && SHOT && !SHOT.players.some(x => x.id === p.id)) { SHOT.players.push(p); renderShot(); $("#shot-add")?.focus(); }
+  }
+  if (e.target.id === "shot-team" && SHOT) SHOT.team = e.target.value;
+  if (e.target.id === "shot-league" && SHOT) SHOT.league = e.target.value;
+});
+$("#lega-set")?.addEventListener("click", e => {
+  const x = e.target.closest(".shot-p"); if (x && SHOT) { SHOT.players = SHOT.players.filter(p => String(p.id) !== x.dataset.id); renderShot(); return; }
+  if (e.target.id === "shot-no") { SHOT = null; $("#shot-box").hidden = true; return; }
+  if (e.target.id === "shot-ok" && SHOT) {
+    const team = ($("#shot-team").value || "").trim() || "Squadra da screenshot", league = ($("#shot-league").value || "").trim();
+    const ps = ROLES.flatMap(r => SHOT.players.filter(p => p.role === r));
+    // stesso formato del file rose di Leghe: si riusa tutto il caricamento delle leghe
+    const rows = [[`Rose ${league || team}`], [], [team, "costo"], ...ps.map(p => [p.name, 1]), ["totale", ps.length]];
+    SHOT = null; $("#shot-box").hidden = true;
+    NEW_LEAGUE = true; loadLeagueFiles([{ name: `${league || team}.xlsx`, rows }]);
+  }
+});
 }
