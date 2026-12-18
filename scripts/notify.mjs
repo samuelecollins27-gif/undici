@@ -1,4 +1,5 @@
-// Manda un messaggio Telegram quando cambiano le probabili dei giocatori della tua rosa.
+// Manda un messaggio Telegram solo quando un giocatore della tua rosa si infortuna o torna dall'infortunio
+// (il promemoria con la formazione del giorno della prima partita è in promemoria.mjs).
 // Rosa: config/rosa.txt (un giocatore per riga, anche copiato dall'app).
 // Token: secret TELEGRAM_TOKEN. Chat: secret TELEGRAM_CHAT_ID, oppure config/telegram-chat.txt,
 // oppure la prima chat che ha scritto al bot (salvata in config/telegram-chat.txt).
@@ -25,18 +26,8 @@ if (!chat) {
     process.exit(0);
   }
   chat = String(c.id); await fs.mkdir("config", { recursive: true }); await fs.writeFile("config/telegram-chat.txt", chat + "\n");
-  await api("sendMessage", { chat_id: chat, text: "Undici collegato: ti scrivo quando cambiano le probabili dei tuoi giocatori." });
+  await api("sendMessage", { chat_id: chat, text: "Undici collegato: ti scrivo quando un tuo giocatore si infortuna o rientra, e il giorno della prima partita con la formazione." });
   log("chat salvata");
-}
-
-// fonti dati che falliscono per 2 aggiornamenti di fila: un solo avviso, quando il contatore arriva a 2
-{
-  const NAMES = { fixtures: "calendario e risultati", stats: "voti e statistiche", xg: "expected goals", kp: "occasioni create", odds: "quote", lineups: "probabili Fantacalcio.it", lineups2: "probabili Gazzetta", lineups3: "probabili Sky", votes: "voti delle giornate", official: "formazioni ufficiali" };
-  const bad = Object.entries(now.sources || {}).filter(([k, s]) => s && s.failCount === 2 && ((prev.sources || {})[k] || {}).failCount !== 2);
-  if (bad.length) {
-    await api("sendMessage", { chat_id: chat, text: `⚠️ Undici: ${bad.map(([k]) => NAMES[k] || k).join(", ")} non ${bad.length > 1 ? "rispondono" : "risponde"} da 2 aggiornamenti di fila. Il sito usa i dati precedenti.` });
-    log("avviso fonti:", bad.map(([k]) => k).join(", "));
-  }
 }
 
 const rosaTxt = await read("config/rosa.txt", "");
@@ -58,26 +49,17 @@ for (const line of rosaTxt.split(/\n+/).filter(l => !l.startsWith("#"))) {
   if (p) mine.push(p); else log("non trovato in rosa:", line.trim());
 }
 
-const STATE = p => p.abs === "inf" ? "infortunato" : p.abs === "squ" ? "squalificato" : p.lineup === "tit" ? "titolare" : p.lineup === "dub" ? "in ballottaggio" : p.lineup === "pan" ? "in panchina" : p.lineup === "out" ? "fuori dai convocati" : null;
-const RANK = { titolare: 3, "in ballottaggio": 2, "in panchina": 1, "fuori dai convocati": 0, infortunato: 0, squalificato: 0 };
+// confronto valido solo se le probabili (dove sono elencati gli infortunati) sono state lette sia prima sia ora
+if (!(now.sources?.lineups?.ok && prev.sources?.lineups?.ok)) { log("probabili non lette in uno dei due aggiornamenti: salto"); process.exit(0); }
 const prevBy = new Map((prev.players || []).map(p => [p.id, p]));
-const sameRound = prev.round === now.round;
 const lines = [];
 for (const p of mine) {
-  const a = prevBy.get(p.id); const s1 = a && STATE(a), s2 = STATE(p);
-  if (!s2) continue;
-  const pa = a?.titP != null ? Math.round(a.titP * 100) : null, pb = p.titP != null ? Math.round(p.titP * 100) : null;
-  const worse = sameRound && s1 && s1 !== s2 && RANK[s2] < RANK[s1];
-  const better = sameRound && s1 && s1 !== s2 && RANK[s2] > RANK[s1];
-  const drop = sameRound && pa != null && pb != null && pa - pb >= 20;
-  if (worse || drop) lines.push(`⚠️ ${p.name} (${p.team}): ${s1}${pa != null ? " " + pa + "%" : ""} → ${s2}${pb != null ? " " + pb + "%" : ""}`);
-  else if (better) lines.push(`✅ ${p.name} (${p.team}): ${s1} → ${s2}${pb != null ? " " + pb + "%" : ""}`);
+  const a = prevBy.get(p.id); if (!a) continue;
+  const was = a.abs === "inf", is = p.abs === "inf";
+  if (!was && is) lines.push(`🚑 ${p.name} (${p.team}) è infortunato`);
+  else if (was && !is) lines.push(`✅ ${p.name} (${p.team}) è tornato dall'infortunio${p.lineup === "tit" ? ", probabile titolare" : p.lineup === "dub" ? ", in ballottaggio" : p.lineup === "pan" ? ", per ora in panchina" : ""}`);
 }
-if (!sameRound && prev.round) {
-  const out = mine.filter(p => ["infortunato", "squalificato", "fuori dai convocati", "in panchina"].includes(STATE(p)));
-  if (out.length) lines.push(`Nuova giornata (${now.round}ª). Probabilmente non giocano: ${out.map(p => `${p.name} (${STATE(p)})`).join(", ")}`);
-}
-if (!lines.length) { log("nessun cambiamento per", mine.length, "giocatori"); process.exit(0); }
+if (!lines.length) { log("nessun infortunio o rientro per", mine.length, "giocatori"); process.exit(0); }
 const [OWNER, REPO] = (process.env.GITHUB_REPOSITORY || "samuelecollins27-gif/undici").split("/");
 const SITE = `https://${OWNER}.github.io/${REPO}/`;
 const text = `Undici · ${now.round}ª giornata\n\n${lines.join("\n")}\n\n${SITE}`;

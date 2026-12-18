@@ -5,7 +5,7 @@ P;De Gea;Fiorentina
 D;Comert;Torino
 D;Valdepenas;Fiorentina
 D;Troilo;Parma
-D;Couto;Como
+D;Stones;Inter
 D;Kristensen T.;Atalanta
 D;Abankwah;Udinese
 D;Vasquez;Genoa
@@ -15,11 +15,11 @@ C;Rodriguez Je.;Como
 C;Conceicao;Juventus
 C;Ekkelenkamp;Udinese
 C;Bernabè;Parma
-C;Da Cunha;Como
+C;Frattesi;Lazio
 C;Coulibaly L.;Lecce
 C;Modric;Milan
 A;Bowie;Sassuolo
-A;Pellegrino M.;Fiorentina
+A;Laurientè;Sassuolo
 A;Diao;Como
 A;Yeboah J.;Venezia
 A;Hojlund;Napoli
