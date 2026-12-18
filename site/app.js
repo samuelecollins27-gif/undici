@@ -324,7 +324,7 @@ function confidence(best, list) {
 }
 const confTxt = c => String(Math.round((c || 0) * 100));
 // dal 17/12 (scelta di sam) sulle figurine si mostra il fantavoto previsto, già pesato sulla probabilità di giocare
-const srcTxt = t => { const K = { tit: "titolare", pan: "panchina", no: "non c'è" }; return [t.fc != null ? `Fantacalcio ${pct(t.fc)}` : "", t.gz ? `Gazzetta ${K[t.gz]}` : "", t.sk ? `Sky ${K[t.sk]}` : ""].filter(Boolean).join(" · "); };
+const srcTxt = t => { const K = { tit: "titolare", pan: "panchina", no: "non c'è" }; if (t.uff) return `Formazione ufficiale: ${t.uff === "tit" ? "titolare" : t.uff === "pan" ? "in panchina" : "non convocato"}`; return [t.fc != null ? `Fantacalcio ${pct(t.fc)}` : "", t.gz ? `Gazzetta ${K[t.gz]}` : "", t.sk ? `Sky ${K[t.sk]}` : ""].filter(Boolean).join(" · "); };
 const fvTxt = x => x && x.e && x.e.m && !x.p.abs && x.e.pp > 0 ? f1(x.e.pts) : "–";
 const tierChip = (c, x) => { const [k, l] = TIER(c || 0, x); return `<span class="tier ${k}">${l}</span>`; };
 
@@ -653,7 +653,7 @@ function openCard(key, opener) {
   else if (m) {
     why.push(`${m.home ? "In casa contro" : "In trasferta contro"} ${esc(m.opp)}: ${d.detail.map(x => x.replace(/\.$/, "")).join("; ")}.`);
     if (m.g.odds) { const o = m.g.odds, hw = m.home ? o.h : o.a, q = m.home ? o.q[0] : o.q[2]; why.push(`Bookmaker: vittoria di ${esc(p.team)} quotata ${f2(q)}, cioè ${pct(hw)}. Le quote pesano per il 60% sulle probabilità della partita.`); }
-    why.push(p.titP != null || p.lineup ? `Probabili formazioni: gioca ${alP(e.pp)}${p.lineup === "dub" ? ", è in ballottaggio" : p.lineup === "pan" ? ", parte dalla panchina" : ""}.` : `Probabilità di giocare stimata dalle presenze: ${pct(e.pp)}.`);
+    if (p.titSrc && p.titSrc.uff) why.push(srcTxt(p.titSrc) + "."); else why.push(p.titP != null || p.lineup ? `Probabili formazioni: gioca ${alP(e.pp)}${p.lineup === "dub" ? ", è in ballottaggio" : p.lineup === "pan" ? ", parte dalla panchina" : ""}.` : `Probabilità di giocare stimata dalle presenze: ${pct(e.pp)}.`);
     if (p.role === "P") why.push(`Porta imbattuta prevista nel ${pct(e.cs)} dei casi: vale in media +${f2(e.cs * (S.bm.cs || 1))} di bonus. Gol subiti attesi: ${f2(m.xa)}.`);
     else if (p.role === "D") why.push(`Porta inviolata nel ${pct(e.cs)} dei casi.`);
     else why.push(`In questa partita: ${f2(e.xG)} gol attesi e ${f2(e.xA)} assist attesi, cioè circa ${f2(e.xG * S.bm.gol + e.xA * S.bm.ass)} punti di bonus.`);
@@ -1111,7 +1111,7 @@ function renderSources() {
   const d = new Date(DATA.updated);
   $("#upd").textContent = `Ultimo aggiornamento: ${d.toLocaleString("it-IT", { dateStyle: "long", timeStyle: "short" })}. I dati si aggiornano da soli ogni giorno.` + (DATA.seed ? " Questi sono i dati iniziali inseriti a mano." : "");
   const s = DATA.sources || {};
-  const names = { fixtures: "Calendario e risultati", stats: "Voti, fantamedie, gol e cartellini", xg: "Expected goals", kp: "Assist attesi e occasioni create", odds: "Quote dei bookmaker (media di Bet365, Pinnacle, Betfair e altri)", lineups: "Probabili formazioni, infortunati e squalificati", lineups2: "Probabili formazioni (seconda fonte)", lineups3: "Probabili formazioni (terza fonte)", votes: "Voti delle giornate giocate (storico)" };
+  const names = { fixtures: "Calendario e risultati", stats: "Voti, fantamedie, gol e cartellini", xg: "Expected goals", kp: "Assist attesi e occasioni create", odds: "Quote dei bookmaker (media di Bet365, Pinnacle, Betfair e altri)", lineups: "Probabili formazioni, infortunati e squalificati", lineups2: "Probabili formazioni (seconda fonte)", lineups3: "Probabili formazioni (terza fonte)", official: "Formazioni ufficiali (circa un'ora prima di ogni partita)", votes: "Voti delle giornate giocate (storico)" };
   $("#src").innerHTML = Object.entries(names).map(([k, n]) => { const x = s[k] || {}; return `<li><b><span class="dot${x.ok ? "" : " ko"}"></span>${n}</b><span class="muted small">${x.url ? `<a href="${esc(x.url)}" rel="noopener">${esc(x.name || x.url)}</a>` : esc(x.name || "non disponibile")}${x.note ? " · " + esc(x.note) : ""}</span></li>`; }).join("");
 }
 

@@ -498,6 +498,12 @@ async function main() {
   if (!out.crests && prev.crests) out.crests = prev.crests;
   out.players = players;
   out.sources = sources;
+  // formazioni ufficiali, se escono: valgono più delle probabili
+  try {
+    const { fetchOfficial, applyOfficial } = await import("./ufficiali-lib.mjs");
+    const off = await fetchOfficial(out.fixtures, log); const n = applyOfficial(players, off, log);
+    if (Object.keys(off).length) ok("official", "ESPN", "https://www.espn.com/soccer/", `formazioni ufficiali di ${Object.keys(off).length} squadre (${n} giocatori)`);
+  } catch (e) { log("ufficiali", e.message); }
   await fs.mkdir(path.dirname(OUT), { recursive: true });
   await fs.writeFile(OUT, JSON.stringify(out));
   // copia dei dati com'erano prima del calcio d'inizio: serve a verificare i consigli quando arrivano i voti
