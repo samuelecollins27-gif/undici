@@ -71,7 +71,7 @@ export function applyOfficial(players, off, log = console.log) {
     for (const p of mine) {
       const x = hit.get(p);
       let titP, lineup;
-      if (x) { titP = x.tit ? 0.97 : 0.12; lineup = x.tit ? "tit" : "pan"; }
+      if (x) { titP = x.tit ? 0.97 : (p.pv || 0) >= 8 ? 0.3 : 0.12; lineup = x.tit ? "tit" : "pan"; } // dalla panchina: chi gioca spesso entra e prende voto circa 1 volta su 3
       else if (all11) { titP = 0.02; lineup = "out"; }
       else continue; // nome non riconosciuto e titolari non tutti abbinati: restano le probabili
       if (p.titP !== titP || p.lineup !== lineup) n++;
