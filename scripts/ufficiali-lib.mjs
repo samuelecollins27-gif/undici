@@ -58,8 +58,9 @@ function same(p, x) {
 }
 
 // applica le ufficiali ai giocatori; restituisce quanti sono cambiati
-export function applyOfficial(players, off, log = console.log) {
+export function applyOfficial(players, off, log = console.log, teams = {}) {
   let n = 0;
+  const gp = t => (teams[t] && teams[t].gp) || Math.max(1, ...players.filter(p => p.team === t).map(p => p.pv || 0));
   for (const team in off) {
     const list = off[team], mine = players.filter(p => p.team === team);
     const hit = new Map(); let titFound = 0;
@@ -71,7 +72,9 @@ export function applyOfficial(players, off, log = console.log) {
     for (const p of mine) {
       const x = hit.get(p);
       let titP, lineup;
-      if (x) { titP = x.tit ? 0.97 : (p.pv || 0) >= 8 ? 0.3 : 0.12; lineup = x.tit ? "tit" : "pan"; } // dalla panchina: chi gioca spesso entra e prende voto circa 1 volta su 3
+      // dalla panchina: la probabilità di entrare e prendere voto dipende da quanto spesso ha preso voto finora
+      // (chi gioca sempre e oggi parte fuori di solito è turnover ed entra; chi non gioca mai resta seduto)
+      if (x) { const r = Math.min(1, (p.pv || 0) / Math.max(1, gp(team))); titP = x.tit ? 0.97 : Math.round(Math.min(0.7, Math.max(0.08, 0.15 + 0.55 * r)) * 100) / 100; lineup = x.tit ? "tit" : "pan"; }
       else if (all11) { titP = 0.02; lineup = "out"; }
       else continue; // nome non riconosciuto e titolari non tutti abbinati: restano le probabili
       if (p.titP !== titP || p.lineup !== lineup) n++;

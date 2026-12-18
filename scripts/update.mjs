@@ -501,7 +501,7 @@ async function main() {
   // formazioni ufficiali, se escono: valgono più delle probabili
   try {
     const { fetchOfficial, applyOfficial } = await import("./ufficiali-lib.mjs");
-    const off = await fetchOfficial(out.fixtures, log); const n = applyOfficial(players, off, log);
+    const off = await fetchOfficial(out.fixtures, log); const n = applyOfficial(players, off, log, out.teams);
     if (Object.keys(off).length) ok("official", "ESPN", "https://www.espn.com/soccer/", `formazioni ufficiali di ${Object.keys(off).length} squadre (${n} giocatori)`);
   } catch (e) { log("ufficiali", e.message); }
   await fs.mkdir(path.dirname(OUT), { recursive: true });

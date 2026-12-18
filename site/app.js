@@ -168,7 +168,9 @@ function evaluate(p) {
   if (p.xa != null && p.xaMin) a90 = 0.5 * a90 + 0.5 * (p.xa + a0 * M0) / (p.xaMin / 90 + M0);
   else if (p.kp != null && p.kpMin) a90 = 0.6 * a90 + 0.4 * (p.kp * 0.12 + a0 * M0) / (p.kpMin / 90 + M0);
   // minuti attesi in questa partita: i suoi minuti medi, almeno 72 se le probabili lo danno titolare
-  const eMin = Math.max(minF, (p.titP ?? 0) >= 0.6 || p.lineup === "tit" ? 0.8 : 0);
+  // in panchina nella formazione ufficiale: se entra gioca circa mezz'ora
+  const subIn = !!(p.titSrc && p.titSrc.uff === "pan");
+  const eMin = subIn ? 0.33 : Math.max(minF, (p.titP ?? 0) >= 0.6 || p.lineup === "tit" ? 0.8 : 0);
   // rigorista: più rigori ha già tirato, più siamo sicuri che tocchi a lui (con un solo rigore conta un terzo)
   const penSure = p.rigorista ? Math.min(1, penT / 3) : 0;
   const penG = penSure * (CTX.pen || 0.12) * 0.78 * Math.min(1, eMin / 0.9);
@@ -190,6 +192,8 @@ function evaluate(p) {
   if (p.role === "D") pure += 0.25 * (cs - 0.3);
   // chi dovrebbe segnare più del solito prende anche un voto più alto
   pure += 0.8 * (xG - gpm) + 0.3 * (xA - apm);
+  // chi entra a partita in corso prende voti più vicini al 6 (meno tempo per incidere, nel bene e nel male)
+  if (subIn) pure = 6 + 0.5 * (pure - 6);
   const parts = [["Voto", pure]];
   parts.push(["Gol", xG * bm.gol], ["Assist", xA * bm.ass]);
   const KC = 10; // cartellini: con poche presenze due gialli pesavano troppo

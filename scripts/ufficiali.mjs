@@ -7,7 +7,7 @@ const w = liveWindow(d.fixtures);
 console.log("partite vicine:", w.map(f => `${f.home}-${f.away} ${f.date}`).join(", ") || "nessuna");
 if (!w.length) process.exit(0);
 const off = await fetchOfficial(d.fixtures);
-const n = applyOfficial(d.players, off);
+const n = applyOfficial(d.players, off, console.log, d.teams);
 console.log("giocatori cambiati:", n);
 if (n) {
   d.sources = d.sources || {};
