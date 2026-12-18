@@ -533,7 +533,8 @@ async function loadLeagueFiles(files, msgEl) {
       const rows = f.rows || await readXlsx(f);
       // nome della lega: Leghe lo scrive in cima a classifica e calendario ("Classifica <nome>"); altrimenti dal nome del file
       for (const r of rows.slice(0, 3)) { const m = String((r || []).find(v => v) || "").match(/^(?:classifica|calendario|rose)\s+(.+)$/i); if (m && !TITLE) TITLE = m[1].trim(); }
-      const fn = f.name.replace(/\.xlsx$/i, "").replace(/[_-]+/g, " ").replace(/\b(rose|rosa|classifica|calendario|export|lega|\(\d+\))\b/gi, "").replace(/\s+/g, " ").trim();
+      let fn = f.name.replace(/\.xlsx$/i, "").replace(/\s*(\(\d+\)|\s\d)$/, "").replace(/[-_ ]rosters?[-_ ]\d+.*$/i, "").replace(/[_-]+/g, " ").replace(/\b(rose|rosa|rosters?|classifica|calendario|export|lega|\d{6,})\b/gi, "").replace(/\s+/g, " ").trim();
+      fn = fn.replace(/\b(\d\d|\d{4}) (\d\d)\b/, "$1/$2").replace(/^./, c => c.toUpperCase());
       if (fn && !FNAME) FNAME = fn;
       const cal = parseCalendar(rows); if (cal) { CAL = cal; continue; }
       const st = parseStandings(rows); if (st) { ST = st; continue; }
