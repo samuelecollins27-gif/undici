@@ -208,7 +208,10 @@ function evaluate(p) {
   // se non gioca entra un panchinaro dello stesso ruolo (o l'altro portiere): chi è forte ma in ballottaggio
   // non perde tutto il suo valore. Valore tipico del cambio, un po' sotto un titolare scarso del ruolo.
   const SUB = { P: 4.5, D: 5.0, C: 5.1, A: 5.2 }[p.role] ?? 5;
-  return { pts: fv * pp + SUB * (1 - pp), fv, pure, bonus, pp, m, parts, xG, xA, cs, mult, teamRate, cup, am, formAdj, haAdj, penG: penG * mult, eMin, n90 };
+  // se non gioca dipendi dalla panchina (che può non giocare a sua volta, e per il portiere è spesso il suo vice):
+  // un piccolo sconto evita di schierare chi gioca al 10% davanti al titolare quando i numeri sono quasi pari
+  const DEP = 0.3;
+  return { pts: fv * pp + (SUB - DEP) * (1 - pp), fv, pure, bonus, pp, m, parts, xG, xA, cs, mult, teamRate, cup, am, formAdj, haAdj, penG: penG * mult, eMin, n90 };
 }
 
 // difficoltà della partita: per portieri e difensori conta quanti gol si rischia di subire,
