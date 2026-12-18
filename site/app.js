@@ -68,7 +68,6 @@ let S = Object.assign(structuredClone(DEFAULTS), store.get("ff-settings", {}));
 S.bm = Object.assign({}, DEFAULTS.bm, S.bm || {});
 // impostazioni del modello definitive (sam 17/12): quote e vantaggio casa sempre ai valori di default
 S.odds = true; S.home = null;
-if (S.home === 1.12) S.home = null; // vecchio valore fisso di default: ora si calcola dai dati
 let ROSA = store.get("ff-rosa", null); // [{id,name,team,st?,role?}]
 let OPP = store.get("ff-rosa-opp", []);
 let SEL = null;
@@ -177,7 +176,7 @@ function evaluate(p) {
   const gpm = g90 * eMin + penG, apm = a90 * eMin;
   const xG = gpm * mult, xA = apm * mult;
   const cs = Math.exp(-m.xa);
-  const res = 0.6 * (m.w - m.l); // peso della partita raddoppiato su richiesta (15/12)
+  const res = 0.4 * (m.w - m.l); // peso della partita (0.6 dal 15/12, ridotto a 0.4 il 18/12 su richiesta di sam: gonfiava i favoriti)
   // media voto: conta quante partite "intere" ha giocato, non solo le presenze (gli spezzoni pesano meno)
   const wv = Math.min(pv, n90 + 1);
   let mv = p.mv ? (p.mv * wv + b.mv * 4) / (wv + 4) : b.mv;
@@ -215,7 +214,7 @@ function evaluate(p) {
   // se non gioca dipendi dalla panchina (che può non giocare a sua volta, e per il portiere è spesso il suo vice):
   // un piccolo sconto evita di schierare chi gioca al 10% davanti al titolare quando i numeri sono quasi pari
   const DEP = 0.3;
-  return { pts: fv * pp + (SUB - DEP) * (1 - pp), fv, pure, bonus, pp, m, parts, xG, xA, cs, mult, teamRate, cup, am, formAdj, haAdj, penG: penG * mult, eMin, n90 };
+  return { pts: fv * pp + (SUB - DEP) * (1 - pp), sub: SUB, fv, pure, bonus, pp, m, parts, xG, xA, cs, mult, teamRate, cup, am, formAdj, haAdj, penG: penG * mult, eMin, n90 };
 }
 
 // difficoltà della partita: per portieri e difensori conta quanti gol si rischia di subire,
@@ -301,12 +300,12 @@ function roleRef(r) {
   return CTX.ref[r] = { pts: rows.map(x => x.pts).sort((a, b) => a - b), fm: med("fm"), bo: med("bo"), cs: med("cs"), d: med("d") };
 }
 // Indice assoluto (dal 17/12, scelta di sam): dipende solo dai punti previsti del giocatore, non dagli altri,
-// ed è sulla stessa scala per difensori, centrocampisti e attaccanti (i portieri hanno la loro, si sceglie sempre un portiere).
-// D/C/A: 5,3 punti previsti = 0, 6,15 = 50, 7,0 = 100. P: 3,8 = 0, 4,9 = 50, 6,0 = 100.
-const IDX_SCALE = { P: [3.8, 6.0], X: [5.3, 7.0] };
+// con una scala per ruolo (18/12): 50 = titolare medio del ruolo, 100 = tra i migliori 2% del ruolo
+// (tarata sui punti previsti dei titolari della 16ª: i difensori non risultano più penalizzati rispetto agli attaccanti).
+const IDX_SCALE = { P: [4.2, 5.6], D: [4.9, 6.6], C: [5.3, 6.9], A: [5.4, 7.8] };
 function schier(p, e) {
   if (!e.m || e.pp === 0 || p.abs) return 0;
-  const [lo, hi] = IDX_SCALE[p.role === "P" ? "P" : "X"];
+  const [lo, hi] = IDX_SCALE[p.role] || IDX_SCALE.C;
   return clamp((e.pts - lo) / (hi - lo), 0.01, 0.99);
 }
 const TIER_N = { s: "Schiera", v: "Valuta", p: "Panchina" };
@@ -330,7 +329,7 @@ const confTxt = c => String(Math.round((c || 0) * 100));
 // dal 17/12 (scelta di sam) sulle figurine si mostra il fantavoto previsto, già pesato sulla probabilità di giocare
 const srcTxt = t => { const K = { tit: "titolare", pan: "panchina", no: "non c'è" }; if (t.uff) return `Formazione ufficiale: ${t.uff === "tit" ? "titolare" : t.uff === "pan" ? "in panchina" : "non convocato"}`; return [t.fc != null ? `Fantacalcio ${pct(t.fc)}` : "", t.gz ? `Gazzetta ${K[t.gz]}` : "", t.sk ? `Sky ${K[t.sk]}` : ""].filter(Boolean).join(" · "); };
 const fvTxt = x => x && x.e && x.e.m && !x.p.abs && x.e.pp > 0 ? f1(x.e.fv) : "–"; // fantavoto se gioca, come in panchina (la probabilità è scritta sotto)
-const tierChip = (c, x) => { const [k, l] = TIER(c || 0, x); return `<span class="tier ${k}">${l}</span>`; };
+const tierChip = (c, x) => { const [k, l] = TIER(c || 0, x); return `<span class="tier ${k}" title="Rispetto alla tua rosa: il numero invece è il fantavoto se gioca, uguale per tutti">${l}</span>`; };
 
 /* ---------- rosa ---------- */
 function resolve(entry) {
@@ -447,7 +446,7 @@ function renderLeague() {
   const box = $("#lega"); if (!box) return;
   const T = LEGA && LEGA.teams ? Object.keys(LEGA.teams) : [];
   const me = MODE === "lega" && LEGA && LEGA.me ? LEGA.me : MODE === "custom" ? "__custom" : "__top";
-  const meOpts = (me === "__top" || (me === "__custom" && false) ? `<option value="" selected disabled>Scegli la tua squadra</option>` : "")
+  const meOpts = (me === "__top" ? `<option value="" selected disabled>Scegli la tua squadra</option>` : "")
     + (MODE === "custom" ? `<option value="__custom" selected>La mia rosa</option>` : "")
     + T.map(t => `<option${t === me ? " selected" : ""}>${esc(t)}</option>`).join("")
     + (typeof LEGHE !== "undefined" && LEGHE.length > 1 ? `<optgroup label="Altre leghe">${LEGHE.filter(l => l.id !== LEGA_ID).map(l => `<option value="__lg:${esc(l.id)}">${esc(lgName(l))}</option>`).join("")}</optgroup>` : "");
@@ -712,9 +711,9 @@ function openCard(key, opener) {
       <button class="cd-x" id="card-x" aria-label="Chiudi">×</button></div>
     <div class="cd-body">
       <div class="c2-hero">
-        <div class="c2-ring ${TIER(x.conf || 0, x)[0]}" style="--v:${ci}" role="img" aria-label="Fantavoto previsto ${fvTxt(x)}"><b>${fvTxt(x)}</b><span>previsto</span></div>
+        <div class="c2-ring ${TIER(x.conf || 0, x)[0]}" style="--v:${ci}" role="img" aria-label="Fantavoto previsto se gioca ${fvTxt(x)}, indice ${ci} su 100" title="Il cerchio è l'indice: ${ci}/100, assoluto per ruolo (50 = titolare medio del ruolo)"><b>${fvTxt(x)}</b><span>se gioca</span></div>
         <div class="c2-verd"><span class="k">Fantavoto previsto</span><p class="c2-v ${vk}">${verdict}</p>
-          <span class="muted small">${best ? (inXI ? "È nella formazione consigliata." : "Nella formazione consigliata parte dalla panchina.") : ""} ${m && !p.abs ? `Conta già che gioca ${alP(e.pp)}: se resta fuori entra un cambio.` : ""}</span></div>
+          <span class="muted small">${best ? (inXI ? "È nella formazione consigliata." : "Nella formazione consigliata parte dalla panchina.") : ""} ${m && !p.abs ? `Gioca ${alP(e.pp)}: se resta fuori entra un cambio.` : ""} L'etichetta Schiera/Valuta/Panchina è rispetto alla tua rosa; il cerchio è l'indice ${ci}/100, assoluto per ruolo.</span></div>
       </div>
       ${fvHtml}
       ${facHtml ? `<h4>Cosa sposta il fantavoto</h4>${facHtml}` : ""}
@@ -785,7 +784,7 @@ function openCompare(ka, kb) {
 function render() {
   const dm = $("#demo"); if (dm) dm.hidden = true;
   const list = rosaPlayers().map(p => ({ p, e: evaluate(p) }));
-  const best = optimize(list.filter(x => !x.p.missing));
+  const best = optimizeB(list.filter(x => !x.p.missing));
   renderPitch(best); renderBoard(best); renderWhy(best); renderBench(best, list); renderTable(list, best); renderTopNote();
   try { renderMarket(); renderStandings(); } catch (e) { console.error(e); }
   LAST = { best, list }; renderDuel(); renderFixtures(); if (MODE !== "top") saveHistory(best, list);
@@ -938,7 +937,7 @@ function renderDuel() {
   const el = $("#duel-out"); if (!el) return;
   const mine = LAST && LAST.best;
   const ol = rosaPlayers(OPP).filter(p => !p.missing).map(p => ({ p, e: evaluate(p) }));
-  const ob = optimize(ol);
+  const ob = optimizeB(ol);
   const tz = $("#home-duel");
   const teaser = (html) => { if (tz) { tz.innerHTML = html; tz.hidden = !html; } };
   if (!OPP.length) { el.innerHTML = `<p class="muted">Importa la rosa del tuo avversario di giornata per vedere chi è favorito.</p>`; teaser(MODE === "top" ? "" : `<span class="k">Sfida di giornata</span><b>Scegli il tuo avversario</b><span class="muted small">e scopri chi è favorito</span>`); return; }
@@ -2054,4 +2053,22 @@ function syncAsk(j) {
   fromHash(); addEventListener("hashchange", fromHash);
 }
 function FINE_PTR() { return !matchMedia("(pointer:coarse)").matches; }
+
+/* cambio dalla panchina dinamico: se un titolare non gioca entra il miglior panchinaro vero dello stesso ruolo,
+   non un valore fisso. SUB resta come riserva se non c'è nessuno in panchina o nella squadra della giornata. */
+function optimizeB(list) {
+  const b1 = optimize(list); if (!b1 || MODE === "top") return b1;
+  const inXI = new Set(b1.xi), DEP = 0.3, bench = {};
+  for (const x of list) {
+    if (inXI.has(x) || x.p.abs || !x.e.m || !(x.e.pp > 0)) continue;
+    const v = x.e.fv * x.e.pp + x.e.sub * (1 - x.e.pp);
+    if (bench[x.p.role] == null || v > bench[x.p.role]) bench[x.p.role] = v;
+  }
+  for (const x of list) {
+    if (!x.e.m || bench[x.p.role] == null) continue;
+    const alt = inXI.has(x) ? bench[x.p.role] : x.e.sub; // per i panchinari resta il valore fisso
+    x.e.pts = x.e.fv * x.e.pp + (alt - DEP) * (1 - x.e.pp); x.e.subV = alt;
+  }
+  return optimize(list);
+}
 }

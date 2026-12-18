@@ -468,7 +468,6 @@ main > section[hidden]{display:none!important}
   .nav{display:none}
   .bar-in{min-height:52px}
   .logo{font-size:23px}
-  body{padding-bottom:calc(70px + env(safe-area-inset-bottom))}
   .tabbar{display:grid;grid-template-columns:repeat(4,1fr);position:fixed;left:0;right:0;bottom:0;z-index:30;
     padding:6px 4px calc(6px + env(safe-area-inset-bottom));
     background:color-mix(in srgb,var(--azz-d) 92%,transparent);backdrop-filter:blur(14px) saturate(1.4);-webkit-backdrop-filter:blur(14px) saturate(1.4);
@@ -610,7 +609,6 @@ input,select,textarea{border-radius:10px}
 
 /* barra in basso: pillola sospesa, stile app */
 @media(max-width:800px){
-  body{padding-bottom:calc(92px + env(safe-area-inset-bottom))}
   .tabbar{left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom));padding:6px;border-radius:24px;
     background:color-mix(in srgb,#0a1430 78%,transparent);border:1px solid rgba(255,255,255,.09);
     box-shadow:0 18px 40px -12px rgba(0,0,0,.7)}
@@ -669,7 +667,7 @@ input,select,textarea{border-radius:10px}
 .cl-left input{width:74px;background:transparent;border:1px solid var(--line);border-radius:10px;padding:2px 6px;text-align:center}
 .cl-left span{font-size:12px;color:var(--mute)}
 .cl-src{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-top:12px;border-top:1px solid var(--line)}
-.chip{font-size:13px;padding:5px 10px;border-radius:999px;border:1px solid var(--line);color:var(--mute)}
+.chip:not(.e):not(.m):not(.h){font-size:13px;padding:5px 10px;border-radius:999px;border:1px solid var(--line);color:var(--mute)}
 .chip.ok{color:var(--ink)}
 .chip.ok::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#3ddc84;margin-right:7px;vertical-align:1px}
 .cl-up{margin-left:auto;cursor:pointer;font-size:13px;font-weight:700;color:var(--gold);padding:5px 4px}
