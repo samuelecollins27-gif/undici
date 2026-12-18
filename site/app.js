@@ -68,6 +68,10 @@ let S = Object.assign(structuredClone(DEFAULTS), store.get("ff-settings", {}));
 S.bm = Object.assign({}, DEFAULTS.bm, S.bm || {});
 // impostazioni del modello definitive (sam 17/12): quote e vantaggio casa sempre ai valori di default
 S.odds = true; S.home = null;
+// versione e parametri del modello (scritto come JSON: gli script lo leggono da qui per salvarlo nei blocchi di giornata).
+// Cambiarli vale solo per le giornate non ancora iniziate: quelle bloccate usano i parametri salvati in data/lock/<giornata>.json.
+const MODEL_PARAMS = {"version": "v1.1", "resW": 0.4, "dynamicSub": true};
+const MP = () => Object.assign({}, MODEL_PARAMS, (DATA && DATA.modelParams) || {});
 let ROSA = store.get("ff-rosa", null); // [{id,name,team,st?,role?}]
 let OPP = store.get("ff-rosa-opp", []);
 let SEL = null;
@@ -176,7 +180,7 @@ function evaluate(p) {
   const gpm = g90 * eMin + penG, apm = a90 * eMin;
   const xG = gpm * mult, xA = apm * mult;
   const cs = Math.exp(-m.xa);
-  const res = 0.4 * (m.w - m.l); // peso della partita (0.6 dal 15/12, ridotto a 0.4 il 18/12 su richiesta di sam: gonfiava i favoriti)
+  const res = MP().resW * (m.w - m.l); // peso della partita (0.6 dal 15/12, ridotto a 0.4 il 18/12 su richiesta di sam: gonfiava i favoriti)
   // media voto: conta quante partite "intere" ha giocato, non solo le presenze (gli spezzoni pesano meno)
   const wv = Math.min(pv, n90 + 1);
   let mv = p.mv ? (p.mv * wv + b.mv * 4) / (wv + 4) : b.mv;
@@ -803,6 +807,8 @@ async function renderVerify() {
   // scarica prima tutti gli snapshot: DATA si scambia solo nel ciclo sincrono qui sotto, così nessun altro render vede dati vecchi
   const snaps = {};
   for (const r of rounds) { try { snaps[r] = await (await fetch(`data/snap/${r}.json`, { cache: "no-cache" })).json(); } catch (e) { } }
+  // parametri del modello di ogni giornata: dal blocco pre-partita (se c'è), così lo Storico non cambia quando il modello migliora
+  for (const r of rounds) { if (!snaps[r]) continue; const mp = await lockParams(r); if (mp) snaps[r].modelParams = mp; }
   const keep = { DATA, CTX }, res = [];
   for (const r of rounds) {
     try {
@@ -822,10 +828,10 @@ async function renderVerify() {
       // i 30 più consigliati contro gli altri che hanno giocato
       const played = rows.filter(x => x.v != null).sort((a, b) => b.e.pts - a.e.pts);
       const top = played.slice(0, 30), avgV = l => l.reduce((s, x) => s + x.v, 0) / (l.length || 1);
-      res.push({ r, pairs: n ? ok / n : null, n, sureP: sure.length ? sure.filter(x => x.v != null).length / sure.length : null, outP: out.length ? out.filter(x => x.v != null).length / out.length : null, top: avgV(top), all: avgV(played), cnt: played.length });
+      res.push({ r, ver: snap.modelParams && snap.modelParams.version, pairs: n ? ok / n : null, n, sureP: sure.length ? sure.filter(x => x.v != null).length / sure.length : null, outP: out.length ? out.filter(x => x.v != null).length / out.length : null, top: avgV(top), all: avgV(played), cnt: played.length });
     } catch (e) { }
   }
-  DATA = keep.DATA; buildContext();
+  DATA = keep.DATA; buildContext(); renderHistory(); // ora si conoscono le versioni del modello delle giornate
   if (!res.length) { el.innerHTML = `<p class="muted">Non riesco a leggere i dati salvati delle giornate passate.</p>`; return; }
   const avg = k => { const l = res.filter(x => x[k] != null); return l.reduce((s, x) => s + x[k], 0) / (l.length || 1); };
   const hv = $("#home-verify"), last = res[0];
@@ -841,7 +847,7 @@ async function renderVerify() {
       <div><div class="k">Fantavoto dei 30 più consigliati</div><div class="duel-num">${f2(avg("top"))}</div><div class="muted small">contro ${f2(avg("all"))} di media di tutti quelli che hanno giocato.</div></div>
     </div>
     <table class="tbl ver"><thead><tr><th>Giornata</th><th class="n">Testa a testa</th><th class="n">Titolari giusti</th><th class="n">Top 30</th><th class="n">Media</th><th class="n">Giocatori</th></tr></thead><tbody>
-    ${res.map(x => `<tr><td>${x.r}ª</td><td class="n">${x.pairs != null ? pct(x.pairs) : "–"}</td><td class="n">${x.sureP != null ? pct(x.sureP) : "–"}</td><td class="n">${f2(x.top)}</td><td class="n">${f2(x.all)}</td><td class="n">${x.cnt}</td></tr>`).join("")}</tbody></table>`;
+    ${res.map(x => `<tr><td>${x.r}ª${x.ver ? ` <span class="muted small" title="Versione del modello usata per questa giornata">${esc(x.ver)}</span>` : ""}</td><td class="n">${x.pairs != null ? pct(x.pairs) : "–"}</td><td class="n">${x.sureP != null ? pct(x.sureP) : "–"}</td><td class="n">${f2(x.top)}</td><td class="n">${f2(x.all)}</td><td class="n">${x.cnt}</td></tr>`).join("")}</tbody></table>`;
 }
 
 /* ---------- storico: consigli contro voti reali ---------- */
@@ -852,7 +858,7 @@ function saveHistory(best, list) {
   if (!first || Date.now() > first) return; // a giornata iniziata il consiglio resta quello salvato
   const inXI = new Set(best.xi.map(x => x.p.key));
   const pack = x => ({ fid: x.p.fid || null, name: x.p.name, role: x.p.role, conf: Math.round((x.conf || 0) * 100) });
-  HIST[DATA.round] = { at: new Date().toISOString(), mo: best.mo, cap: best.cap ? best.cap.x.p.name : null,
+  HIST[DATA.round] = { at: new Date().toISOString(), ver: MP().version, mo: best.mo, cap: best.cap ? best.cap.x.p.name : null,
     xi: best.xi.map(pack), bench: ROLES.flatMap(r => best.by[r].filter(x => !inXI.has(x.p.key))).map(pack) };
   store.set("ff-history", HIST);
 }
@@ -881,7 +887,7 @@ function renderHistory() {
       if (ok && t > bestTot) { bestTot = t; bestMo = mo; } }
     const gap = bestTot - tot;
     const missed = h.bench.filter(b => fv(b) != null).sort((a, b) => fv(b) - fv(a)).slice(0, 3);
-    return `<div class="hist"><div class="hist-h"><h3>${r}ª giornata</h3><span class="muted small">consiglio: ${esc(h.mo)}${h.cap ? ", capitano " + esc(h.cap) : ""}</span></div>
+    return `<div class="hist"><div class="hist-h"><h3>${r}ª giornata</h3><span class="muted small">consiglio: ${esc(h.mo)}${h.cap ? ", capitano " + esc(h.cap) : ""}${(h.ver || LOCKP[r]) ? ` · modello ${esc(h.ver || LOCKP[r])}` : ""}</span></div>
       <div class="hist-n"><div><div class="k">Fantavoti dell'undici consigliato</div><div class="duel-num">${f1(tot)}</div></div>
       <div><div class="k">Migliore possibile col senno di poi${bestMo ? " (" + bestMo + ")" : ""}</div><div class="duel-num">${f1(bestTot)}</div></div>
       <div><div class="k">Differenza</div><div class="duel-num" style="color:${gap < 3 ? "var(--ok)" : "var(--bad)"}">${gap <= 0.05 ? "0" : "−" + f1(gap)}</div></div></div>
@@ -2060,7 +2066,7 @@ function FINE_PTR() { return !matchMedia("(pointer:coarse)").matches; }
 /* cambio dalla panchina dinamico: se un titolare non gioca entra il miglior panchinaro vero dello stesso ruolo,
    non un valore fisso. SUB resta come riserva se non c'è nessuno in panchina o nella squadra della giornata. */
 function optimizeB(list) {
-  const b1 = optimize(list); if (!b1 || MODE === "top") return b1;
+  const b1 = optimize(list); if (!b1 || MODE === "top" || !MP().dynamicSub) return b1;
   const inXI = new Set(b1.xi), DEP = 0.3, bench = {};
   for (const x of list) {
     if (inXI.has(x) || x.p.abs || !x.e.m || !(x.e.pp > 0)) continue;
@@ -2083,5 +2089,12 @@ async function lockRound(live) {
     const L = await r.json(); if (!L || L.round !== live.round || !Array.isArray(L.players)) return live;
     return { ...L, fixtures: live.fixtures, sources: live.sources, checked: live.checked, locked: true };
   } catch (e) { return live; }
+}
+
+/* versione del modello delle giornate bloccate (per lo Storico) */
+const LOCKP = {};
+async function lockParams(r) {
+  try { const x = await (await fetch(`data/lock/${r}.json`, { cache: "no-cache" })).json(); if (x && x.modelParams) { LOCKP[r] = x.modelParams.version; return x.modelParams; } } catch (e) { }
+  return null;
 }
 }
