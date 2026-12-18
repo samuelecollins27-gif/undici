@@ -1100,7 +1100,7 @@ body.tb-hide .tabbar{transform:translateY(140%);opacity:0;pointer-events:none}
 .fig{align-self:stretch}
 .fig .arm,.fig:has(.face) .arm{left:auto;right:-7px;top:-7px;z-index:3;border:2px solid #0a1430;box-shadow:0 0 0 1px rgba(255,255,255,.15),0 0 10px var(--gold-glow)}
 .fig{overflow:visible}
-.fig .tm .ci{background:rgba(255,255,255,.55);border-radius:50%;padding:1.5px;box-sizing:content-box;filter:none}
+.fig .tm{border-radius:12px 12px 0 0}
 .bl2{gap:6px}
 .bl2 li{align-items:center;padding:6px 10px;min-height:34px;line-height:1.1}
 @media(min-width:801px){.bl2{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}.bl2 li{justify-content:space-between}}
