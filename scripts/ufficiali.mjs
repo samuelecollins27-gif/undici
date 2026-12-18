@@ -10,9 +10,9 @@ const off = await fetchOfficial(d.fixtures);
 const n = applyOfficial(d.players, off, console.log, d.teams);
 console.log("giocatori cambiati:", n);
 d.checked = new Date().toISOString(); // il sito mostra l'ora dell'ultimo controllo, anche se non è cambiato niente
-if (n || true) {
+if (n) {
   d.updated = new Date().toISOString(); // "dati di X fa" deve contare anche le ufficiali
   d.sources = d.sources || {};
   d.sources.official = { ok: true, name: "ESPN", url: "https://www.espn.com/soccer/", note: `formazioni ufficiali di ${Object.keys(off).length} squadre`, at: new Date().toISOString() };
-  await fs.writeFile(OUT, JSON.stringify(d));
 }
+await fs.writeFile(OUT, JSON.stringify(d));
