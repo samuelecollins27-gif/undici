@@ -1095,7 +1095,9 @@ body.tb-hide .tabbar{transform:translateY(140%);opacity:0;pointer-events:none}
 
 /* 18/12 design: tema notte sempre, figurine, panchina, micro-interazioni */
 :root{color-scheme:dark}
-.fig .lab:empty{display:none}
+.fig .lab{min-height:18px;display:flex!important;align-items:center;justify-content:center;gap:3px}
+.fig .lab:empty{visibility:hidden}
+.fig{align-self:stretch}
 .fig .arm,.fig:has(.face) .arm{left:auto;right:-7px;top:-7px;z-index:3;border:2px solid #0a1430;box-shadow:0 0 0 1px rgba(255,255,255,.15),0 0 10px var(--gold-glow)}
 .fig{overflow:visible}
 .fig .tm .ci{background:rgba(255,255,255,.55);border-radius:50%;padding:1.5px;box-sizing:content-box;filter:none}
