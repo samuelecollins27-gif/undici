@@ -20,7 +20,14 @@ jobs:
     outputs:
       changed: ${{ steps.save.outputs.changed }}
     steps:
-      - uses: actions/checkout@v4
+      # Se GitHub risponde 503 lo scaricamento fallisce: aspetta un minuto e riprova
+      - id: co
+        uses: actions/checkout@v4
+        continue-on-error: true
+      - if: steps.co.outcome == 'failure'
+        run: sleep 60
+      - if: steps.co.outcome == 'failure'
+        uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -34,7 +41,7 @@ jobs:
           git add site/data/data.json site/data/lock/
           if git diff --cached --quiet; then echo "changed=0" >> $GITHUB_OUTPUT; exit 0; fi
           git commit -m "Formazioni ufficiali $(date -u +%Y-%m-%dT%H:%MZ)"
-          git pull --rebase -q origin main && git push || (sleep 3 && git pull --rebase -q origin main && git push)
+          bash scripts/push.sh
           echo "changed=1" >> $GITHUB_OUTPUT
       - name: Versione dei file
         if: steps.save.outputs.changed == '1'
