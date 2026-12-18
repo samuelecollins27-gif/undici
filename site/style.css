@@ -1091,3 +1091,5 @@ input,select,textarea{border-radius:10px}
 /* barra in basso: si nasconde scorrendo verso il basso, torna scorrendo verso l'alto */
 .tabbar{transition:transform .25s ease,opacity .25s ease}
 body.tb-hide .tabbar{transform:translateY(140%);opacity:0;pointer-events:none}
+.lgs .lgs-in{flex:1;min-width:0;font:700 16px Figtree,system-ui,sans-serif;color:var(--ink,#e8ecf7);background:rgba(255,255,255,.06);border:1px solid color-mix(in srgb,var(--gold) 55%,transparent);border-radius:8px;padding:6px 8px}
+.lgs .lgs-ok{color:#1a1300;background:var(--gold);font-weight:800}

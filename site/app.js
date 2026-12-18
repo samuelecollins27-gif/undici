@@ -1733,14 +1733,25 @@ function leaguesHtml() {
   const many = LEGHE.length > 1;
   return `<div class="lgs"><b>Le tue leghe</b><span>Ogni lega ha i suoi file e le sue regole, salvati su questo dispositivo.</span>
     <ul>${LEGHE.map(l => `<li class="${l.id === LEGA_ID ? "on" : ""}"><button type="button" class="lgs-pick" data-id="${esc(l.id)}" aria-pressed="${l.id === LEGA_ID}">${esc(lgName(l))}</button>
-      ${l.id === LEGA_ID ? `<button type="button" class="lgs-ren" data-id="${esc(l.id)}">Rinomina</button>` : ""}${many ? `<button type="button" class="lgs-del" data-id="${esc(l.id)}" aria-label="Togli ${esc(lgName(l))}">Togli</button>` : ""}</li>`).join("")}</ul>
+      <button type="button" class="lgs-ren" data-id="${esc(l.id)}">Rinomina</button>${many ? `<button type="button" class="lgs-del" data-id="${esc(l.id)}" aria-label="Togli ${esc(lgName(l))}">Togli</button>` : ""}</li>`).join("")}</ul>
     <label class="lg2-up">+ Aggiungi un'altra lega<input type="file" class="vh lega-file lega-new" accept=".xlsx" multiple></label></div>`;
 }
 $("#lega-set")?.addEventListener("click", e => {
   const b = e.target.closest("button[data-id]"); if (!b) return;
   const l = LEGHE.find(x => x.id === b.dataset.id); if (!l) return;
   if (b.classList.contains("lgs-pick")) { switchLeague(l.id); return; }
-  if (b.classList.contains("lgs-ren")) { const n = prompt("Nome della lega", lgName(l)); if (n != null) { l.name = n.trim().slice(0, 40); saveLeghe(); renderLeague(); } return; }
+  if (b.classList.contains("lgs-ren")) {
+    // rinomina sul posto: il nome diventa un campo di testo, Invio o tocco fuori salva
+    const li = b.closest("li");
+    li.innerHTML = `<input class="lgs-in" type="text" maxlength="40" value="${esc(lgName(l))}" aria-label="Nome della lega" enterkeyhint="done"><button type="button" class="lgs-ok">Salva</button>`;
+    const inp = li.querySelector("input"); inp.focus(); inp.select();
+    let done = false;
+    const save = () => { if (done) return; done = true; const n = inp.value.trim(); l.name = n.slice(0, 40); saveLeghe(); renderLeague(); };
+    inp.addEventListener("keydown", ev => { if (ev.key === "Enter") { ev.preventDefault(); save(); } else if (ev.key === "Escape") { done = true; renderLeague(); } });
+    inp.addEventListener("blur", () => setTimeout(save, 150));
+    li.querySelector(".lgs-ok").addEventListener("click", save);
+    return;
+  }
   if (b.classList.contains("lgs-del")) {
     if (!confirm(`Togliere "${lgName(l)}" e le sue regole da questo dispositivo?`)) return;
     const wasCur = l.id === LEGA_ID; LEGHE = LEGHE.filter(x => x !== l);
