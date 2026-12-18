@@ -1016,8 +1016,8 @@ function renderBench(best, list) {
   const bSort = (a, b) => { const d = bKey(b) - bKey(a); return Math.abs(d) > 0.15 ? d : (b.e.bonus || 0) - (a.e.bonus || 0) || d; };
   const bench = ROLES.flatMap(r => best.by[r].filter(x => !inXI.has(x.p.key)).sort(bSort));
   const note = x => x.p.abs ? ABS[x.p.abs] : !x.e.m ? "non gioca" : x.e.pp < 0.75 ? "gioca " + alP(x.e.pp) : "";
-  const li = x => { const n = note(x); return `<li tabindex="0" role="button" data-k="${esc(x.p.key)}" class="${x.p.abs || !x.e.m ? "out" : ""}" aria-label="Scheda di ${esc(x.p.name)}, fantavoto previsto ${fvTxt(x)}${n ? ", " + n : ""}"><b>${absIcon(x.p)}${esc(x.p.name)}</b><span class="n2">${fvTxt(x)}</span>${n && x.e.m && !x.p.abs ? `<small>${n}</small>` : ""}</li>`; };
-  el.innerHTML = bench.length ? `<h3>Panchina</h3><p class="bn-lead">Nell'ordine in cui metterla su Leghe: per ruolo, prima chi fa il fantavoto più alto quando gioca e, a parità, chi porta più bonus. Tocca un nome per la scheda.</p><div class="bn2">${ROLES.map(r => { const b = bench.filter(x => x.p.role === r); return b.length ? `<div class="bg2"><span class="rb ${r}">${r}</span><ol class="bl2">${b.map(li).join("")}</ol></div>` : ""; }).join("")}</div>` : "";
+  const li = x => { const n = note(x); return `<li tabindex="0" role="button" data-k="${esc(x.p.key)}" class="${x.p.abs || !x.e.m ? "out" : ""}" aria-label="Scheda di ${esc(x.p.name)}, fantavoto previsto ${f1(x.e.fv)}${n ? ", " + n : ""}"><b>${absIcon(x.p)}${esc(x.p.name)}</b><span class="n2">${f1(x.e.fv)}</span>${n && x.e.m && !x.p.abs ? `<small>${n}</small>` : ""}</li>`; };
+  el.innerHTML = bench.length ? `<h3>Panchina</h3><p class="bn-lead">Nell'ordine in cui metterla su Leghe. Il numero è il fantavoto previsto se gioca: chi non gioca viene saltato e entra il successivo, quindi conta questo. A parità (un decimo o due) passa avanti chi porta più bonus. Tocca un nome per la scheda.</p><div class="bn2">${ROLES.map(r => { const b = bench.filter(x => x.p.role === r); return b.length ? `<div class="bg2"><span class="rb ${r}">${r}</span><ol class="bl2">${b.map(li).join("")}</ol></div>` : ""; }).join("")}</div>` : "";
 }
 const ICON_HOME = `<svg class="ic" viewBox="0 0 24 24" aria-label="in casa" role="img"><path d="M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z" fill="currentColor"/></svg>`;
 const ICON_AWAY = `<svg class="ic" viewBox="0 0 24 24" aria-label="in trasferta" role="img"><path d="M21 15.5v-2l-8-5V3.8a1.5 1.5 0 0 0-3 0v4.7l-8 5v2l8-2.5V18l-2 1.5V21l3.5-1 3.5 1v-1.5L13 18v-5z" fill="currentColor"/></svg>`;
@@ -1432,11 +1432,27 @@ function renderStandings() {
     const shift = T.reduce((a, t) => a + real[t] - str[t], 0) / T.length;
     for (const t of T) str[t] = 0.6 * (str[t] + shift) + 0.4 * real[t];
   }
+  // simulazione completa quando ci sono il calendario della lega e quello di Serie A
+  const FULL = todo.length && DATA.schedule && DATA.schedule.length && todo.every(m => m.sr && DATA.schedule.some(x => x[0] === m.sr));
+  if (FULL) {
+    const NF = 800, rounds = calRounds.map(r => r[0].sr);
+    const sim = SIMC.key === simKey(rosters, rounds) ? SIMC.out : (SIMC = { key: simKey(rosters, rounds), out: simSeason(rosters, rounds, NF) }).out;
+    // livello tarato sui fantapunti veri: 40% di peso alla media reale della lega (modificatori e capitano compresi)
+    const mean = t => sim[t].reduce((a, r) => a + r.reduce((q, v) => q + v, 0), 0) / (NF * rounds.length);
+    const off = Object.fromEntries(T.map(t => [t, 0]));
+    if (G >= 3 && T.every(t => fp[t] > 0)) { const m = Object.fromEntries(T.map(t => [t, mean(t)])), real = Object.fromEntries(T.map(t => [t, fp[t] / G])); const sh = T.reduce((a, t) => a + real[t] - m[t], 0) / T.length; for (const t of T) off[t] = sh + 0.4 * (real[t] - m[t] - sh); }
+    for (const t of T) str[t] = mean(t) + off[t];
+    return standingsOut(el, T, pts, fp, todo, left, str, k => {
+      const P = Object.fromEntries(T.map(t => [t, +pts[t] || 0])), F = Object.fromEntries(T.map(t => [t, +fp[t] || 0]));
+      calRounds.forEach((ms, ri) => { for (const m of ms) { const sa = sim[m.h][ri][k] + off[m.h] + (S.fc || 0), sb = sim[m.a][ri][k] + off[m.a]; F[m.h] += sa; F[m.a] += sb; const ga = goals(sa), gb = goals(sb); if (ga > gb) P[m.h] += 3; else if (gb > ga) P[m.a] += 3; else { P[m.h]++; P[m.a]++; } } });
+      return { P, F };
+    }, NF, true);
+  }
   // simulazione: avversario a caso ogni giornata (il calendario della lega non è nel file), punteggio con scarto di 8 punti
-  const N = 1500, SD = 8, sum = Object.fromEntries(T.map(t => [t, 0])), posSum = { ...sum }, first = { ...sum }, top3 = { ...sum };
+  const N = 1500, SD = 8;
   let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const gauss = () => { let u = 0, v = 0; while (!u) u = rnd(); while (!v) v = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
-  for (let k = 0; k < N; k++) {
+  return standingsOut(el, T, pts, fp, todo, left, str, () => {
     const P = Object.fromEntries(T.map(t => [t, +pts[t] || 0])), F = Object.fromEntries(T.map(t => [t, +fp[t] || 0]));
     for (let g = 0; g < left; g++) {
       let pairs;
@@ -1448,6 +1464,15 @@ function renderStandings() {
         if (CL.kind === "h2h") { const ga = goals(sa), gb = goals(sb); if (ga > gb) P[a] += 3; else if (gb > ga) P[b] += 3; else { P[a]++; P[b]++; } }
       }
     }
+    return { P, F };
+  }, N, false);
+}
+let SIMC = { key: "" };
+const simKey = (rosters, rounds) => DATA.updated + "|" + rounds.join(",") + "|" + JSON.stringify(S) + "|" + Object.entries(rosters).map(([t, ps]) => t + ":" + ps.map(p => p.id).join(",")).join(";");
+function standingsOut(el, T, pts, fp, todo, left, str, simOne, N, full) {
+  const sum = Object.fromEntries(T.map(t => [t, 0])), posSum = { ...sum }, first = { ...sum }, top3 = { ...sum };
+  for (let k = 0; k < N; k++) {
+    const { P, F } = simOne(k);
     const key = t => CL.kind === "h2h" ? P[t] * 1e4 + F[t] : F[t];
     const rank = T.slice().sort((a, b) => key(b) - key(a));
     rank.forEach((t, i) => { sum[t] += CL.kind === "h2h" ? P[t] : F[t]; posSum[t] += i + 1; if (i === 0) first[t]++; if (i < 3) top3[t]++; });
@@ -1484,7 +1509,7 @@ function renderStandings() {
       <div class="cl-in${CL.kind === "h2h" ? "" : " tot"}"><div class="cl-row cl-hd"><span>Squadra</span>${CL.kind === "h2h" ? "<span>Punti</span>" : ""}<span>Fantapunti</span></div>${T.slice().sort((a, b) => ((+pts[b] || 0) - (+pts[a] || 0)) || ((+fp[b] || 0) - (+fp[a] || 0))).map(t => `<div class="cl-row"><b>${esc(t)}</b>${CL.kind === "h2h" ? `<input class="mini" type="number" inputmode="numeric" aria-label="Punti di ${esc(t)}" data-cl="pts" data-t="${esc(t)}" value="${pts[t] ?? ""}">` : ""}<input class="mini" type="number" inputmode="decimal" step="0.5" aria-label="Fantapunti di ${esc(t)}" data-cl="fp" data-t="${esc(t)}" value="${fp[t] ?? ""}"></div>`).join("")}</div>
     </details>
     <div id="cl-proj">${proj}</div>
-    <p class="muted small">La forza della rosa sono i fantapunti attesi a giornata: l'undici migliore della rosa di oggi (fantamedia, minuti giocati e forma) mescolato con i fantapunti fatti finora. ${todo.length ? `Le partite che restano sono quelle del calendario della lega: ogni giornata la simuliamo ${N} volte.` : `Senza il calendario della lega ogni giornata simuliamo un avversario a caso, ${N} volte. Carica l'Excel del calendario di Leghe per usare quello vero.`}</p>`;
+    <p class="muted small">${full ? `Ogni giornata che resta la giochiamo ${N} volte, partita per partita: per ogni giocatore la sua partita vera di Serie A (gol attesi delle due squadre), se gioca, voto, gol, assist, cartellini e porta del portiere; poi formazione migliore, cambi dalla panchina, modificatore difesa, capitano e soglie gol della tua lega. La forza è la media di fantapunti a giornata, tarata per il 40% su quelli fatti finora.` : `La forza della rosa sono i fantapunti attesi a giornata: l'undici migliore della rosa di oggi (fantamedia, minuti giocati e forma) mescolato con i fantapunti fatti finora.`} ${full ? "" : todo.length ? `Le partite che restano sono quelle del calendario della lega: ogni giornata la simuliamo ${N} volte.` : `Senza il calendario della lega ogni giornata simuliamo un avversario a caso, ${N} volte. Carica l'Excel del calendario di Leghe per usare quello vero.`}</p>`;
 }
 function bindMarket() {
   const mk = $("#mercato"); if (!mk) return;
@@ -1886,4 +1911,72 @@ $("#lega-set")?.addEventListener("click", e => {
     NEW_LEAGUE = true; loadLeagueFiles([{ name: `${league || team}.xlsx`, rows }]);
   }
 });
+
+/* ---------- classifica: simulazione completa partita per partita ----------
+   Per ogni giornata che resta: la partita vera di Serie A di ogni giocatore (gol attesi delle due squadre),
+   se gioca, voto, gol, assist, cartellini, gol subiti e porta inviolata del portiere; formazione scelta sul previsto,
+   cambi dalla panchina per ruolo, modificatore difesa, capitano e soglie gol della lega. */
+function simSeason(rosters, rounds, N) {
+  const TT = DATA.teams, tn = Object.values(TT);
+  const G = tn.reduce((a, t) => a + t.gf, 0) / Math.max(1, tn.reduce((a, t) => a + t.gp, 0));
+  const att = (t, h) => { const x = TT[t]; if (!x || !x.gp) return 1; return 0.5 * ((h ? x.hgf / Math.max(1, x.hgp) : x.agf / Math.max(1, x.agp)) / G) + 0.5 * (x.gf / x.gp / G); };
+  const dfn = (t, h) => { const x = TT[t]; if (!x || !x.gp) return 1; return 0.5 * ((h ? x.hga / Math.max(1, x.hgp) : x.aga / Math.max(1, x.agp)) / G) + 0.5 * (x.ga / x.gp / G); };
+  const games = Math.max(1, DATA.round - 1);
+  const bm = S.bm, MDB = MD_BANDS_(), CPB = CAP_BANDS_();
+  const mods = MODULES.filter(m => S.mods.includes(m)).map(m => m.split("-").map(Number));
+  let seed = 12345; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const gauss = () => { let u = 0, v = 0; while (!u) u = rnd(); while (!v) v = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
+  const pois = l => { if (l <= 0) return 0; const L = Math.exp(-l); let k = 0, q = 1; do { k++; q *= rnd(); } while (q > L); return k - 1; };
+  const band = (v, B) => { let r = 0; for (const [th, b] of B) if (v >= th) r = b; return r; };
+  // parametri del giocatore per una giornata
+  const par = (p, sr) => {
+    const m = (DATA.schedule || []).find(x => x[0] === sr && (x[1] === p.team || x[2] === p.team));
+    if (!m) return null;
+    const home = m[1] === p.team, opp = home ? m[2] : m[1];
+    const lf = G * att(p.team, home) * dfn(opp, !home), la = G * att(opp, !home) * dfn(p.team, home);
+    const pv = p.pv || 0, w = pv / (pv + 4), b = BASE[p.role] || BASE.C;
+    const mv = (pv ? p.mv : 5.8) * w + 5.9 * (1 - w) + 0.25 * (lf - la);
+    const g = p.role === "P" ? 0 : ((p.gf || 0) + b.g * 6) / (pv + 6), a = ((p.ass || 0) + b.a * 6) / (pv + 6);
+    const pp = Math.min(0.95, p.abs ? 0.05 : 0.5 * Math.min(1, pv / games) + 0.5 * (p.titP ?? playProb(p)));
+    const gr = g * lf / G, ar = a * lf / G;
+    const ev = p.role === "P" ? mv + la * bm.golSub + (S.cs ? Math.exp(-la) * bm.cs : 0) : mv + gr * bm.gol + ar * bm.ass;
+    return { p, pp, mv, gr, ar, y: ((p.amm || 0) + 1) / (pv + 5), la, ex: pp * ev };
+  };
+  const T = Object.keys(rosters), out = Object.fromEntries(T.map(t => [t, rounds.map(() => new Float32Array(N))]));
+  rounds.forEach((sr, ri) => {
+    for (const t of T) {
+      const ps = rosters[t].map(p => par(p, sr)).filter(Boolean);
+      const by = {}; for (const r of ROLES) by[r] = ps.filter(x => x.p.role === r).sort((a, b) => b.ex - a.ex);
+      let best = -1, mo = null;
+      for (const [d, c, a] of mods) { if (by.P.length < 1 || by.D.length < d || by.C.length < c || by.A.length < a) continue; const v = by.P[0].ex + [["D", d], ["C", c], ["A", a]].reduce((s, [r, n]) => s + by[r].slice(0, n).reduce((q, x) => q + x.ex, 0), 0); if (v > best) { best = v; mo = { P: 1, D: d, C: c, A: a }; } }
+      if (!mo) continue;
+      const xi = ROLES.flatMap(r => by[r].slice(0, mo[r])), caps = xi.slice().sort((a, b) => b.ex - a.ex).slice(0, 2);
+      const arr = out[t][ri];
+      for (let k = 0; k < N; k++) {
+        const res = new Map();
+        for (const x of ps) {
+          if (rnd() >= x.pp) continue;
+          const v = x.mv + 0.55 * gauss();
+          let f = v + pois(x.gr) * bm.gol + pois(x.ar) * bm.ass + (rnd() < x.y ? bm.amm : 0);
+          if (x.p.role === "P") { const gs = pois(x.la); f += gs * bm.golSub + (S.cs && !gs ? bm.cs : 0); }
+          res.set(x, [f, v]);
+        }
+        let tot = 0, subs = 0, pv = null; const dv = [];
+        for (const r of ROLES) {
+          const used = new Set();
+          for (const s of by[r].slice(0, mo[r])) {
+            let got = res.get(s);
+            if (!got && subs < 5) for (const b of by[r].slice(mo[r])) if (!used.has(b) && res.get(b)) { got = res.get(b); used.add(b); subs++; break; }
+            if (!got) continue;
+            tot += got[0]; if (r === "D") dv.push(got[1]); if (r === "P") pv = got[1];
+          }
+        }
+        if (S.md && mo.D >= (S.mdMin || 4) && pv != null && dv.length >= 3) { dv.sort((a, b) => b - a); tot += band((pv + dv[0] + dv[1] + dv[2]) / 4, MDB); }
+        if (S.cap === "leghe") { const c = res.get(caps[0]) || res.get(caps[1]); if (c) tot += band(c[1], CPB); }
+        arr[k] = tot;
+      }
+    }
+  });
+  return out;
+}
 }
