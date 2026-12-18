@@ -524,10 +524,14 @@ function applyStandings(st) {
 async function loadLeagueFiles(files, msgEl) {
   const out = $("#lega-msg") && $("#lega-msg").isConnected ? $("#lega-msg") : msgEl;
   const got = [], bad = [];
-  let R = null, ST = null, CAL = null;
+  let R = null, ST = null, CAL = null, TITLE = "", FNAME = "";
   for (const f of files) {
     try {
       const rows = await readXlsx(f);
+      // nome della lega: Leghe lo scrive in cima a classifica e calendario ("Classifica <nome>"); altrimenti dal nome del file
+      for (const r of rows.slice(0, 3)) { const m = String((r || []).find(v => v) || "").match(/^(?:classifica|calendario)\s+(.+)$/i); if (m && !TITLE) TITLE = m[1].trim(); }
+      const fn = f.name.replace(/\.xlsx$/i, "").replace(/[_-]+/g, " ").replace(/\b(rose|rosa|classifica|calendario|export|lega|\(\d+\))\b/gi, "").replace(/\s+/g, " ").trim();
+      if (fn && !FNAME) FNAME = fn;
       const cal = parseCalendar(rows); if (cal) { CAL = cal; continue; }
       const st = parseStandings(rows); if (st) { ST = st; continue; }
       const teams = parseLeague(rows); if (teams) { R = { teams, costs: { ...costs } }; continue; }
@@ -549,7 +553,7 @@ async function loadLeagueFiles(files, msgEl) {
     const oldT = LEGA && LEGA.teams ? Object.keys(LEGA.teams) : [], newT = Object.keys(teams);
     const same = oldT.length && oldT.filter(t => teams[t]).length * 2 > Math.max(oldT.length, newT.length);
     const keep = same ? LEGA : {};
-    LEGA = { teams, costs: R.costs, pts: keep.pts || {}, fp: keep.fp || {}, stAt: keep.stAt, stG: keep.stG, cal: keep.cal, calAt: keep.calAt, at: Date.now(), me: keep.me && teams[keep.me] ? keep.me : "", opp: keep.opp && teams[keep.opp] ? keep.opp : "" };
+    LEGA = { teams, costs: R.costs, title: keep.title, pts: keep.pts || {}, fp: keep.fp || {}, stAt: keep.stAt, stG: keep.stG, cal: keep.cal, calAt: keep.calAt, at: Date.now(), me: keep.me && teams[keep.me] ? keep.me : "", opp: keep.opp && teams[keep.opp] ? keep.opp : "" };
     if (!LEGA.me && MODE === "lega") { setMode("top"); ROSA = topRoster(); render(); }
     if (!LEGA.opp) { OPP = []; store.set("ff-rosa-opp", OPP); }
     store.set("ff-lega", LEGA);
@@ -557,6 +561,7 @@ async function loadLeagueFiles(files, msgEl) {
     if (LEGA.opp) applyLeagueTeam("opp");
     got.push(`rose di ${newT.length} squadre`);
   }
+  if (LEGA && (TITLE || (FNAME && !LEGA.title))) { LEGA.title = (TITLE || FNAME).slice(0, 40); store.set("ff-lega", LEGA); }
   if (ST) { applyStandings(ST); got.push("classifica"); }
   if (CAL) { applyCalendar(CAL); got.push(`calendario (${CAL.filter(x => !x.played).length} partite da giocare)`); }
   const cl = $("#cl-out"); if (cl) cl.dataset.kind = "";
@@ -1699,7 +1704,7 @@ let LEGHE = store.get("ff-leghe", null), LEGA_ID = store.get("ff-lega-id", null)
 if (!Array.isArray(LEGHE) || !LEGHE.length) { LEGHE = [{ id: "l1", name: "", lega: LEGA, rules: pickRules() }]; LEGA_ID = "l1"; }
 if (!LEGHE.some(l => l.id === LEGA_ID)) LEGA_ID = LEGHE[0].id;
 const curLeague = () => LEGHE.find(l => l.id === LEGA_ID);
-const lgName = l => l.name || (l.lega && l.lega.me ? `Lega di ${l.lega.me}` : `Lega ${LEGHE.indexOf(l) + 1}`);
+const lgName = l => (l.lega && l.lega.title) || (l.lega && l.lega.me ? `Lega di ${l.lega.me}` : `Lega ${LEGHE.indexOf(l) + 1}`);
 const saveLeghe = () => { store._set("ff-leghe", LEGHE); store._set("ff-lega-id", LEGA_ID); };
 store._set = store.set;
 store.set = function (k, v) {
@@ -1733,7 +1738,7 @@ function leaguesHtml() {
   const many = LEGHE.length > 1;
   return `<div class="lgs"><b>Le tue leghe</b><span>Ogni lega ha i suoi file e le sue regole, salvati su questo dispositivo.</span>
     <ul>${LEGHE.map(l => `<li class="${l.id === LEGA_ID ? "on" : ""}"><button type="button" class="lgs-pick" data-id="${esc(l.id)}" aria-pressed="${l.id === LEGA_ID}">${esc(lgName(l))}</button>
-      <button type="button" class="lgs-ren" data-id="${esc(l.id)}">Rinomina</button>${many ? `<button type="button" class="lgs-del" data-id="${esc(l.id)}" aria-label="Togli ${esc(lgName(l))}">Togli</button>` : ""}</li>`).join("")}</ul>
+${many ? `<button type="button" class="lgs-del" data-id="${esc(l.id)}" aria-label="Togli ${esc(lgName(l))}">Togli</button>` : ""}</li>`).join("")}</ul>
     <label class="lg2-up">+ Aggiungi un'altra lega<input type="file" class="vh lega-file lega-new" accept=".xlsx" multiple></label></div>`;
 }
 $("#lega-set")?.addEventListener("click", e => {
