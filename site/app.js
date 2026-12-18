@@ -527,7 +527,7 @@ function applyStandings(st) {
 async function loadLeagueFiles(files, msgEl) {
   const out = $("#lega-msg") && $("#lega-msg").isConnected ? $("#lega-msg") : msgEl;
   const got = [], bad = [];
-  let R = null, ST = null, CAL = null, TITLE = "", FNAME = "";
+  let R = null, ST = null, CAL = null, TITLE = "", FNAME = "", RNAME = "";
   for (const f of files) {
     try {
       const rows = f.rows || await readXlsx(f);
@@ -538,7 +538,7 @@ async function loadLeagueFiles(files, msgEl) {
       if (fn && !FNAME) FNAME = fn;
       const cal = parseCalendar(rows); if (cal) { CAL = cal; continue; }
       const st = parseStandings(rows); if (st) { ST = st; continue; }
-      const teams = parseLeague(rows); if (teams) { R = { teams, costs: { ...costs } }; continue; }
+      const teams = parseLeague(rows); if (teams) { R = { teams, costs: { ...costs } }; if (fn && !f.rows) RNAME = fn; continue; }
       bad.push(f.name);
     } catch (e) { bad.push(f.name); }
   }
@@ -566,7 +566,8 @@ async function loadLeagueFiles(files, msgEl) {
     if (LEGA.opp) applyLeagueTeam("opp");
     got.push(`rose di ${newT.length} squadre`);
   }
-  if (LEGA && (TITLE || (FNAME && !LEGA.title))) { LEGA.title = (TITLE || FNAME).slice(0, 40); store.set("ff-lega", LEGA); }
+  // nome lega: sempre dal nome del file delle rose di Leghe (scelta di sam), altrimenti classifica/calendario o altro file
+  if (LEGA && (RNAME || ((TITLE || FNAME) && !LEGA.title))) { LEGA.title = (RNAME || TITLE || FNAME).slice(0, 40); store.set("ff-lega", LEGA); }
   if (ST) { applyStandings(ST); got.push("classifica"); }
   if (CAL) { applyCalendar(CAL); got.push(`calendario (${CAL.filter(x => !x.played).length} partite da giocare)`); }
   const cl = $("#cl-out"); if (cl) cl.dataset.kind = "";
