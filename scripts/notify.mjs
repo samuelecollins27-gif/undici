@@ -29,6 +29,16 @@ if (!chat) {
   log("chat salvata");
 }
 
+// fonti dati che falliscono per 2 aggiornamenti di fila: un solo avviso, quando il contatore arriva a 2
+{
+  const NAMES = { fixtures: "calendario e risultati", stats: "voti e statistiche", xg: "expected goals", kp: "occasioni create", odds: "quote", lineups: "probabili Fantacalcio.it", lineups2: "probabili Gazzetta", lineups3: "probabili Sky", votes: "voti delle giornate", official: "formazioni ufficiali" };
+  const bad = Object.entries(now.sources || {}).filter(([k, s]) => s && s.failCount === 2 && ((prev.sources || {})[k] || {}).failCount !== 2);
+  if (bad.length) {
+    await api("sendMessage", { chat_id: chat, text: `⚠️ Undici: ${bad.map(([k]) => NAMES[k] || k).join(", ")} non ${bad.length > 1 ? "rispondono" : "risponde"} da 2 aggiornamenti di fila. Il sito usa i dati precedenti.` });
+    log("avviso fonti:", bad.map(([k]) => k).join(", "));
+  }
+}
+
 const rosaTxt = await read("config/rosa.txt", "");
 if (!rosaTxt.trim()) { log("config/rosa.txt vuoto: salto"); process.exit(0); }
 

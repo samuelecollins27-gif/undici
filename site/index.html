@@ -13,6 +13,7 @@
 <meta name="theme-color" content="#070e22">
 <link rel="apple-touch-icon" href="icon-180.png?v=3">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Undici">
 </head>
 <body class="loading">
@@ -55,31 +56,6 @@
   </div>
 </section>
 
-<section id="rosa" class="sec" hidden>
-  <div class="wrap">
-    <div class="sec-head">
-      <h2>La tua rosa</h2>
-      <p>Tocca un giocatore per la sua scheda. Se sai qualcosa che le probabili non dicono, tocca il suo stato e correggilo.</p>
-    </div>
-    <div class="rosa-tools">
-    <div class="tools">
-      <div class="combo" id="combo">
-        <label for="q" class="vh">Cerca un giocatore</label>
-        <input id="q" type="search" autocomplete="off" placeholder="Cerca un giocatore o una squadra, es. Malen" role="combobox" aria-expanded="false" aria-controls="sugg" aria-autocomplete="list">
-        <ul id="sugg" role="listbox" hidden></ul>
-      </div>
-    </div>
-    <div class="rosa-bar">
-      <label for="rosa-sort" class="vh">Ordina per</label>
-      <select id="rosa-sort">
-        <option value="conf">Indice di schierabilità</option><option value="fm">Fantamedia</option><option value="mv">Media voto</option><option value="gf">Gol</option><option value="ass">Assist</option><option value="xg">xG</option><option value="xa">xA</option><option value="pv">Presenze</option><option value="pp">Probabilità di giocare</option>
-      </select>
-    </div>
-    </div>
-    <div id="rosa-t" class="groups"></div>
-    <div class="why" id="why" hidden></div>
-  </div>
-</section>
 
 <section id="sfida" class="sec" data-view="sfida">
   <div class="wrap">
@@ -243,7 +219,7 @@
   <div class="wrap">
     <div class="sec-head"><h2>Impostazioni</h2><p>Regole della tua lega e i dettagli per chi vuole vedere come ragiona il modello.</p></div>
     <nav class="more" aria-label="Impostazioni">
-      <a href="#regole"><b>Regole della lega e del modello</b><span>Bonus, modificatore difesa, capitano, moduli, peso delle quote</span></a>
+      <a href="#regole"><b>Regole della lega e del modello</b><span>Bonus, modificatore difesa, capitano, moduli</span></a>
       <a href="#fonti"><b>Da dove arrivano i dati</b><span>Fonti e ultimo aggiornamento</span></a>
       <a href="#storico"><b>Storico</b><span>Consigli delle giornate passate e quanto ci ha preso il modello</span></a>
     </nav>

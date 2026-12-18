@@ -299,8 +299,9 @@ async function main() {
   try { prev = JSON.parse(await fs.readFile(OUT, "utf8")); } catch (e) { }
   const sources = { ...(prev.sources || {}) };
   const stamp = now.toISOString();
-  const ok = (k, name, url, note) => { sources[k] = { ok: true, name, url, note, at: stamp }; };
-  const ko = (k, e) => { log(k, "FALLITO:", e.message); sources[k] = { ...(sources[k] || {}), ok: false, note: "ultimo tentativo fallito, dati precedenti", at: stamp }; };
+  // failCount: esecuzioni fallite di fila (notify.mjs avvisa su Telegram alla seconda), si azzera quando la fonte torna ok
+  const ok = (k, name, url, note) => { sources[k] = { ok: true, name, url, note, at: stamp, failCount: 0 }; };
+  const ko = (k, e) => { log(k, "FALLITO:", e.message); sources[k] = { ...(sources[k] || {}), ok: false, note: "ultimo tentativo fallito, dati precedenti", at: stamp, failCount: ((sources[k] && sources[k].failCount) || 0) + 1 }; };
 
   let out = { ...prev, season, updated: stamp, seed: false };
   let allFx = [];
