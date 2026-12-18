@@ -529,7 +529,7 @@ async function loadLeagueFiles(files, msgEl) {
     try {
       const rows = await readXlsx(f);
       // nome della lega: Leghe lo scrive in cima a classifica e calendario ("Classifica <nome>"); altrimenti dal nome del file
-      for (const r of rows.slice(0, 3)) { const m = String((r || []).find(v => v) || "").match(/^(?:classifica|calendario)\s+(.+)$/i); if (m && !TITLE) TITLE = m[1].trim(); }
+      for (const r of rows.slice(0, 3)) { const m = String((r || []).find(v => v) || "").match(/^(?:classifica|calendario|rose)\s+(.+)$/i); if (m && !TITLE) TITLE = m[1].trim(); }
       const fn = f.name.replace(/\.xlsx$/i, "").replace(/[_-]+/g, " ").replace(/\b(rose|rosa|classifica|calendario|export|lega|\(\d+\))\b/gi, "").replace(/\s+/g, " ").trim();
       if (fn && !FNAME) FNAME = fn;
       const cal = parseCalendar(rows); if (cal) { CAL = cal; continue; }
@@ -554,10 +554,11 @@ async function loadLeagueFiles(files, msgEl) {
     const same = oldT.length && oldT.filter(t => teams[t]).length * 2 > Math.max(oldT.length, newT.length);
     const keep = same ? LEGA : {};
     LEGA = { teams, costs: R.costs, title: keep.title, pts: keep.pts || {}, fp: keep.fp || {}, stAt: keep.stAt, stG: keep.stG, cal: keep.cal, calAt: keep.calAt, at: Date.now(), me: keep.me && teams[keep.me] ? keep.me : "", opp: keep.opp && teams[keep.opp] ? keep.opp : "" };
+    const solo = !LEGA.me && newT.length === 1; if (solo) LEGA.me = newT[0]; // lega con una sola squadra (rosa di un amico): si apre subito
     if (!LEGA.me && MODE === "lega") { setMode("top"); ROSA = topRoster(); render(); }
     if (!LEGA.opp) { OPP = []; store.set("ff-rosa-opp", OPP); }
     store.set("ff-lega", LEGA);
-    if (LEGA.me && MODE === "lega") applyLeagueTeam("me");
+    if (LEGA.me && (MODE === "lega" || solo)) applyLeagueTeam("me");
     if (LEGA.opp) applyLeagueTeam("opp");
     got.push(`rose di ${newT.length} squadre`);
   }
@@ -1195,7 +1196,8 @@ function bind() {
     if (MODE !== "top") return;
     const T = LEGA && LEGA.teams ? Object.keys(LEGA.teams) : [];
     if (LEGA && LEGA.me && T.includes(LEGA.me)) chooseMe(LEGA.me);
-    else if (store.get("ff-rosa", []).length) chooseMe("__custom");
+    else if (T.length === 1) chooseMe(T[0]);
+    else if (!T.length && store.get("ff-rosa", []).length) chooseMe("__custom");
     else { MODE_PICK = true; renderLeagueMine(T); }
   });
   $("#lega").addEventListener("change", e => {
