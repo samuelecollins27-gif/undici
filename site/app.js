@@ -441,15 +441,16 @@ function renderLeague() {
   const T = LEGA && LEGA.teams ? Object.keys(LEGA.teams) : [];
   const me = MODE === "lega" && LEGA && LEGA.me ? LEGA.me : MODE === "custom" ? "__custom" : "__top";
   const meOpts = (me === "__top" || (me === "__custom" && false) ? `<option value="" selected disabled>Scegli la tua squadra</option>` : "")
-    + (MODE === "custom" ? `<option value="__custom" selected>Rosa salvata in questo browser</option>` : "")
-    + T.map(t => `<option${t === me ? " selected" : ""}>${esc(t)}</option>`).join("");
+    + (MODE === "custom" ? `<option value="__custom" selected>La mia rosa</option>` : "")
+    + T.map(t => `<option${t === me ? " selected" : ""}>${esc(t)}</option>`).join("")
+    + (typeof LEGHE !== "undefined" && LEGHE.length > 1 ? `<optgroup label="Altre leghe">${LEGHE.filter(l => l.id !== LEGA_ID).map(l => `<option value="__lg:${esc(l.id)}">${esc(lgName(l))}</option>`).join("")}</optgroup>` : "");
   const isTop = MODE === "top";
   const tog = `<div class="lg-tog" role="group" aria-label="Quale squadra vedere">${isTop ? `<button type="button" data-m="mine">La mia squadra</button>` : `<label class="lg-sel on"><span class="vh">La tua squadra</span><select id="lega-me">${meOpts}</select></label>`}<button type="button" data-m="top" aria-pressed="${isTop}" class="${isTop ? "on" : ""}">⭐ <span class="lt-l">Squadra della </span><span class="lt-s">giornata</span></button></div>`;
   const files = T.length ? `<div class="lega-files">${fileChip("Rose", LEGA.at)}${fileChip("Classifica", LEGA.stAt)}${fileChip("Calendario", LEGA.calAt)}<label class="lg2-up">Aggiorna i file<input type="file" class="vh lega-file" accept=".xlsx" multiple></label></div>` : "";
-  const ls = $("#lega-set"); if (ls) ls.innerHTML = T.length ? `<b>File della tua lega</b><span>Rose scaricate dal sito di Leghe Fantacalcio</span>${files}` : `<b>File della tua lega</b><span>Non ancora caricati: puoi farlo da Formazione.</span>`;
+  const ls = $("#lega-set"); if (ls) ls.innerHTML = (T.length ? `<b>File della tua lega</b><span>Rose scaricate dal sito di Leghe Fantacalcio</span>${files}` : `<b>File della tua lega</b><span>Non ancora caricati: puoi farlo da Formazione.</span>`) + (typeof leaguesHtml === "function" ? leaguesHtml() : "");
   box.innerHTML = T.length ? `${tog}${isTop ? `<p class="lg-top">I migliori undici della giornata in tutta la Serie A. Per i consigli sulla tua rosa scegli "La mia squadra".</p>` : ""}${files}<p class="muted small" id="lega-msg" role="status"></p>`
     : `<div class="lega-in"><div><b>Hai il file della tua lega?</b><span class="muted small">Sul sito di Leghe Fantacalcio (va bene anche dal browser del telefono, non dall'app) scarica l'Excel delle rose e caricalo qui. Poi scegli la tua squadra, senza password.</span></div>
-      ${MODE === "custom" ? `<label>Squadra<select id="lega-me"><option value="__top">⭐ Squadra della giornata</option><option value="__custom" selected>Rosa salvata in questo browser</option></select></label>` : ""}
+      ${MODE === "custom" ? `<label>Squadra<select id="lega-me"><option value="__top">⭐ Squadra della giornata</option><option value="__custom" selected>La mia rosa</option></select></label>` : ""}
       <label class="btn sm">Carica il file delle rose<input type="file" class="vh lega-file" accept=".xlsx" multiple></label></div><p class="muted small" id="lega-msg" role="status"></p>`;
   const sp = $("#sfida-pick");
   if (sp) sp.innerHTML = T.length ? `<label class="lega-in"><span><b>Avversario di giornata</b></span><select id="lega-opp"><option value="">Nessuno</option>${T.filter(t => t !== LEGA.me || MODE !== "lega").map(t => `<option${t === LEGA.opp ? " selected" : ""}>${esc(t)}</option>`).join("")}</select></label>`
@@ -536,6 +537,15 @@ async function loadLeagueFiles(files, msgEl) {
   if (R) {
     const { teams } = R;
     // stessa lega (file aggiornato) se ha più di metà delle squadre in comune; altrimenti si riparte da zero
+    { // più leghe: se il file è di un'altra lega già salvata si passa a quella, altrimenti se ne crea una nuova
+      const ov = T => T.filter(t => teams[t]).length * 2 > Math.max(T.length, Object.keys(teams).length);
+      const curT = LEGA && LEGA.teams ? Object.keys(LEGA.teams) : [];
+      if (!(curT.length && ov(curT))) {
+        const hit = LEGHE.find(l => l.id !== LEGA_ID && l.lega && l.lega.teams && ov(Object.keys(l.lega.teams)));
+        if (hit) switchLeague(hit.id, true); else if (curT.length) newLeague();
+      }
+      NEW_LEAGUE = false;
+    }
     const oldT = LEGA && LEGA.teams ? Object.keys(LEGA.teams) : [], newT = Object.keys(teams);
     const same = oldT.length && oldT.filter(t => teams[t]).length * 2 > Math.max(oldT.length, newT.length);
     const keep = same ? LEGA : {};
@@ -570,6 +580,7 @@ function applyLeagueTeam(which) {
   const m = $("#lega-msg"); if (m) m.textContent = r.miss.length ? `Non trovati: ${r.miss.join(", ")}.` : "";
 }
 function chooseMe(v) {
+  if (v && v.startsWith("__lg:")) { switchLeague(v.slice(5)); return; }
   if (v === "__top") { setMode("top"); ROSA = topRoster(); render(); renderLeague(); return; }
   if (v === "__custom") { setMode("custom"); ROSA = store.get("ff-rosa", []); render(); renderLeague(); return; }
   LEGA.me = v; LEGA.oppRound = null; store.set("ff-lega", LEGA); applyLeagueTeam("me"); renderLeague(); autoOpponent();
@@ -1679,5 +1690,71 @@ function renderTopNote() {
   const hasLega = LEGA && LEGA.teams && Object.keys(LEGA.teams).length;
   el.innerHTML = `<span class="tn-i" aria-hidden="true">⭐</span><span><b>Squadra della giornata</b>I migliori undici di tutta la Serie A. ${hasLega ? "Scegli la tua squadra dal menu qui sopra per vedere la tua." : "Carica il file della tua lega per vedere la tua."}</span>`;
   el.hidden = false;
+}
+
+/* ---------- più leghe: ognuna con i suoi file e le sue regole ---------- */
+const RULE_KEYS = ["bm", "cs", "md", "cap", "mods", "mdBands", "mdBase", "mdMin", "capBands", "capBase", "g1", "gStep", "fc"];
+const pickRules = () => structuredClone(Object.fromEntries(RULE_KEYS.map(k => [k, S[k]])));
+let LEGHE = store.get("ff-leghe", null), LEGA_ID = store.get("ff-lega-id", null), NEW_LEAGUE = false;
+if (!Array.isArray(LEGHE) || !LEGHE.length) { LEGHE = [{ id: "l1", name: "", lega: LEGA, rules: pickRules() }]; LEGA_ID = "l1"; }
+if (!LEGHE.some(l => l.id === LEGA_ID)) LEGA_ID = LEGHE[0].id;
+const curLeague = () => LEGHE.find(l => l.id === LEGA_ID);
+const lgName = l => l.name || (l.lega && l.lega.me ? `Lega di ${l.lega.me}` : `Lega ${LEGHE.indexOf(l) + 1}`);
+const saveLeghe = () => { store._set("ff-leghe", LEGHE); store._set("ff-lega-id", LEGA_ID); };
+store._set = store.set;
+store.set = function (k, v) {
+  this._set(k, v);
+  const c = curLeague(); if (!c) return;
+  if (k === "ff-lega") { c.lega = v; saveLeghe(); }
+  else if (k === "ff-settings") { c.rules = pickRules(); saveLeghe(); }
+};
+saveLeghe();
+function newLeague() {
+  const id = "l" + Date.now().toString(36);
+  LEGHE.push({ id, name: "", lega: null, rules: pickRules() });
+  LEGA_ID = id; LEGA = null; saveLeghe(); store._set("ff-lega", null);
+}
+function switchLeague(id, quiet) {
+  const l = LEGHE.find(x => x.id === id); if (!l || id === LEGA_ID) return;
+  LEGA_ID = id; saveLeghe();
+  LEGA = l.lega || null; store._set("ff-lega", LEGA);
+  const base = structuredClone(DEFAULTS);
+  for (const k of RULE_KEYS) S[k] = structuredClone(l.rules && l.rules[k] !== undefined ? l.rules[k] : base[k]);
+  store._set("ff-settings", S);
+  if (quiet) return;
+  OPP = []; store._set("ff-rosa-opp", OPP);
+  buildContext(); renderSettings();
+  if (LEGA && LEGA.me && LEGA.teams && LEGA.teams[LEGA.me]) { LEGA.oppRound = null; applyLeagueTeam("me"); if (LEGA.opp) applyLeagueTeam("opp"); }
+  else { setMode("top"); ROSA = topRoster(); render(); }
+  renderLeague(); autoOpponent(); renderDuel(); renderFixtures(); renderStandings();
+  const el = $("#cl-out"); if (el) el.dataset.kind = "";
+}
+function leaguesHtml() {
+  const many = LEGHE.length > 1;
+  return `<div class="lgs"><b>Le tue leghe</b><span>Ogni lega ha i suoi file e le sue regole, salvati su questo dispositivo.</span>
+    <ul>${LEGHE.map(l => `<li class="${l.id === LEGA_ID ? "on" : ""}"><button type="button" class="lgs-pick" data-id="${esc(l.id)}" aria-pressed="${l.id === LEGA_ID}">${esc(lgName(l))}</button>
+      ${l.id === LEGA_ID ? `<button type="button" class="lgs-ren" data-id="${esc(l.id)}">Rinomina</button>` : ""}${many ? `<button type="button" class="lgs-del" data-id="${esc(l.id)}" aria-label="Togli ${esc(lgName(l))}">Togli</button>` : ""}</li>`).join("")}</ul>
+    <label class="lg2-up">+ Aggiungi un'altra lega<input type="file" class="vh lega-file lega-new" accept=".xlsx" multiple></label></div>`;
+}
+$("#lega-set")?.addEventListener("click", e => {
+  const b = e.target.closest("button[data-id]"); if (!b) return;
+  const l = LEGHE.find(x => x.id === b.dataset.id); if (!l) return;
+  if (b.classList.contains("lgs-pick")) { switchLeague(l.id); return; }
+  if (b.classList.contains("lgs-ren")) { const n = prompt("Nome della lega", lgName(l)); if (n != null) { l.name = n.trim().slice(0, 40); saveLeghe(); renderLeague(); } return; }
+  if (b.classList.contains("lgs-del")) {
+    if (!confirm(`Togliere "${lgName(l)}" e le sue regole da questo dispositivo?`)) return;
+    const wasCur = l.id === LEGA_ID; LEGHE = LEGHE.filter(x => x !== l);
+    if (wasCur) { LEGA_ID = null; switchLeague(LEGHE[0].id); } else { saveLeghe(); renderLeague(); }
+  }
+});
+$("#lega-set")?.addEventListener("change", e => { if (e.target.classList.contains("lega-new")) NEW_LEAGUE = true; }, true);
+// i nomi delle regole dicono a quale lega si riferiscono
+function rulesFor() { const h = $("#regole .sec-head h2"); if (h) h.textContent = LEGHE.length > 1 ? `Regole di ${lgName(curLeague())}` : "Regole della tua lega"; }
+const _rl = renderLeague; renderLeague = function () { _rl(); rulesFor(); };
+
+{ // barra in basso che si toglie di mezzo mentre scorri in giù
+  let y0 = scrollY;
+  addEventListener("scroll", () => { const y = scrollY, d = y - y0; if (Math.abs(d) < 8) return; document.body.classList.toggle("tb-hide", d > 0 && y > 120 && y + innerHeight < document.documentElement.scrollHeight - 40); y0 = y; }, { passive: true });
+  addEventListener("hashchange", () => document.body.classList.remove("tb-hide"));
 }
 }
