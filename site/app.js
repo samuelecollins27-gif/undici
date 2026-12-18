@@ -989,10 +989,15 @@ function renderBench(best, list) {
   const el = $("#bench");
   if (!best) { el.innerHTML = ""; return; }
   const inXI = new Set(best.xi.map(x => x.p.key));
-  const bench = ROLES.flatMap(r => best.by[r].filter(x => !inXI.has(x.p.key)));
+  // ordine della panchina come va messo su Leghe: un panchinaro entra solo se gioca (chi non ha voto viene saltato),
+  // quindi conta il fantavoto SE gioca, non pesato sulla probabilità; chi gioca poco (<25%) va in fondo.
+  // A parità (entro 0,15) passa avanti chi porta più bonus: dalla panchina serve chi può segnare o fare assist.
+  const bKey = x => !x.e.m || x.p.abs ? -99 : (x.e.pp < 0.25 ? -50 : 0) + x.e.fv;
+  const bSort = (a, b) => { const d = bKey(b) - bKey(a); return Math.abs(d) > 0.15 ? d : (b.e.bonus || 0) - (a.e.bonus || 0) || d; };
+  const bench = ROLES.flatMap(r => best.by[r].filter(x => !inXI.has(x.p.key)).sort(bSort));
   const note = x => x.p.abs ? ABS[x.p.abs] : !x.e.m ? "non gioca" : x.e.pp < 0.75 ? "gioca " + alP(x.e.pp) : "";
   const li = x => { const n = note(x); return `<li tabindex="0" role="button" data-k="${esc(x.p.key)}" class="${x.p.abs || !x.e.m ? "out" : ""}" aria-label="Scheda di ${esc(x.p.name)}, fantavoto previsto ${fvTxt(x)}${n ? ", " + n : ""}"><b>${absIcon(x.p)}${esc(x.p.name)}</b><span class="n2">${fvTxt(x)}</span>${n && x.e.m && !x.p.abs ? `<small>${n}</small>` : ""}</li>`; };
-  el.innerHTML = bench.length ? `<h3>Panchina</h3><p class="bn-lead">In ordine di fantavoto previsto, per ruolo. Tocca un nome per la scheda.</p><div class="bn2">${ROLES.map(r => { const b = bench.filter(x => x.p.role === r); return b.length ? `<div class="bg2"><span class="rb ${r}">${r}</span><ol class="bl2">${b.map(li).join("")}</ol></div>` : ""; }).join("")}</div>` : "";
+  el.innerHTML = bench.length ? `<h3>Panchina</h3><p class="bn-lead">Nell'ordine in cui metterla su Leghe: per ruolo, prima chi fa il fantavoto più alto quando gioca e, a parità, chi porta più bonus. Tocca un nome per la scheda.</p><div class="bn2">${ROLES.map(r => { const b = bench.filter(x => x.p.role === r); return b.length ? `<div class="bg2"><span class="rb ${r}">${r}</span><ol class="bl2">${b.map(li).join("")}</ol></div>` : ""; }).join("")}</div>` : "";
 }
 const ICON_HOME = `<svg class="ic" viewBox="0 0 24 24" aria-label="in casa" role="img"><path d="M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z" fill="currentColor"/></svg>`;
 const ICON_AWAY = `<svg class="ic" viewBox="0 0 24 24" aria-label="in trasferta" role="img"><path d="M21 15.5v-2l-8-5V3.8a1.5 1.5 0 0 0-3 0v4.7l-8 5v2l8-2.5V18l-2 1.5V21l3.5-1 3.5 1v-1.5L13 18v-5z" fill="currentColor"/></svg>`;
