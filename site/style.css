@@ -1105,3 +1105,12 @@ body.tb-hide .tabbar{transform:translateY(140%);opacity:0;pointer-events:none}
 .shot-p small{color:var(--mute);font-weight:500}
 .shot-p:focus-visible{outline:2px solid var(--gold)}
 .shot-act{display:flex;gap:14px;align-items:center}
+/* stessi dati su PC e telefono */
+.sync{margin-top:16px}
+.sync .sync-row{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}
+.sync .sync-row input{flex:1;min-width:0;min-height:44px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--ink);padding:8px 12px;font:inherit;font-size:14px}
+.sync .sync-row .btn{flex:none}
+.sync-out{margin-top:12px;padding:12px;border-radius:12px;border:1px solid var(--line);font-size:14px;color:var(--mute)}
+.sync-out p{margin:0}
+.sync-in{display:block;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.sync-in>span:first-child{font-size:14px;color:var(--mute)}

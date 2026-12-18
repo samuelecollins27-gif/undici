@@ -248,6 +248,14 @@
       <a href="#fonti"><b>Da dove arrivano i dati</b><span>Fonti e ultimo aggiornamento</span></a>
     </nav>
     <div class="lega-set" id="lega-set"></div>
+    <div class="lega-set sync" id="sync-box">
+      <b>Stessi dati su PC e telefono</b>
+      <span>Leghe, rose, regole e classifica sono salvate solo su questo dispositivo. Per averle anche sull'altro, crea il link e aprilo lì.</span>
+      <div class="sync-row"><button type="button" class="btn" id="sync-make">Crea link per l'altro dispositivo</button></div>
+      <div class="sync-out" id="sync-out" hidden></div>
+      <label class="sync-in"><span>Hai già un link? Incollalo qui (serve nell'app aggiunta alla Home, che non apre i link da sola)</span>
+        <span class="sync-row"><input id="sync-paste" type="text" inputmode="url" autocomplete="off" placeholder="https://…#sync=…"><button type="button" class="btn ghost" id="sync-load">Importa</button></span></label>
+    </div>
   </div>
 </section>
 </main>

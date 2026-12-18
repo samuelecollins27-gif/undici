@@ -1996,4 +1996,58 @@ async function refreshData(n = 0) {
     buildContext(); if (MODE === "top") ROSA = topRoster(); renderHeader(); renderFixtures(); renderSources(); render();
   } catch (e) { if (n < 3) setTimeout(() => refreshData(n + 1), 5000 * (n + 1)); }
 }
+
+/* ---------- stessi dati su più dispositivi: link con i dati compressi nella parte dopo # (non arriva a nessun server) ---------- */
+const SYNC_SKIP = new Set(["ff-seen", "ff-news", "ff-open"]);
+const b64u = u8 => { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
+const ub64 = t => { const s = atob(t.replace(/-/g, "+").replace(/_/g, "/")); const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; };
+const zip = async (txt, dir) => new Uint8Array(await new Response((dir ? new Blob([txt]) : new Blob([txt])).stream().pipeThrough(dir ? new CompressionStream("deflate-raw") : new DecompressionStream("deflate-raw"))).arrayBuffer());
+async function syncMake() {
+  const o = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith("ff-") && !SYNC_SKIP.has(k)) o[k] = localStorage.getItem(k); }
+  const z = await zip(JSON.stringify({ v: 1, at: Date.now(), d: o }), true);
+  return location.origin + location.pathname + "#sync=" + b64u(z);
+}
+async function syncRead(link) {
+  const m = String(link).match(/#sync=([A-Za-z0-9_-]+)/); if (!m) throw new Error("link non valido");
+  const j = JSON.parse(new TextDecoder().decode(await zip(ub64(m[1]), false)));
+  if (!j || !j.d) throw new Error("link non valido"); return j;
+}
+function syncApply(j) {
+  for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k.startsWith("ff-") && !SYNC_SKIP.has(k)) localStorage.removeItem(k); }
+  for (const k in j.d) localStorage.setItem(k, j.d[k]);
+  location.replace(location.pathname + "#formazione"); location.reload();
+}
+function syncAsk(j) {
+  const box = $("#sync-out"); if (!box) return;
+  const n = (() => { try { return (JSON.parse(j.d["ff-leghe"] || "[]") || []).length; } catch (e) { return 0; } })();
+  const when = new Date(j.at).toLocaleString("it-IT", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  box.hidden = false;
+  box.innerHTML = `<p>Dati dall'altro dispositivo (${n ? n + (n === 1 ? " lega" : " leghe") + ", " : ""}salvati il ${esc(when)}). Prendono il posto di quelli di questo dispositivo.</p><div class="sync-row"><button type="button" class="btn" id="sync-ok">Usa questi dati</button><button type="button" class="btn ghost" id="sync-no">Annulla</button></div>`;
+  $("#sync-ok").onclick = () => syncApply(j);
+  $("#sync-no").onclick = () => { box.hidden = true; box.innerHTML = ""; };
+  box.scrollIntoView({ block: "center" });
+}
+{
+  const mk = $("#sync-make"), out = $("#sync-out");
+  if (mk) mk.addEventListener("click", async () => {
+    try {
+      const url = await syncMake();
+      out.hidden = false;
+      out.innerHTML = `<p>Link pronto. Mandalo all'altro dispositivo (per esempio a te stesso su WhatsApp o Telegram) e aprilo lì. Contiene solo i dati di questo sito.</p><div class="sync-row"><input type="text" readonly value="${esc(url)}"><button type="button" class="btn" id="sync-copy">${navigator.share && !FINE_PTR() ? "Condividi" : "Copia"}</button></div>`;
+      $("#sync-copy").onclick = async e => {
+        try { if (navigator.share && !FINE_PTR()) await navigator.share({ title: "Undici", url }); else { await navigator.clipboard.writeText(url); e.target.textContent = "Copiato"; } }
+        catch (err) { out.querySelector("input").select(); }
+      };
+    } catch (e) { out.hidden = false; out.textContent = "Non riesco a creare il link su questo browser."; }
+  });
+  const ld = $("#sync-load");
+  if (ld) ld.addEventListener("click", async () => { try { syncAsk(await syncRead($("#sync-paste").value)); } catch (e) { out.hidden = false; out.textContent = "Il link non è valido: copialo di nuovo per intero."; } });
+  const fromHash = () => {
+    if (!/^#sync=/.test(location.hash)) return;
+    const h = location.hash; history.replaceState(null, "", location.pathname + "#impostazioni"); route();
+    syncRead(h).then(syncAsk).catch(() => { if (out) { out.hidden = false; out.textContent = "Il link non è valido: copialo di nuovo per intero."; } });
+  };
+  fromHash(); addEventListener("hashchange", fromHash);
+}
+function FINE_PTR() { return !matchMedia("(pointer:coarse)").matches; }
 }
