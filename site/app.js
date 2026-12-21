@@ -925,57 +925,91 @@ function calHtml(res) {
 }
 
 /* ---------- storico: consigli contro voti reali ---------- */
-let HIST = store.get("ff-history", {}), VOTES = {}, HRES = {};
+/* Storico per lega e per squadra (21/12, sam): prima era uno solo per dispositivo, e cambiando lega
+   il consiglio di una squadra sovrascriveva quello dell'altra nella stessa giornata. */
+let HALL = store.get("ff-hist", null), VOTES = {}, HRES = {}, HVIEW = null;
+const histTeam = () => MODE === "lega" && LEGA && LEGA.me ? LEGA.me : "La mia rosa";
+const histKey = () => `${typeof LEGA_ID === "string" ? LEGA_ID : "l1"}|${histTeam()}`;
+function histAll() {
+  if (HALL) return HALL;
+  // il vecchio storico unico va alla lega e alla squadra che hanno più giocatori in comune con quel consiglio
+  HALL = {}; const old = store.get("ff-history", {});
+  for (const [r, h] of Object.entries(old || {})) {
+    if (!h || !h.xi) continue;
+    const names = [...h.xi, ...(h.bench || [])].map(x => norm(x.name));
+    let key = null, top = 0;
+    for (const l of (typeof LEGHE !== "undefined" ? LEGHE : [])) for (const [t, list] of Object.entries((l.lega && l.lega.teams) || {})) {
+      const set = new Set((list || []).map(n => norm(typeof n === "string" ? n : n && n.name)));
+      const hit = names.filter(n => set.has(n)).length; if (hit > top) { top = hit; key = `${l.id}|${t}`; }
+    }
+    (HALL[top >= 8 ? key : histKey()] ??= {})[r] = h;
+  }
+  store.set("ff-hist", HALL);
+  return HALL;
+}
+const HIST_ = (k = histKey()) => histAll()[k] ??= {};
+const histLabel = k => { const [id, t] = k.split("|"); const l = typeof LEGHE !== "undefined" && LEGHE.find(x => x.id === id); return l && LEGHE.length > 1 ? `${t} · ${lgName(l)}` : t; };
 function saveHistory(best, list) {
   if (!best || !DATA) return;
   const first = DATA.fixtures.filter(f => f.round === DATA.round).map(f => Date.parse(f.date)).sort((a, b) => a - b)[0];
   if (!first || Date.now() > first) return; // a giornata iniziata il consiglio resta quello salvato
   const inXI = new Set(best.xi.map(x => x.p.key));
   const pack = x => ({ fid: x.p.fid || null, name: x.p.name, role: x.p.role, conf: Math.round((x.conf || 0) * 100), pts: +(x.e.pts || 0).toFixed(2), fv: +(x.e.fv || 0).toFixed(2), pp: Math.round((x.e.pp || 0) * 100) });
-  HIST[DATA.round] = { at: new Date().toISOString(), ver: MP().version, mo: best.mo, cap: best.cap ? best.cap.x.p.name : null,
+  HIST_()[DATA.round] = { at: new Date().toISOString(), ver: MP().version, mo: best.mo, cap: best.cap ? best.cap.x.p.name : null, mods: S.mods.slice(),
     xi: best.xi.map(pack), bench: ROLES.flatMap(r => best.by[r].filter(x => !inXI.has(x.p.key))).map(pack) };
-  store.set("ff-history", HIST);
+  store.set("ff-hist", HALL);
 }
 function renderHistory() {
   const el = $("#hist-out"); if (!el) return;
+  const all = histAll(), keys = Object.keys(all).filter(k => Object.keys(all[k]).some(r => VOTES[r]));
+  const cur = histKey();
+  if (!HVIEW || !all[HVIEW]) HVIEW = keys.includes(cur) ? cur : keys[0] || cur;
+  const HIST = all[HVIEW] || {}; HRES = {};
+  const pick = keys.length > 1 ? `<div class="h-pick" role="group" aria-label="Squadra">${keys.map(k => `<button type="button" data-hk="${esc(k)}" aria-pressed="${k === HVIEW}">${esc(histLabel(k))}</button>`).join("")}</div>` : keys.length ? `<p class="h-who">${esc(histLabel(HVIEW))}</p>` : "";
   const rounds = Object.keys(HIST).map(Number).filter(r => VOTES[r]).sort((a, b) => b - a);
   if (!rounds.length) {
-    el.innerHTML = `<div class="h-empty"><b>Il primo confronto arriva dopo la ${DATA.round}ª giornata.</b><span class="muted small">Quando escono i voti vedrai quanti punti ha fatto l'undici consigliato e quanti ne potevi fare.</span></div>`;
+    el.innerHTML = pick + `<div class="h-empty"><b>Il primo confronto arriva dopo la ${DATA.round}ª giornata.</b><span class="muted small">Quando escono i voti vedrai quanti punti ha fatto l'undici consigliato e quanti ne potevi fare.</span></div>`;
     return;
   }
-  el.innerHTML = rounds.map(r => {
+  // riepilogo della stagione per questa squadra
+  const cards = rounds.map(r => {
     const h = HIST[r], V = VOTES[r];
-    const fv = x => (x.fid && V[x.fid]) ? V[x.fid][1] : null;
-    const used = new Set(); let tot = 0, subs = [];
+    const fv = x => (x.fid && V[x.fid] && V[x.fid][0] !== 55) ? V[x.fid][1] : null;
+    const used = new Set(); let tot = 0;
     const recR = { P: 0, D: 0, C: 0, A: 0 }, bands = {};
     const rows = h.xi.map(x => {
       let v = fv(x), sub = null;
       if (v == null) { sub = h.bench.find(b => b.role === x.role && !used.has(b.name) && fv(b) != null); if (sub) { used.add(sub.name); v = fv(sub); } }
       tot += v ?? 0; recR[x.role] += v ?? 0;
       if (x.pp != null) { const k = x.pp >= 70 ? "s" : x.pp >= 40 ? "b" : "r", B = bands[k] ??= { n: 0, vot: 0, sum: 0, pred: 0 }; B.n++; B.pred += x.fv ?? 0; if (fv(x) != null) { B.vot++; B.sum += fv(x); } }
-      return `<li><span class="rb ${x.role}" style="width:22px;height:22px;font-size:12px">${x.role}</span>${esc(x.name)}${sub ? ` <span class="muted small">→ entra ${esc(sub.name)}</span>` : ""}<b style="margin-left:auto">${v != null ? f1(v) : "s.v."}</b></li>`;
+      const cls = v == null ? "sv" : v >= 7 ? "hi" : v < 6 ? "lo" : "";
+      return `<li class="${cls}"><span class="rb ${x.role}">${x.role}</span><span class="h-nm">${esc(x.name)}${sub ? `<small>→ ${esc(sub.name)}</small>` : ""}${h.cap === x.name ? ` <span class="cap">C</span>` : ""}</span><b>${v != null ? f1(v) : "s.v."}</b></li>`;
     });
     // la migliore formazione col senno di poi, tra i giocatori della rosa che hanno preso voto
-    const all = [...h.xi, ...h.bench].filter(x => fv(x) != null);
+    const pool = [...h.xi, ...h.bench].filter(x => fv(x) != null);
     let bestTot = 0, bestMo = "", bestR = null;
-    for (const mo of S.mods) { const [d, c, a] = mo.split("-").map(Number), need = { P: 1, D: d, C: c, A: a }; let t = 0, ok = true; const tr = {};
-      for (const ro of ROLES) { const v = all.filter(x => x.role === ro).map(fv).sort((p, q) => q - p).slice(0, need[ro]); if (v.length < need[ro]) ok = false; tr[ro] = v.reduce((s, x) => s + x, 0); t += tr[ro]; }
+    for (const mo of (h.mods || S.mods)) { const [d, c, a] = mo.split("-").map(Number), need = { P: 1, D: d, C: c, A: a }; let t = 0, ok = true; const tr = {};
+      for (const ro of ROLES) { const v = pool.filter(x => x.role === ro).map(fv).sort((p, q) => q - p).slice(0, need[ro]); if (v.length < need[ro]) ok = false; tr[ro] = v.reduce((s, x) => s + x, 0); t += tr[ro]; }
       if (ok && t > bestTot) { bestTot = t; bestMo = mo; bestR = tr; } }
-    // dove si è perso: ruolo per ruolo (un modulo diverso sposta punti tra i reparti) e per quanto era sicuro il titolare
-    const roleTbl = bestR ? `<table class="tbl hist-r"><thead><tr><th>Reparto</th><th class="n">Consigliati</th><th class="n">Ideale</th><th class="n">Scarto</th></tr></thead><tbody>${ROLES.map(ro => { const g = recR[ro] - bestR[ro]; return `<tr><td><span class="rb ${ro}" style="width:20px;height:20px;font-size:11px">${ro}</span> ${ROLE_NAME[ro]}</td><td class="n">${f1(recR[ro])}</td><td class="n">${f1(bestR[ro])}</td><td class="n ${g < -1.5 ? "neg" : g > 0.05 ? "pos" : ""}">${Math.abs(g) < 0.05 ? "0" : (g > 0 ? "+" : "−") + f1(Math.abs(g))}</td></tr>`; }).join("")}</tbody></table>` : "";
-    const BN = { s: "Sicuri (70% o più)", b: "In ballottaggio (40-69%)", r: "A rischio (sotto 40%)" };
-    const bandTbl = Object.keys(bands).length ? `<table class="tbl hist-r"><thead><tr><th>Titolari consigliati</th><th class="n">Quanti</th><th class="n">Hanno preso voto</th><th class="n">Fantavoto previsto / vero</th></tr></thead><tbody>${["s", "b", "r"].filter(k => bands[k]).map(k => { const B = bands[k]; return `<tr><td>${BN[k]}</td><td class="n">${B.n}</td><td class="n">${B.vot}</td><td class="n">${f1(B.pred / B.n)} / ${B.vot ? f1(B.sum / B.vot) : "–"}</td></tr>`; }).join("")}</tbody></table>` : "";
-    const gap = bestTot - tot;
+    const gap = bestTot - tot, resa = bestTot ? tot / bestTot : 0;
     HRES[r] = { tot, best: bestTot, pred: h.xi.every(x => x.pts != null) ? h.xi.reduce((s, x) => s + x.pts, 0) : null };
+    // dove si è perso: reparto per reparto e per quanto era sicuro il titolare
+    const roleHtml = bestR ? `<div class="h-roles">${ROLES.map(ro => { const g = recR[ro] - bestR[ro]; return `<div class="h-role"><span class="rb ${ro}">${ro}</span><span class="h-bar"><i style="width:${bestR[ro] ? clamp(recR[ro] / bestR[ro], 0, 1) * 100 : 100}%"></i></span><b class="${g < -1.5 ? "neg" : ""}">${Math.abs(g) < 0.05 ? "pieno" : (g > 0 ? "+" : "−") + f1(Math.abs(g))}</b></div>`; }).join("")}</div>` : "";
+    const BN = { s: "Sicuri", b: "Ballottaggio", r: "A rischio" };
+    const bandHtml = Object.keys(bands).length ? `<div class="h-bands">${["s", "b", "r"].filter(k => bands[k]).map(k => { const B = bands[k]; return `<div class="h-band ${k}"><span>${BN[k]}</span><b>${B.vot}/${B.n}</b><small>hanno giocato · ${B.vot ? f1(B.sum / B.vot) : "–"} vero, ${f1(B.pred / B.n)} previsto</small></div>`; }).join("")}</div>` : "";
     const missed = h.bench.filter(b => fv(b) != null).sort((a, b) => fv(b) - fv(a)).slice(0, 3);
-    return `<div class="hist"><div class="hist-h"><h3>${r}ª giornata</h3><span class="muted small">consiglio: ${esc(h.mo)}${h.cap ? ", capitano " + esc(h.cap) : ""}${(h.ver || LOCKP[r]) ? ` · modello ${esc(h.ver || LOCKP[r])}` : ""}</span></div>
-      <div class="hist-n"><div><div class="k">Fantavoti dell'undici consigliato</div><div class="duel-num">${f1(tot)}</div></div>
-      <div><div class="k">Migliore possibile col senno di poi${bestMo ? " (" + bestMo + ")" : ""}</div><div class="duel-num">${f1(bestTot)}</div></div>
-      <div><div class="k">Differenza</div><div class="duel-num" style="color:${gap < 3 ? "var(--ok)" : "var(--bad)"}">${gap <= 0.05 ? "0" : "−" + f1(gap)}</div></div></div>
-      ${roleTbl || bandTbl ? `<div class="hist-t">${roleTbl}${bandTbl}</div>` : ""}
-      <ol class="duel-xi">${rows.join("")}</ol>
-      ${missed.length ? `<p class="muted small">Migliori in panchina: ${missed.map(b => `${esc(b.name)} ${f1(fv(b))}`).join(", ")}</p>` : ""}</div>`;
-  }).join("");
+    return `<article class="hist">
+      <header class="hist-h"><span class="h-round">${r}ª</span><div><b>${esc(h.mo)}</b><span class="muted small">${h.cap ? "capitano " + esc(h.cap) : ""}${(h.ver || LOCKP[r]) ? ` · modello ${esc(h.ver || LOCKP[r])}` : ""}</span></div>
+        <span class="h-gap ${gap < 3 ? "ok" : "bad"}">${gap <= 0.05 ? "Perfetta" : "−" + f1(gap)}</span></header>
+      <div class="h-score"><div><span class="k">Consigliata</span><b>${f1(tot)}</b></div><div class="h-meter" role="img" aria-label="Resa ${pct(resa)}"><i style="width:${resa * 100}%"></i><span>${pct(resa)} del possibile</span></div><div class="r"><span class="k">Ideale${bestMo ? " " + bestMo : ""}</span><b>${f1(bestTot)}</b></div></div>
+      ${roleHtml}${bandHtml}
+      <details class="h-more"><summary>Undici e panchina</summary><ol class="h-xi">${rows.join("")}</ol>
+      ${missed.length ? `<p class="muted small">Migliori rimasti in panchina: ${missed.map(b => `${esc(b.name)} ${f1(fv(b))}`).join(", ")}</p>` : ""}</details></article>`;
+  });
+  const T = Object.values(HRES), sT = T.reduce((s, x) => s + x.tot, 0), sB = T.reduce((s, x) => s + x.best, 0);
+  const season = `<div class="h-season"><div><span class="k">Giornate</span><b>${T.length}</b></div><div><span class="k">Media consigliata</span><b>${f1(sT / T.length)}</b></div><div><span class="k">Media ideale</span><b>${f1(sB / T.length)}</b></div><div><span class="k">Resa</span><b>${sB ? pct(sT / sB) : "–"}</b></div></div>`;
+  el.innerHTML = pick + season + cards.join("");
+  el.querySelectorAll("[data-hk]").forEach(bt => bt.onclick = () => { HVIEW = bt.dataset.hk; renderHistory(); });
 }
 let LAST = null;
 window.FF = window.FF || {}; Object.defineProperty(window.FF, "last", { get: () => LAST }); // usato dal promemoria Telegram
@@ -1861,6 +1895,7 @@ function switchLeague(id, quiet) {
   if (LEGA && LEGA.me && LEGA.teams && LEGA.teams[LEGA.me]) { LEGA.oppRound = null; applyLeagueTeam("me"); if (LEGA.opp) applyLeagueTeam("opp"); }
   else { setMode("top"); ROSA = topRoster(); render(); }
   renderLeague(); autoOpponent(); renderDuel(); renderFixtures(); renderStandings();
+  HVIEW = null; renderHistory();
   const el = $("#cl-out"); if (el) el.dataset.kind = "";
 }
 function leaguesHtml() {
@@ -2217,10 +2252,10 @@ if ("serviceWorker" in navigator) {
 
 /* Storico: riepilogo per versione del modello (giornate concluse) */
 function renderVersionSummary(res) {
-  let el = $("#ver-sum"); const anchor = $("#hist-out"); if (!anchor) return;
+  let el = $("#ver-sum"); const anchor = $("#verify-out"); if (!anchor) return;
   if (!el) { el = document.createElement("div"); el.id = "ver-sum"; el.className = "card ver-sum2"; anchor.parentNode.insertBefore(el, anchor); }
   const G = {};
-  for (const x of res) { const v = x.ver || (HIST[x.r] && HIST[x.r].ver) || "senza versione"; (G[v] ??= []).push(x); }
+  for (const x of res) { const H = histAll()[HVIEW] || {}, v = x.ver || (H[x.r] && H[x.r].ver) || "senza versione"; (G[v] ??= []).push(x); }
   const keys = Object.keys(G); if (!keys.length) { el.hidden = true; return; }
   const mean = (l, f) => { const v = l.map(f).filter(n => n != null && isFinite(n)); return v.length ? v.reduce((s, n) => s + n, 0) / v.length : null; };
   el.hidden = false;
