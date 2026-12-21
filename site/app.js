@@ -843,6 +843,7 @@ function render() {
 /* ---------- verifica del modello: dati salvati prima della giornata contro i voti veri ---------- */
 async function renderVerify() {
   const el = $("#verify-out"); if (!el) return;
+  try { if (await rebuildHistory()) renderHistory(); } catch (e) { }
   let idx = [];
   try { const r = await fetch("data/snap/index.json", { cache: "no-cache" }); if (r.ok) idx = await r.json(); } catch (e) { }
   const rounds = idx.filter(r => VOTES[r]).sort((a, b) => b - a).slice(0, 8);
@@ -949,6 +950,38 @@ function histAll() {
 }
 const HIST_ = (k = histKey()) => histAll()[k] ??= {};
 const histLabel = k => { const [id, t] = k.split("|"); const l = typeof LEGHE !== "undefined" && LEGHE.find(x => x.id === id); return l && LEGHE.length > 1 ? `${t} · ${lgName(l)}` : t; };
+/* consigli mancanti (21/12, sam): se una squadra non ha il consiglio di una giornata già giocata
+   (per esempio perché col vecchio storico unico l'aveva sovrascritto un'altra lega), lo si ricostruisce
+   con i dati bloccati al calcio d'inizio di quella giornata, le regole della sua lega e il modello di allora. */
+async function rebuildHistory() {
+  if (typeof LEGHE === "undefined") return false;
+  const all = histAll(), rounds = Object.keys(VOTES).map(Number).filter(r => r >= 16), locks = {};
+  const want = [];
+  for (const l of LEGHE) { const lg = l.lega; if (!lg || !lg.me || !lg.teams || !lg.teams[lg.me]) continue;
+    const k = `${l.id}|${lg.me}`; for (const r of rounds) if (!(all[k] && all[k][r])) want.push({ l, k, r }); }
+  if (!want.length) return false;
+  for (const r of new Set(want.map(w => w.r))) { try { const x = await fetch(`data/lock/${r}.json`, { cache: "no-cache" }); if (x.ok) locks[r] = await x.json(); } catch (e) { } }
+  const keep = { DATA, PL, BYID, CTX, S, MODE, LAST }; let n = 0;
+  try {
+    for (const { l, k, r } of want) {
+      const L = locks[r]; if (!L || !Array.isArray(L.players)) continue;
+      DATA = L; PL = L.players.filter(p => ROLES.includes(p.role)); BYID = new Map(PL.map(p => [p.id, p]));
+      S = Object.assign(structuredClone(DEFAULTS), l.rules || {}); S.bm = Object.assign({}, DEFAULTS.bm, S.bm || {}); S.odds = true; S.home = null;
+      MODE = "lega"; buildContext();
+      const found = matchNames(l.lega.teams[l.lega.me]).found;
+      const list = found.map(p => ({ p: Object.assign({}, p, { key: p.id }), e: null })); list.forEach(x => x.e = evaluate(x.p));
+      const best = optimizeB(list); if (!best) continue;
+      const inXI = new Set(best.xi.map(x => x.p.key));
+      const pack = x => ({ fid: x.p.fid || null, name: x.p.name, role: x.p.role, conf: Math.round((x.conf || 0) * 100), pts: +(x.e.pts || 0).toFixed(2), fv: +(x.e.fv || 0).toFixed(2), pp: Math.round((x.e.pp || 0) * 100) });
+      (all[k] ??= {})[r] = { at: new Date().toISOString(), ver: MP().version, mo: best.mo, cap: best.cap ? best.cap.x.p.name : null, mods: S.mods.slice(), rebuilt: true,
+        xi: best.xi.map(pack), bench: ROLES.flatMap(ro => best.by[ro].filter(x => !inXI.has(x.p.key))).map(pack) };
+      n++;
+    }
+  } catch (e) { console.error(e); }
+  ({ DATA, PL, BYID, CTX, S, MODE, LAST } = keep); buildContext();
+  if (n) store._set ? store._set("ff-hist", HALL) : store.set("ff-hist", HALL);
+  return n > 0;
+}
 function saveHistory(best, list) {
   if (!best || !DATA) return;
   const first = DATA.fixtures.filter(f => f.round === DATA.round).map(f => Date.parse(f.date)).sort((a, b) => a - b)[0];
@@ -999,8 +1032,8 @@ function renderHistory() {
     const bandHtml = Object.keys(bands).length ? `<div class="h-bands">${["s", "b", "r"].filter(k => bands[k]).map(k => { const B = bands[k]; return `<div class="h-band ${k}"><span>${BN[k]}</span><b>${B.vot}/${B.n}</b><small>hanno giocato · ${B.vot ? f1(B.sum / B.vot) : "–"} vero, ${f1(B.pred / B.n)} previsto</small></div>`; }).join("")}</div>` : "";
     const missed = h.bench.filter(b => fv(b) != null).sort((a, b) => fv(b) - fv(a)).slice(0, 3);
     return `<article class="hist">
-      <header class="hist-h"><span class="h-round">${r}ª</span><div><b>${esc(h.mo)}</b><span class="muted small">${h.cap ? "capitano " + esc(h.cap) : ""}${(h.ver || LOCKP[r]) ? ` · modello ${esc(h.ver || LOCKP[r])}` : ""}</span></div>
-        <span class="h-gap ${gap < 3 ? "ok" : "bad"}">${gap <= 0.05 ? "Perfetta" : "−" + f1(gap)}</span></header>
+      <header class="hist-h"><span class="h-round">${r}ª</span><div><b>${esc(h.mo)}</b><span class="muted small">${h.cap ? "capitano " + esc(h.cap) : ""}${(h.ver || LOCKP[r]) ? ` · modello ${esc(h.ver || LOCKP[r])}` : ""}${h.rebuilt ? ` · ricostruito dai dati del calcio d'inizio` : ""}</span></div>
+        <span class="h-gap ${!bestTot ? "" : gap < 3 ? "ok" : "bad"}">${!bestTot ? "n.d." : gap <= 0.05 ? "Perfetta" : "−" + f1(gap)}</span></header>
       <div class="h-score"><div><span class="k">Consigliata</span><b>${f1(tot)}</b></div><div class="h-meter" role="img" aria-label="Resa ${pct(resa)}"><i style="width:${resa * 100}%"></i><span>${pct(resa)} del possibile</span></div><div class="r"><span class="k">Ideale${bestMo ? " " + bestMo : ""}</span><b>${f1(bestTot)}</b></div></div>
       ${roleHtml}${bandHtml}
       <details class="h-more"><summary>Undici e panchina</summary><ol class="h-xi">${rows.join("")}</ol>
