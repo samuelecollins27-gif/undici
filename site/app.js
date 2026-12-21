@@ -968,42 +968,60 @@ function histAll() {
 }
 const HIST_ = (k = histKey()) => histAll()[k] ??= {};
 const histLabel = k => { const [id, t] = k.split("|"); const l = typeof LEGHE !== "undefined" && LEGHE.find(x => x.id === id); return l && LEGHE.length > 1 ? `${t} · ${lgName(l)}` : t; };
-/* consigli mancanti (21/12, sam): se una squadra non ha il consiglio di una giornata già giocata
-   (per esempio perché col vecchio storico unico l'aveva sovrascritto un'altra lega), lo si ricostruisce
-   con i dati bloccati al calcio d'inizio di quella giornata, le regole della sua lega e il modello di allora. */
+/* Storico stabile (21/12, sam): il consiglio di una giornata è l'ultimo calcolato PRIMA del calcio d'inizio della prima partita,
+   con le formazioni ufficiali di quella partita se già uscite. Per questo, a giornata iniziata:
+   - un consiglio salvato con dati più vecchi viene ricalcolato con il blocco di giornata (data/lock) e la STESSA rosa che aveva allora
+     (nomi salvati nel consiglio), così scambi fatti dopo e file aggiornati non lo spostano;
+   - un consiglio mancante si ricostruisce con la rosa attuale solo se il file rose è stato caricato prima di quel calcio d'inizio
+     (se no la rosa potrebbe già contenere scambi successivi e il risultato sarebbe falso). */
 async function rebuildHistory() {
   if (typeof LEGHE === "undefined") return false;
-  const all = histAll(), rounds = Object.keys(VOTES).map(Number).filter(r => r >= 16), locks = {};
-  const want = [];
+  const all = histAll(), cand = Object.keys(VOTES).map(Number).filter(r => r >= 16);
+  if (DATA && !cand.includes(DATA.round)) cand.push(DATA.round);
+  const locks = {};
+  for (const r of cand) { try { const x = await fetch(`data/lock/${r}.json`, { cache: "no-cache" }); if (x.ok) { const L = await x.json(); if (L && Array.isArray(L.players)) locks[r] = L; } } catch (e) { } }
+  const kick = r => { const L = locks[r]; return L ? Math.min(...(L.fixtures || []).filter(f => f.round === r).map(f => Date.parse(f.date)).filter(Boolean)) : Infinity; };
+  const jobs = [];
+  for (const [k, hist] of Object.entries(all)) for (const [rs, h] of Object.entries(hist)) {
+    const r = +rs, L = locks[r]; if (!L || h.lk || !(Date.now() >= kick(r))) continue;
+    if (Date.parse(L.updated || 0) > Date.parse(h.at || 0)) { const l = LEGHE.find(x => x.id === k.split("|")[0]); jobs.push({ k, r, kind: "stale", l, h }); }
+  }
   for (const l of LEGHE) { const lg = l.lega; if (!lg || !lg.me || !lg.teams || !lg.teams[lg.me]) continue;
-    const k = `${l.id}|${lg.me}`; for (const r of rounds) if (!(all[k] && all[k][r])) want.push({ l, k, r }); }
-  if (!want.length) return false;
-  for (const r of new Set(want.map(w => w.r))) { try { const x = await fetch(`data/lock/${r}.json`, { cache: "no-cache" }); if (x.ok) locks[r] = await x.json(); } catch (e) { } }
+    const k = `${l.id}|${lg.me}`;
+    for (const r of cand) if (locks[r] && Date.now() >= kick(r) && !(all[k] && all[k][r]) && (lg.at || 0) <= kick(r)) jobs.push({ k, r, kind: "miss", l }); }
+  if (!jobs.length) return false;
   const keep = { DATA, PL, BYID, CTX, S, MODE, LAST }; let n = 0;
   try {
-    for (const { l, k, r } of want) {
-      const L = locks[r]; if (!L || !Array.isArray(L.players)) continue;
+    for (const { l, k, r, kind, h } of jobs) {
+      const L = locks[r];
       DATA = L; PL = L.players.filter(p => ROLES.includes(p.role)); BYID = new Map(PL.map(p => [p.id, p]));
-      S = Object.assign(structuredClone(DEFAULTS), l.rules || {}); S.bm = Object.assign({}, DEFAULTS.bm, S.bm || {}); S.odds = true; S.home = null;
+      S = Object.assign(structuredClone(DEFAULTS), (l && l.rules) || {}); S.bm = Object.assign({}, DEFAULTS.bm, S.bm || {}); S.odds = true; S.home = null;
+      if (h && h.mods) S.mods = h.mods.slice();
       MODE = "lega"; buildContext();
-      const found = matchNames(l.lega.teams[l.lega.me]).found;
+      let found;
+      if (kind === "stale") {
+        const byF = new Map(PL.filter(p => p.fid).map(p => [p.fid, p])), seen = new Set(); found = [];
+        for (const x of [...h.xi, ...h.bench]) { const p = (x.fid && byF.get(x.fid)) || PL.find(q => q.role === x.role && norm(q.name) === norm(x.name)); if (p && !seen.has(p.id)) { seen.add(p.id); found.push(p); } }
+        if (found.length < Math.max(11, (h.xi.length + h.bench.length) - 3)) continue; // rosa non ritrovata nel blocco: meglio non toccarlo
+      } else found = matchNames(l.lega.teams[l.lega.me]).found;
       const list = found.map(p => ({ p: Object.assign({}, p, { key: p.id }), e: null })); list.forEach(x => x.e = evaluate(x.p));
       const best = optimizeB(list); if (!best) continue;
       const inXI = new Set(best.xi.map(x => x.p.key));
       const pack = x => ({ fid: x.p.fid || null, name: x.p.name, role: x.p.role, conf: Math.round((x.conf || 0) * 100), pts: +(x.e.pts || 0).toFixed(2), fv: +(x.e.fv || 0).toFixed(2), pp: Math.round((x.e.pp || 0) * 100), vp: +(x.e.pure || 0).toFixed(2) });
-      (all[k] ??= {})[r] = { at: new Date().toISOString(), ver: MP().version, mo: best.mo, cap: best.cap ? best.cap.x.p.name : null, mods: S.mods.slice(), rebuilt: true,
+      (all[k] ??= {})[r] = { at: L.updated || new Date().toISOString(), lk: true, ver: MP().version, mo: best.mo, cap: best.cap ? best.cap.x.p.name : null, mods: S.mods.slice(), rebuilt: kind === "miss",
         xi: best.xi.map(pack), bench: ROLES.flatMap(ro => best.by[ro].filter(x => !inXI.has(x.p.key))).map(pack) };
       n++;
     }
   } catch (e) { console.error(e); }
   ({ DATA, PL, BYID, CTX, S, MODE, LAST } = keep); buildContext();
-  if (n) store._set ? store._set("ff-hist", HALL) : store.set("ff-hist", HALL);
+  if (n) store.set("ff-hist", HALL);
   return n > 0;
 }
 function saveHistory(best, list) {
   if (!best || !DATA) return;
   const first = DATA.fixtures.filter(f => f.round === DATA.round).map(f => Date.parse(f.date)).sort((a, b) => a - b)[0];
   if (!first || Date.now() > first) return; // a giornata iniziata il consiglio resta quello salvato
+  if (HIST_()[DATA.round] && HIST_()[DATA.round].lk) return;
   const inXI = new Set(best.xi.map(x => x.p.key));
   const pack = x => ({ fid: x.p.fid || null, name: x.p.name, role: x.p.role, conf: Math.round((x.conf || 0) * 100), pts: +(x.e.pts || 0).toFixed(2), fv: +(x.e.fv || 0).toFixed(2), pp: Math.round((x.e.pp || 0) * 100), vp: +(x.e.pure || 0).toFixed(2) });
   HIST_()[DATA.round] = { at: new Date().toISOString(), ver: MP().version, mo: best.mo, cap: best.cap ? best.cap.x.p.name : null, mods: S.mods.slice(),
@@ -1047,7 +1065,7 @@ function renderHistory() {
     const roleHtml = bestR ? `<div class="h-roles">${ROLES.map(ro => { const g = recR[ro] - bestR[ro]; return `<div class="h-role"><span class="rb ${ro}">${ro}</span><span class="h-bar"><i style="width:${bestR[ro] ? clamp(recR[ro] / bestR[ro], 0, 1) * 100 : 100}%"></i></span><b class="${g < -1.5 ? "neg" : ""}">${Math.abs(g) < 0.05 ? "pieno" : (g > 0 ? "+" : "−") + f1(Math.abs(g))}</b></div>`; }).join("")}</div>` : "";
     const missed = h.bench.filter(b => fv(b) != null).sort((a, b) => fv(b) - fv(a)).slice(0, 3);
     return `<article class="hist">
-      <header class="hist-h"><span class="h-round">${r}ª</span><div><b>${esc(h.mo)}</b><span class="muted small">${h.cap ? "capitano " + esc(h.cap) : ""}${(h.ver || LOCKP[r]) ? ` · modello ${esc(h.ver || LOCKP[r])}` : ""}${h.rebuilt ? ` · ricostruito dai dati del calcio d'inizio` : ""}</span></div>
+      <header class="hist-h"><span class="h-round">${r}ª</span><div><b>${esc(h.mo)}</b><span class="muted small">${h.cap ? "capitano " + esc(h.cap) : ""}${(h.ver || LOCKP[r]) ? ` · modello ${esc(h.ver || LOCKP[r])}` : ""}${h.rebuilt ? ` · ricostruito dai dati del calcio d'inizio` : h.lk ? ` · con le ufficiali del calcio d'inizio` : ""}</span></div>
         <span class="h-gap ${!bestTot ? "" : gap < 3 ? "ok" : "bad"}">${!bestTot ? "n.d." : gap <= 0.05 ? "Perfetta" : "−" + f1(gap)}</span></header>
       <div class="h-score"><div><span class="k">Consigliata</span><b>${f1(tot)}</b></div><div class="h-meter" role="img" aria-label="Resa ${pct(resa)}"><i style="width:${resa * 100}%"></i><span>${pct(resa)} del possibile</span></div><div class="r"><span class="k">Ideale${bestMo ? " " + bestMo : ""}</span><b>${f1(bestTot)}</b></div></div>
       <p class="h-line">${pred != null ? `Il modello prevedeva <b>${f1(pred)}</b>, hai fatto <b>${f1(tot)}</b>. ` : ""}${vn ? `Voto medio dei titolari: previsto <b>${f2(vpS / vn)}</b>, vero <b>${f2(vrS / vn)}</b>.` : ""}</p>
