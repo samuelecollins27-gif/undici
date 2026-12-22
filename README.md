@@ -22,3 +22,7 @@ Se una fonte non risponde, lo script tiene i dati precedenti per quella parte e 
 ## Aggiornare a mano
 
 Actions → "Aggiorna dati e pubblica" → Run workflow. In locale: `npm install && npm run update`, poi apri `site/` con un server statico.
+
+## Prove automatiche
+
+`npm test` controlla lo script dei dati (con fonti finte) e il sito in un browser vero. Serve Playwright. Gira da solo su ogni pull request.

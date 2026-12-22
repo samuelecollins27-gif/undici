@@ -1087,7 +1087,7 @@ body.tb-hide .tabbar{transform:translateY(140%);opacity:0;pointer-events:none}
 .sync{margin-top:16px}
 .sync .sync-row{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}
 .sync .sync-row input{flex:1;min-width:0;min-height:44px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--ink);padding:8px 12px;font:inherit;font-size:14px}
-.sync .sync-row .btn{flex:none}
+.sync .sync-row .btn{flex:none;max-width:100%;box-sizing:border-box}
 .sync-out{margin-top:12px;padding:12px;border-radius:12px;border:1px solid var(--line);font-size:14px;color:var(--mute)}
 .sync-out p{margin:0}
 .sync-in{display:block;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
@@ -1212,3 +1212,16 @@ main section[data-view]:not([hidden]){animation:secIn .15s ease}
 
 .hs-n small{display:block;font-size:11px;color:var(--mute)}
 .hs-card .pos{color:#5ee49a}.hs-card .neg{color:#ff8792}
+
+/* 22/12: niente contenuti tagliati sui telefoni stretti (la pagina non scorre di lato, quindi ciò che esce non si vede più) */
+.fx{grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr))}
+@media(max-width:600px){.ver-sum2 .tbl th,.ver-sum2 .tbl td{padding:8px 6px}.hs-n{flex-wrap:wrap;gap:8px 10px}.hs-n b{font-size:18px}}
+@media(max-width:350px){.mc2{padding:12px 10px}.tr{grid-template-columns:14px minmax(0,1fr) auto 36px 44px;gap:5px}.ml{grid-template-columns:auto auto}.mc2 .mx-t,.mc2 button{max-width:100%}}
+@media(max-width:400px){.tbl.ver th,.tbl.ver td{padding:8px 6px}}
+/* competizioni della stessa lega */
+.lgs-c li{flex-wrap:wrap}.comp-fc{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--mute)}.comp-fc input{width:62px;min-height:36px;font-size:16px;padding:4px 6px}
+.comp-add{display:flex;gap:8px}.comp-add input{flex:1;min-width:0;font-size:16px}.lgs .comp-add .lgs-ok{padding:8px 14px}
+.comp-tog{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}.comp-tog button{all:unset;cursor:pointer;padding:8px 14px;border-radius:999px;font-weight:700;font-size:14px;color:var(--mute);background:rgba(255,255,255,.05);border:1px solid var(--line)}
+.comp-tog button[aria-pressed=true]{color:#0b1530;background:var(--gold)}.comp-tog button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.comp-add input{background:rgba(255,255,255,.04);color:inherit;border:1px solid var(--line);border-radius:12px;padding:8px 12px;min-height:40px;box-sizing:border-box}
+.lgs-c .lgs-pick{white-space:nowrap}.lgs-c li{gap:6px}.lgs-c .comp-fc{font-size:12px}.lgs-c .comp-fc input{width:52px}

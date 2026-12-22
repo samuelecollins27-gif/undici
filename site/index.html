@@ -23,7 +23,7 @@
   <div class="wrap bar-in">
     <a class="logo" href="#formazione" aria-label="Undici"><img class="logo-i" src="icon-180.png" alt="" width="30" height="30">Undici</a>
     <nav class="nav" aria-label="Sezioni">
-      <a href="#formazione">Formazione</a><a href="#sfida">Sfida</a><a href="#giornata">Partite</a><a href="#storico">Storico</a><a href="#impostazioni">Impostazioni</a>
+      <a href="#formazione">Formazione</a><a href="#sfida">Sfida</a><a href="#giornata">Partite</a><a href="#storico">Storico</a><a href="#mercato">Mercato</a><a href="#impostazioni">Impostazioni</a>
     </nav>
   </div>
 </header>
@@ -73,7 +73,7 @@
   </div>
 </section>
 
-<section id="mercato" class="sec" hidden>
+<section id="mercato" class="sec" data-view="mercato" hidden>
   <div class="wrap">
     <div class="sec-head">
       <h2>Mercato di riparazione</h2>
@@ -172,7 +172,7 @@
         <legend>Sfida e gol</legend>
         <label class="row-in">Punti per il primo gol <input type="number" id="o-g1" step="0.5" min="40" max="90"></label>
         <label class="row-in">Un gol in più ogni <input type="number" id="o-gstep" step="0.5" min="1" max="20"></label>
-        <label class="row-in">Fattore campo della lega <input type="number" id="o-fc" step="0.5" min="0" max="10"></label>
+        <label class="row-in"><span id="o-fc-l">Fattore campo della lega</span> <input type="number" id="o-fc" step="0.5" min="0" max="10"></label>
         <p class="muted small">Il fattore campo di Fantacalcio: punti in più alla squadra che gioca in casa nella sfida della tua lega. Con 0 è spento.</p>
       </fieldset>
       <fieldset class="card">
@@ -226,6 +226,7 @@
   <div class="wrap">
     <div class="sec-head"><h2>Impostazioni</h2><p>Regole della tua lega e i dettagli per chi vuole vedere come ragiona il modello.</p></div>
     <nav class="more" aria-label="Impostazioni">
+      <a href="#mercato"><b>Mercato di riparazione</b><span>Chi tagliare e chi prendere tra gli svincolati della tua lega</span></a>
       <a href="#regole"><b>Regole della lega e del modello</b><span>Bonus, modificatore difesa, capitano, moduli</span></a>
       <a href="#fonti"><b>Da dove arrivano i dati</b><span>Fonti e ultimo aggiornamento</span></a>
     </nav>

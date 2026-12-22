@@ -44,6 +44,30 @@ export async function fetchOfficial(fixtures, log = console.log) {
   return out;
 }
 
+// risultati finali da ESPN per le partite indicate: [{ f, hs, as }]. Solo partite concluse davvero, non rinviate o sospese.
+export async function fetchResults(todo, log = console.log) {
+  const out = [];
+  if (!todo.length) return out;
+  const days = [...new Set(todo.flatMap(f => { const d = new Date(f.date); return [ymd(d), ymd(new Date(d - 864e5))]; }))];
+  const events = [];
+  for (const d of days) {
+    try { const j = await getJson(`https://site.api.espn.com/apis/site/v2/sports/soccer/ita.1/scoreboard?dates=${d}`); events.push(...(j.events || [])); }
+    catch (e) { log("risultati: ESPN", d, e.message); }
+  }
+  for (const f of todo) {
+    for (const e of events) {
+      const c = e.competitions && e.competitions[0]; if (!c) continue;
+      const st = (c.status || e.status || {}).type || {};
+      if (!st.completed || /POSTPONED|CANCELED|ABANDONED|SUSPENDED/i.test(st.name || "")) continue;
+      const H = (c.competitors || []).find(x => x.homeAway === "home"), A = (c.competitors || []).find(x => x.homeAway === "away");
+      if (!H || !A || tkey(H.team && (H.team.displayName || H.team.name)) !== tkey(f.home) || tkey(A.team && (A.team.displayName || A.team.name)) !== tkey(f.away)) continue;
+      const hs = parseInt(H.score, 10), as = parseInt(A.score, 10);
+      if (Number.isFinite(hs) && Number.isFinite(as)) { out.push({ f, hs, as }); break; }
+    }
+  }
+  return out;
+}
+
 // "Martinez L." -> cognome "martinez", iniziale "l"; "Sanchez Ro." -> "sanchez", "ro"
 function ours(name) {
   const m = String(name).trim().match(/^(.*?)(?:\s+([A-Za-zÀ-ÿ]{1,3})\.)?$/);
