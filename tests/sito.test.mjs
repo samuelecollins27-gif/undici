@@ -34,7 +34,7 @@ async function apri(width, data = base) {
   const rosa = teams.Uno.map(n => base.players.find(p => p.name === n)).map(({ id, name, team }) => ({ id, name, team }));
   await p.addInitScript(s => { if (localStorage["ff-lega"]) return; for (const k in s) localStorage[k] = JSON.stringify(s[k]); },
     { "ff-lega": { teams, me: "Uno", opp: "Due", at: Date.parse("2026-12-17T09:00:00Z") }, "ff-mode": "lega", "ff-rosa": rosa });
-  await p.goto(url); await p.waitForFunction(() => window.FF?.last?.best); await p.waitForSelector("#ver-sum table", { state: "attached" });
+  await p.goto(url); await p.waitForFunction(() => window.FF?.last?.best); await p.waitForSelector("#hist-sum .hs-card", { state: "attached" });
   return p;
 }
 
@@ -85,6 +85,21 @@ test("ogni giocatore della rosa è o titolare o panchina, e la scheda dice la st
   for (const v of ["formazione", "sfida", "giornata"]) { await p.evaluate(h => { location.hash = h; }, v); await p.waitForFunction(h => document.body.dataset.view === h, v); assert.doesNotMatch(await p.innerText("main"), /fantavoto|punti previsti/i, v); }
   await p.evaluate(() => { location.hash = "formazione"; document.querySelector("#pitch .fig[data-k]").click(); document.querySelector("#card details").open = true; });
   assert.doesNotMatch(await p.innerText("#card"), /fantavoto (previsto|atteso)|se gioca dall'inizio/i); assert.deepEqual(p.errori, []); await p.context().close();
+});
+
+test("lo storico è una riga per giornata con i punti veri, senza previsti", async () => {
+  const p = await apri(390);
+  const voti = JSON.parse(fs.readFileSync(path.join(SITE, "data/storico.json"), "utf8"))[16];
+  await p.evaluate(g => { const m = x => ({ fid: x.fid, name: x.name, role: x.role }), n = { P: 1, D: 4, C: 3, A: 3 }, xi = [], bench = []; for (const x of g) (n[x.role]-- > 0 ? xi : bench).push(m(x));
+    localStorage["ff-hist"] = JSON.stringify({ "l1|Uno": { 16: { lk: true, mo: "4-3-3", cap: xi[5].name, mods: ["4-3-3"], xi, bench } } }); }, teams.Uno.map(n => base.players.find(x => x.name === n)));
+  await p.reload(); await p.waitForFunction(() => document.querySelectorAll("#hist-sum .hs-card").length === 2);
+  await p.evaluate(() => { location.hash = "storico"; }); await p.click("#hist-out details.hist summary");
+  assert.equal(await p.locator("#hist-out .hist").count(), 1); assert.equal(await p.locator("#hist-out .h-xi li").count(), 11);
+  const t = await p.innerText("#storico"); assert.doesNotMatch(t, /previst|prevedeva|scarto|errore|modello/i);
+  const tot = parseFloat((await p.textContent(".h-pt b")).replace(",", ".")), righe = (await p.locator(".h-xi li > b").allTextContents()).map(x => parseFloat(x.replace(",", ".")) || 0);
+  assert.ok(Object.keys(voti).length && Math.abs(righe.reduce((a, b) => a + b, 0) - tot) < 0.05);
+  if (process.env.SHOT) for (const w of [390, 1280]) { await p.setViewportSize({ width: w, height: 800 }); await p.waitForTimeout(300); await p.screenshot({ path: `${process.env.SHOT}/storico-${w}.png`, fullPage: true }); }
+  assert.deepEqual(p.errori, []); await p.context().close();
 });
 
 test("mercato e classifica non ci sono più: i vecchi link aprono la formazione e i loro dati si cancellano", async () => {
