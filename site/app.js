@@ -318,51 +318,35 @@ function optimize(list) {
     const tot = base + md + (cap ? cap.v : 0);
     if (!best || tot > best.tot) best = { mo, xi, base, md, cap, vice, tot, need, by };
   }
-  if (best) confidence(best, list);
+  if (best) finish(best, list);
   return best;
 }
 
-// Indice di schierabilità (0-100): il giocatore confrontato con tutti i titolari probabili del suo ruolo in Serie A
-// in questa giornata, usando i punti attesi (voto, bonus e malus attesi, partita, quote, probabilità di giocare).
-// 50 = come il titolare tipico del ruolo; 80 = meglio dell'80% di loro.
+// valori tipici del ruolo tra i titolari probabili della giornata: servono a dire cosa alza o abbassa il fantavoto
 function roleRef(r) {
   if (!CTX.ref) CTX.ref = {};
   if (CTX.ref[r]) return CTX.ref[r];
-  const rows = PL.filter(p => p.role === r && CTX.games[p.team] && !p.abs && playProb(p) >= 0.5).map(p => { const e = evaluate(p); return { pts: e.pts, fm: p.fm || 0, bo: e.xG + e.xA, cs: e.cs || 0, d: (difficulty(p, e) || {}).score || 0 }; });
+  const rows = PL.filter(p => p.role === r && CTX.games[p.team] && !p.abs && playProb(p) >= 0.5).map(p => { const e = evaluate(p); return { fm: p.fm || 0, bo: e.xG + e.xA, cs: e.cs || 0, d: (difficulty(p, e) || {}).score || 0 }; });
   const med = k => { const v = rows.map(x => x[k]).sort((a, b) => a - b); return v.length ? v[Math.floor(v.length / 2)] : 0; };
-  return CTX.ref[r] = { pts: rows.map(x => x.pts).sort((a, b) => a - b), fm: med("fm"), bo: med("bo"), cs: med("cs"), d: med("d") };
+  return CTX.ref[r] = { fm: med("fm"), bo: med("bo"), cs: med("cs"), d: med("d") };
 }
-// Indice assoluto (dal 17/12, scelta di sam): dipende solo dai punti previsti del giocatore, non dagli altri,
-// con una scala per ruolo (18/12): 50 = titolare medio del ruolo, 100 = tra i migliori 2% del ruolo
-// (tarata sui punti previsti dei titolari della 16ª: i difensori non risultano più penalizzati rispetto agli attaccanti).
-const IDX_SCALE = { P: [4.2, 5.6], D: [4.9, 6.6], C: [5.3, 6.9], A: [5.4, 7.8] };
-function schier(p, e) {
-  if (!e.m || e.pp === 0 || p.abs) return 0;
-  const [lo, hi] = IDX_SCALE[p.role] || IDX_SCALE.C;
-  return clamp((e.pts - lo) / (hi - lo), 0.01, 0.99);
-}
-const TIER_N = { s: "Schiera", v: "Valuta", p: "Panchina" };
-// l'etichetta viene dalla scelta (nell'undici consigliato o no), il numero dice quanto vale
-const TIER = (c, x) => x && x.tier ? [x.tier, TIER_N[x.tier]] : c >= 0.6 ? ["s", "Schiera"] : c >= 0.4 ? ["v", "Valuta"] : ["p", "Panchina"];
-function confidence(best, list) {
-  const inXI = new Set(best.xi);
-  for (const x of list) { x.conf = schier(x.p, x.e); x.close = null; x.tier = null; }
-  // scelta in bilico: l'ultimo dentro e il primo fuori dello stesso ruolo quasi alla pari (meno di 0,2 punti attesi)
+// Dal 22/12 (sam) niente indice né "Valuta": decide l'algoritmo, chi è nell'undici si schiera e gli altri sono in panchina.
+function finish(best, list) {
+  for (const x of list) x.close = null;
+  // scelta per poco (si dice solo nella scheda): l'ultimo dentro e il primo fuori dello stesso ruolo quasi alla pari (meno di 0,2 punti attesi)
   for (const r of ROLES) {
     const k = best.need[r], inn = best.by[r][k - 1], out = best.by[r][k];
     if (inn && out && !out.p.abs && out.e.pp > 0.3 && inn.e.pts - out.e.pts < 0.2) { inn.close = out; out.close = inn; }
   }
-  for (const x of list) x.tier = x.p.abs || !x.e.m ? "p" : x.close ? "v" : inXI.has(x) ? "s" : "p";
   if (best.md !== undefined) {
     const gk = best.xi.find(x => x.p.role === "P"), ds = best.xi.filter(x => x.p.role === "D");
     if (gk && ds.length >= (S.mdMin || 4)) { const top = ds.map(x => x.e.pure).sort((a, b) => b - a).slice(0, 3); const mu = (gk.e.pure + top.reduce((s, v) => s + v, 0)) / 4; best.mdP = 1 - ncdf((6 - mu) / 0.38); }
   }
 }
-const confTxt = c => String(Math.round((c || 0) * 100));
 // dal 17/12 (scelta di sam) sulle figurine si mostra il fantavoto previsto, già pesato sulla probabilità di giocare
 const srcTxt = t => { const K = { tit: "titolare", pan: "panchina", no: "non c'è" }; if (t.uff) return `Formazione ufficiale: ${t.uff === "tit" ? "titolare" : t.uff === "pan" ? "in panchina" : "non convocato"}`; return [t.fc != null ? `Fantacalcio ${pct(t.fc)}` : "", t.gz ? `Gazzetta ${K[t.gz]}` : "", t.sk ? `Sky ${K[t.sk]}` : ""].filter(Boolean).join(" · "); };
 const fvTxt = x => x && x.e && x.e.m && !x.p.abs && x.e.pp > 0 ? f1(x.e.fv) : "–"; // fantavoto se gioca, come in panchina (la probabilità è scritta sotto)
-const tierChip = (c, x) => { const [k, l] = TIER(c || 0, x); return `<span class="tier ${k}" title="Rispetto alla tua rosa: il numero invece è il fantavoto se gioca, uguale per tutti">${l}</span>`; };
+
 
 /* ---------- rosa ---------- */
 function resolve(entry) {
@@ -449,14 +433,14 @@ const num = v => { const n = parseFloat(String(v ?? "").replace(",", ".")); retu
 function parseLeague(rows) {
   const h = rows.findIndex(r => r && r.some((v, j) => /^costo$/i.test(String(r[j + 1] || "").trim()) && String(v || "").trim()));
   if (h < 0) return null;
-  const teams = {}, costs = {}; // crediti della singola lega: finiscono in LEGA.costs, niente variabile globale
+  const teams = {};
   rows[h].forEach((v, j) => {
     if (!/^costo$/i.test(String(rows[h][j + 1] || "").trim()) || !String(v || "").trim()) return;
     const names = [];
     for (let r = h + 1; r < rows.length; r++) { const x = String((rows[r] || [])[j] || "").trim(); if (!x || /^totale$/i.test(x)) break; names.push(x); }
-    if (names.length) { teams[String(v).trim()] = names; costs[String(v).trim()] = names.map((_, i) => num((rows[h + 1 + i] || [])[j + 1])); }
+    if (names.length) { teams[String(v).trim()] = names; }
   });
-  return Object.keys(teams).length ? { teams, costs } : null;
+  return Object.keys(teams).length ? { teams } : null;
 }
 // nomi del file della lega -> giocatori (stessi nomi di Fantacalcio.it; ruolo dalla posizione se la rosa è 3-8-8-6)
 function matchNames(names) {
@@ -490,7 +474,7 @@ function renderLeague() {
     + T.map(t => `<option${t === me ? " selected" : ""}>${esc(t)}</option>`).join("");  // la lega si sceglie solo da Impostazioni (sam 21/12): qui solo le squadre della lega attiva
   const isTop = MODE === "top";
   const tog = `<div class="lg-tog" role="group" aria-label="Quale squadra vedere">${isTop ? `<button type="button" data-m="mine">La mia squadra</button>` : `<label class="lg-sel on"><span class="vh">La tua squadra</span><select id="lega-me">${meOpts}</select></label>`}<button type="button" data-m="top" aria-pressed="${isTop}" class="${isTop ? "on" : ""}">⭐ <span class="lt-l">Squadra della </span><span class="lt-s">giornata</span></button></div>`;
-  const files = T.length ? `<div class="lega-files">${fileChip("Rose", LEGA.at)}${fileChip("Classifica", LEGA.stAt)}${fileChip("Calendario", LEGA.calAt)}<label class="lg2-up">Aggiorna i file<input type="file" class="vh lega-file" accept=".xlsx" multiple></label></div>` : "";
+  const files = T.length ? `<div class="lega-files">${fileChip("Rose", LEGA.at)}${fileChip("Calendario", LEGA.calAt)}<label class="lg2-up">Aggiorna i file<input type="file" class="vh lega-file" accept=".xlsx" multiple></label></div>` : "";
   const ls = $("#lega-set"); if (ls) ls.innerHTML = (T.length ? `<b>File della tua lega</b><span>Rose scaricate dal sito di Leghe Fantacalcio</span>${files}` : `<b>File della tua lega</b><span>Non ancora caricati: puoi farlo da Formazione.</span>`) + compsHtml() + (typeof leaguesHtml === "function" ? leaguesHtml() : "");
   box.innerHTML = T.length ? `${tog}${isTop ? `<p class="lg-top">I migliori undici della giornata in tutta la Serie A. Per i consigli sulla tua rosa scegli "La mia squadra".</p>` : ""}${files}<p class="muted small" id="lega-msg" role="status"></p>`
     : `<div class="lega-in"><div><b>Hai il file della tua lega?</b><span class="muted small">Sul sito di Leghe Fantacalcio (va bene anche dal browser del telefono, non dall'app) scarica l'Excel delle rose e caricalo qui. Poi scegli la tua squadra, senza password.</span></div>
@@ -499,20 +483,6 @@ function renderLeague() {
   const sp = $("#sfida-pick");
   if (sp) sp.innerHTML = T.length ? `${LEGA.comps && LEGA.comps.length > 1 ? `<div class="comp-tog" role="group" aria-label="Competizione">${LEGA.comps.map(c => `<button type="button" data-comp="${esc(c.id)}" aria-pressed="${c.id === LEGA.comp}">${esc(c.name)}</button>`).join("")}</div>` : ""}<label class="lega-in"><span><b>Avversario di giornata</b></span><select id="lega-opp"><option value="">Nessuno</option>${T.filter(t => t !== LEGA.me || MODE !== "lega").map(t => `<option${t === LEGA.opp ? " selected" : ""}>${esc(t)}</option>`).join("")}</select></label>`
     : `<p class="muted">Carica il file della tua lega in <a href="#formazione">Formazione</a> e qui potrai scegliere il tuo avversario.</p>`;
-}
-// classifica esportata da Leghe: riga con "Squadra", "Pt." e "Pt. Totali"
-function parseStandings(rows) {
-  const h = rows.findIndex(r => r && r.some(v => /^squadra$/i.test(String(v || "").trim())) && r.some(v => /^pt\.?$/i.test(String(v || "").trim())));
-  if (h < 0) return null;
-  const H = rows[h].map(v => String(v || "").trim().toLowerCase());
-  const iT = H.indexOf("squadra"), iP = H.findIndex(v => /^pt\.?$/.test(v)), iF = H.findIndex(v => /^pt\.? ?totali$/.test(v)), iG = H.indexOf("g");
-  const out = { pts: {}, fp: {}, g: 0 };
-  for (let r = h + 1; r < rows.length; r++) {
-    const t = String((rows[r] || [])[iT] || "").trim(); if (!t) continue;
-    const p = num(rows[r][iP]); if (p == null) continue;
-    out.pts[t] = p; if (iF >= 0) out.fp[t] = num(rows[r][iF]); if (iG >= 0) out.g = Math.max(out.g, num(rows[r][iG]) || 0);
-  }
-  return Object.keys(out.pts).length ? out : null;
 }
 // calendario esportato da Leghe: blocchi "Nª Giornata lega" / "Mª Giornata serie a", righe casa, punti, punti, fuori, risultato
 function parseCalendar(rows) {
@@ -533,9 +503,9 @@ function parseCalendar(rows) {
   return out.length ? out : null;
 }
 /* ---------- competizioni della stessa lega (22/12, sam: campionato senza bonus casa, Champions con +1) ----------
-   Rose e regole sono della lega; bonus casa, calendario, classifica e avversario sono di ogni competizione.
+   Rose e regole sono della lega; bonus casa, calendario e avversario sono di ogni competizione.
    I valori della competizione attiva stanno direttamente in LEGA (e il bonus casa in S.fc), quelli delle altre in LEGA.comps. */
-const COMP_KEYS = ["cal", "calAt", "pts", "fp", "stAt", "stG", "opp", "oppRound"];
+const COMP_KEYS = ["cal", "calAt", "opp", "oppRound"];
 const compCur = () => LEGA && LEGA.comps && LEGA.comps.find(c => c.id === LEGA.comp);
 const compId = () => "c" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
 const isSmv = () => /smv[\s_-]?domina/i.test((LEGA && LEGA.title) || "");
@@ -559,17 +529,14 @@ function compLoad(id) {
   const old = compCur(), c = LEGA.comps.find(x => x.id === id); if (!c || c === old) return;
   if (old) { for (const k of COMP_KEYS) old[k] = LEGA[k]; old.fc = S.fc; old.venue = store.get("ff-venue", "casa"); }
   for (const k of COMP_KEYS) { if (c[k] != null) LEGA[k] = c[k]; else delete LEGA[k]; }
-  LEGA.pts ??= {}; LEGA.fp ??= {}; LEGA.opp ??= "";
+  LEGA.opp ??= "";
   LEGA.comp = id; S.fc = c.fc || 0;
   store.set("ff-venue", c.venue || "casa"); store.set("ff-settings", S); store.set("ff-lega", LEGA);
 }
 function switchComp(id) {
   if (!LEGA || !LEGA.comps || id === LEGA.comp) return;
   compLoad(id); applyLeagueTeam("opp"); renderSettings(); renderLeague(); autoOpponent(); renderDuel(); renderFixtures();
-  const el = $("#cl-out"); if (el) el.dataset.kind = ""; renderStandings(); renderMarket();
 }
-// punti della competizione principale: l'ordine del draft si fa sul campionato, anche se si sta guardando la coppa
-const compMain = () => { const c = LEGA && LEGA.comps && LEGA.comps[0]; return !c || c.id === LEGA.comp ? LEGA : c; };
 // a quale competizione appartiene un file: Leghe scrive il nome in cima ("Calendario <competizione>")
 function compForFile(title) {
   compInit(); if (!LEGA || !LEGA.comps || !title) return;
@@ -584,7 +551,7 @@ function compForFile(title) {
 function compsHtml() {
   if (!LEGA || !LEGA.teams || !LEGA.comps) return "";
   const many = LEGA.comps.length > 1;
-  return `<div class="lgs lgs-c"><b>Competizioni di questa lega</b><span>Stesse rose, ma ognuna ha il suo bonus casa, il suo calendario e la sua classifica. ${many ? "I file vanno da soli in quella giusta, dal nome scritto dentro." : "Aggiungine una se giocate anche una coppa."}</span>
+  return `<div class="lgs lgs-c"><b>Competizioni di questa lega</b><span>Stesse rose, ma ognuna ha il suo bonus casa e il suo calendario. ${many ? "I file vanno da soli in quella giusta, dal nome scritto dentro." : "Aggiungine una se giocate anche una coppa."}</span>
     <ul>${LEGA.comps.map((c, i) => { const on = c.id === LEGA.comp; return `<li class="${on ? "on" : ""}"><button type="button" class="lgs-pick" data-comp="${esc(c.id)}" aria-pressed="${on}">${esc(c.name)}</button><label class="comp-fc">Bonus casa <input type="number" min="0" max="10" step="0.5" inputmode="decimal" data-compfc="${esc(c.id)}" value="${on ? S.fc || 0 : c.fc || 0}"></label>${i ? `<button type="button" data-compdel="${esc(c.id)}" aria-label="Togli ${esc(c.name)}">Togli</button>` : ""}</li>`; }).join("")}</ul>
     <div class="comp-add"><input type="text" id="comp-name" maxlength="30" placeholder="Nome, per esempio Coppa" aria-label="Nome della nuova competizione"><button type="button" class="lgs-ok" data-compadd>Aggiungi</button></div></div>`;
 }
@@ -595,8 +562,6 @@ function applyCalendar(cal) {
   LEGA.cal = cal.map(m => ({ ...m, h: key(m.h), a: key(m.a) })); LEGA.calAt = Date.now(); LEGA.oppRound = null;
   store.set("ff-lega", LEGA);
   autoOpponent();
-  const el = $("#cl-out"); if (el) el.dataset.kind = "";
-  renderStandings();
 }
 // avversario e campo della giornata presi dal calendario della lega
 function autoOpponent() {
@@ -612,34 +577,21 @@ function autoOpponent() {
   store.set("ff-venue", m.h === LEGA.me ? "casa" : "fuori");
   applyLeagueTeam("opp"); renderLeague();
 }
-function applyStandings(st) {
-  LEGA = LEGA || { teams: null };
-  const T = LEGA.teams ? Object.keys(LEGA.teams) : Object.keys(st.pts);
-  const key = n => T.find(t => norm(t) === norm(n)) || n;
-  LEGA.pts = {}; LEGA.fp = {};
-  for (const [t, v] of Object.entries(st.pts)) LEGA.pts[key(t)] = v;
-  for (const [t, v] of Object.entries(st.fp)) if (v != null) LEGA.fp[key(t)] = v;
-  LEGA.stAt = Date.now(); LEGA.stG = st.g;
-  store.set("ff-lega", LEGA);
-  const el = $("#cl-out"); if (el) el.dataset.kind = "";
-  renderStandings(); renderMarket();
-}
-// uno o più file di Leghe insieme (rose, classifica, calendario): si riconoscono da soli, prima le rose
+// uno o più file di Leghe insieme (rose e calendario): si riconoscono da soli, prima le rose
 async function loadLeagueFiles(files, msgEl) {
   const out = $("#lega-msg") && $("#lega-msg").isConnected ? $("#lega-msg") : msgEl;
   const got = [], bad = [];
-  let R = null; const ST = [], CAL = []; let TITLE = "", FNAME = "", RNAME = "";
+  let R = null; const CAL = []; let TITLE = "", FNAME = "", RNAME = "";
   for (const f of files) {
     try {
       const rows = f.rows || await readXlsx(f);
-      // nome della lega: Leghe lo scrive in cima a classifica e calendario ("Classifica <nome>"); altrimenti dal nome del file
+      // nome della lega: Leghe lo scrive in cima al file ("Calendario <nome>"); altrimenti dal nome del file
       let own = ""; for (const r of rows.slice(0, 3)) { const m = String((r || []).find(v => v) || "").match(/^(?:classifica|calendario|rose)\s+(.+)$/i); if (m) { own ||= m[1].trim(); TITLE ||= own; } }
       let fn = f.name.replace(/\.xlsx$/i, "").replace(/\s*(\(\d+\)|\s\d)$/, "").replace(/[-_ ]rosters?[-_ ]\d+.*$/i, "").replace(/[_-]+/g, " ").replace(/\b(rose|rosa|rosters?|classifica|calendario|export|lega|\d{6,})\b/gi, "").replace(/\s+/g, " ").trim();
       fn = fn.replace(/\b(\d\d|\d{4}) (\d\d)\b/, "$1/$2").replace(/^./, c => c.toUpperCase());
       if (fn && !FNAME) FNAME = fn;
       const cal = parseCalendar(rows); if (cal) { CAL.push([own, cal]); continue; }
-      const st = parseStandings(rows); if (st) { ST.push([own, st]); continue; }
-      const pl = parseLeague(rows); if (pl) { R = { teams: pl.teams, costs: pl.costs }; if (fn && !f.rows) RNAME = fn; continue; }
+      const pl = parseLeague(rows); if (pl) { R = { teams: pl.teams }; if (fn && !f.rows) RNAME = fn; continue; }
       bad.push(f.name);
     } catch (e) { bad.push(f.name); }
   }
@@ -658,7 +610,7 @@ async function loadLeagueFiles(files, msgEl) {
     const oldT = LEGA && LEGA.teams ? Object.keys(LEGA.teams) : [], newT = Object.keys(teams);
     const same = oldT.length && oldT.filter(t => teams[t]).length * 2 > Math.max(oldT.length, newT.length);
     const keep = same ? LEGA : {};
-    LEGA = { teams, costs: R.costs, title: keep.title, pts: keep.pts || {}, fp: keep.fp || {}, stAt: keep.stAt, stG: keep.stG, cal: keep.cal, calAt: keep.calAt, at: Date.now(), me: keep.me && teams[keep.me] ? keep.me : "", opp: keep.opp && teams[keep.opp] ? keep.opp : "", oppRound: keep.oppRound, comps: keep.comps, comp: keep.comp };
+    LEGA = { teams, title: keep.title, cal: keep.cal, calAt: keep.calAt, at: Date.now(), me: keep.me && teams[keep.me] ? keep.me : "", opp: keep.opp && teams[keep.opp] ? keep.opp : "", oppRound: keep.oppRound, comps: keep.comps, comp: keep.comp };
     const solo = !LEGA.me && newT.length === 1; if (solo) LEGA.me = newT[0]; // lega con una sola squadra (rosa di un amico): si apre subito
     if (!LEGA.me && MODE === "lega") { setMode("top"); ROSA = topRoster(); render(); }
     if (!LEGA.opp) { OPP = []; store.set("ff-rosa-opp", OPP); }
@@ -667,18 +619,15 @@ async function loadLeagueFiles(files, msgEl) {
     if (LEGA.opp) applyLeagueTeam("opp");
     got.push(`rose di ${newT.length} squadre`);
   }
-  // nome lega: sempre dal nome del file delle rose di Leghe (scelta di sam), altrimenti classifica/calendario o altro file
+  // nome lega: sempre dal nome del file delle rose di Leghe (scelta di sam), altrimenti dal calendario o da un altro file
   if (LEGA && (RNAME || ((TITLE || FNAME) && !LEGA.title))) { LEGA.title = (RNAME || TITLE || FNAME).slice(0, 40); store.set("ff-lega", LEGA); }
   compInit(); const back = LEGA && LEGA.comp; // dopo aver sistemato i file si torna alla competizione che si stava guardando
   const cn = () => LEGA.comps && LEGA.comps.length > 1 ? ` ${compCur().name}` : "";
-  for (const [t, st] of ST) { compForFile(t); applyStandings(st); got.push("classifica" + cn()); }
   for (const [t, cal] of CAL) { compForFile(t); applyCalendar(cal); got.push(`calendario${cn()} (${cal.filter(x => !x.played).length} partite da giocare)`); }
   if (back && LEGA.comp !== back) switchComp(back);
-  const cl = $("#cl-out"); if (cl) cl.dataset.kind = "";
-  renderLeague(); renderStandings();
+  renderLeague();
   const m = $("#lega-msg") || out;
-  if (m) m.textContent = (got.length ? `Caricati: ${got.join(", ")}.` : "") + (bad.length ? ` Non riconosco ${bad.join(", ")}: scarica da Leghe l'Excel delle rose, della classifica o del calendario.` : "") + (R && !(MODE === "lega" && LEGA.me) ? " Scegli la tua squadra qui sopra." : "");
-  const cm = $("#cl-msg"); if (cm && bad.length) cm.textContent = m ? m.textContent : "";
+  if (m) m.textContent = (got.length ? `Caricati: ${got.join(", ")}.` : "") + (bad.length ? ` Non riconosco ${bad.join(", ")}: da Leghe servono solo l'Excel delle rose e quello del calendario.` : "") + (R && !(MODE === "lega" && LEGA.me) ? " Scegli la tua squadra qui sopra." : "");
   if (R && MODE !== "lega") { const sel = $("#lega-me"); if (sel) sel.focus(); }
 }
 const loadLeagueFile = (f, msgEl) => loadLeagueFiles([f], msgEl);
@@ -754,7 +703,7 @@ function openCard(key, opener) {
   const nd = v => v == null ? `<span class="muted">n.d.</span>` : v;
   const stat = (l, v, t) => `<div class="st"${t ? ` title="${esc(t)}"` : ""}><span>${l}</span><b>${v}</b></div>`;
   const why = [];
-  if (p.abs) why.push(`${ABS[p.abs]} secondo le ultime notizie: per questo l'indice è 0.`);
+  if (p.abs) why.push(`${ABS[p.abs]} secondo le ultime notizie: non si può schierare.`);
   else if (m) {
     why.push(`${m.home ? "In casa contro" : "In trasferta contro"} ${esc(m.opp)}: ${d.detail.map(x => x.replace(/\.$/, "")).join("; ")}.`);
     if (p.titSrc && p.titSrc.uff) why.push(srcTxt(p.titSrc) + "."); else why.push(p.titP != null || p.lineup ? `Probabili formazioni: gioca ${alP(e.pp)}${p.lineup === "dub" ? ", è in ballottaggio" : p.lineup === "pan" ? ", parte dalla panchina" : ""}.` : `Probabilità di giocare stimata dalle presenze: ${pct(e.pp)}.`);
@@ -769,7 +718,7 @@ function openCard(key, opener) {
     if (p.diff) why.push("È diffidato: se viene ammonito salta la prossima giornata.");
     if (best && best.cap && best.cap.x === x) why.push("È il capitano consigliato: ha il voto previsto più alto e più sicuro della squadra.");
   }
-  // cosa spinge l'indice su o giù, rispetto al titolare tipico del ruolo
+  // cosa spinge il fantavoto su o giù, rispetto al titolare tipico del ruolo
   const R = roleRef(p.role), fac = [];
   if (m && !p.abs) {
     const sgn = (v, t) => v > t ? "up" : v < -t ? "down" : "eq";
@@ -783,16 +732,15 @@ function openCard(key, opener) {
   const facHtml = fac.length ? `<ul class="fac">${fac.map(([l, k, t]) => `<li class="${k}"><span class="fa" aria-label="${ARW[k][1]}">${ARW[k][0]}</span><b>${l}</b><span class="muted small">${t}</span></li>`).join("")}</ul>` : "";
   const c = COLORS[p.team] || ["#0b3d91", "#fff"];
   const RN = { P: "portieri", D: "difensori", C: "centrocampisti", A: "attaccanti" }[p.role];
-  const ci = Math.round((x.conf || 0) * 100);
-  // il verdetto in una frase
-  let verdict, vk;
-  if (p.abs) { verdict = `Non schierarlo: è ${ABS[p.abs].toLowerCase()}.`; vk = "p"; }
-  else if (!m) { verdict = "La sua squadra non gioca in questa giornata."; vk = "p"; }
-  else if (e.pp < 0.35) { verdict = `Probabilmente non gioca (${alP(e.pp)}): tienilo in panchina.`; vk = "p"; }
-  else if (x.close) { verdict = `Da valutare: è quasi alla pari con ${esc(x.close.p.name)} per un posto nei tuoi undici, qui decide il tuo istinto.`; vk = "v"; }
-  else if (best && inXI) { verdict = ci >= 70 ? `Schieralo: è tra i più forti della giornata.` : ci >= 45 ? `Schieralo: è tra i migliori undici della tua rosa.` : `Schieralo, ma è una scelta obbligata: nel suo ruolo non hai di meglio.`; vk = "s"; }
-  else if (best) { verdict = ci >= 50 ? `Panchina: vale, ma nella tua rosa c'è di meglio nel suo ruolo o nel modulo.` : `Panchina: nella tua rosa c'è di meglio.`; vk = "p"; }
-  else { verdict = ci >= 60 ? "Buona scelta per questa giornata." : ci >= 40 ? "Nella media per questa giornata." : "Sotto la media per questa giornata."; vk = ci >= 60 ? "s" : ci >= 40 ? "v" : "p"; }
+  // il verdetto in una frase: lo dà l'algoritmo, titolare o panchina
+  const mine = !!best && LAST.list.includes(x), rosa = MODE === "top" ? "della giornata" : "della tua rosa";
+  const vk = !mine ? "" : inXI ? "s" : "p";
+  const verdict = !mine ? (p.abs ? `Non gioca: è ${ABS[p.abs].toLowerCase()}.` : !m ? "La sua squadra non gioca in questa giornata." : "")
+    : inXI ? (p.abs || !m || e.pp < 0.35 ? `Schieralo, ma rischia di non giocare: nel suo ruolo non hai di meglio.`
+      : x.close ? `Schieralo: è nell'undici migliore ${rosa}, per poco davanti a ${esc(x.close.p.name)}.` : `Schieralo: è nell'undici migliore ${rosa}.`)
+    : p.abs ? `Panchina: è ${ABS[p.abs].toLowerCase()}.` : !m ? "Panchina: la sua squadra non gioca in questa giornata."
+      : e.pp < 0.35 ? `Panchina: probabilmente non gioca (${alP(e.pp)}).`
+        : x.close ? `Panchina, per poco: nell'undici c'è ${esc(x.close.p.name)}.` : `Panchina: nell'undici migliore ${rosa} c'è chi rende di più.`;
   // fantavoto previsto se gioca, voce per voce
   const parts = (e.parts || []).filter(([, v]) => Math.abs(v) >= 0.005);
   const maxB = Math.max(0.5, ...parts.slice(1).map(([, v]) => Math.abs(v)));
@@ -815,7 +763,7 @@ function openCard(key, opener) {
   const kpi = (k, v, sub, cls = "") => `<div class="c3-k ${cls}"><span class="k">${k}</span><b>${v}</b>${sub ? `<span class="c3-s">${sub}</span>` : ""}</div>`;
   const tSub = !ok ? "" : e.pSub > 0.005 ? `prende voto ${pct(e.pp)}, anche entrando a gara in corso` : p.titSrc ? srcTxt(p.titSrc) : p.titP != null || p.lineup ? "dalle probabili" : "stimato dalle presenze";
   const kpiHtml = `<div class="c3-kpi">
-      ${kpi("Fantavoto previsto", ok ? f1(e.fvStart ?? e.fv) : "–", ok && e.fvSub != null && !(p.titSrc && p.titSrc.uff === "pan") ? `da subentrato ${f1(e.fvSub)}` : ok ? "se gioca" : "", "fv " + TIER(x.conf || 0, x)[0])}
+      ${kpi("Fantavoto previsto", ok ? f1(e.fvStart ?? e.fv) : "–", ok && e.fvSub != null && !(p.titSrc && p.titSrc.uff === "pan") ? `da subentrato ${f1(e.fvSub)}` : ok ? "se gioca" : "", "fv " + vk)}
       ${kpi("Titolare", ok ? pct(e.pStart ?? e.pp) : "–", tSub)}
       ${kpi("Stato", `<span class="c3-st ${stK[0]}">${esc(stK[1])}</span>`, stSub)}
     </div>`;
@@ -829,7 +777,7 @@ function openCard(key, opener) {
       <button class="cd-x" id="card-x" aria-label="Chiudi">×</button></div>
     <div class="cd-body c3">
       ${kpiHtml}
-      <p class="c2-v ${vk} c3-verd">${verdict}</p>
+      ${verdict ? `<p class="c2-v ${vk} c3-verd">${verdict}</p>` : ""}
       ${matchHtml}
       ${keyHtml}
       ${lastHtml ? `<h4>Ultime giornate</h4>${lastHtml}` : ""}
@@ -841,7 +789,7 @@ function openCard(key, opener) {
         ${grp("Rendimento", [stat("Presenze", nd(p.pv)), stat("Minuti a partita", avgMin(p) ? Math.round(avgMin(p)) : nd(null)), stat("Forma", p.form != null ? f2(p.form) : nd(null), "Media voto nelle ultime giornate con voto"), stat("Casa / fuori", p.mvH != null || p.mvA != null ? `${p.mvH != null ? f2(p.mvH) : "–"} / ${p.mvA != null ? f2(p.mvA) : "–"}` : nd(null), "Media voto in casa e fuori")])}
         ${p.role === "P" ? grp("Porta", [stat("Rigori parati", nd(p.rp))]) : grp("Bonus", [stat("Gol", nd(p.gf)), stat("Assist", nd(p.ass)), stat("Occasioni create", nd(p.kp), "Passaggi che portano a un tiro"), stat("Rigori segnati", p.rigT ? `${p.rigS || 0} su ${p.rigT}` : "0")])}
         ${grp("Disciplina", [stat("Ammonizioni", nd(p.amm)), stat("Espulsioni", nd(p.esp))])}
-        <p>Il fantavoto previsto è voto in pagella atteso più bonus e malus attesi (gol e assist ogni 90 minuti, rigori, porta imbattuta, cartellini, gol subiti), se gioca dall'inizio. Chi ha giocato pochi minuti viene avvicinato alla media del ruolo. Se non parte titolare può entrare a partita in corso (fantavoto «da subentrato»), se no entra un tuo cambio. L'etichetta Schiera/Valuta/Panchina è rispetto alla tua rosa; l'indice ${ci}/100 è assoluto per ruolo (50 = titolare medio).</p>
+        <p>Il fantavoto previsto è voto in pagella atteso più bonus e malus attesi (gol e assist ogni 90 minuti, rigori, porta imbattuta, cartellini, gol subiti), se gioca dall'inizio. Chi ha giocato pochi minuti viene avvicinato alla media del ruolo. Se non parte titolare può entrare a partita in corso (fantavoto «da subentrato»), se no entra un tuo cambio.</p>
       </details>
       <div class="cmp-pick"><label for="cmp-sel">Confronta con un altro giocatore della rosa</label>
         <select id="cmp-sel"><option value="">Scegli…</option>${all.filter(y => y !== x).sort((a, b) => (b.p.role === p.role) - (a.p.role === p.role) || ROLES.indexOf(a.p.role) - ROLES.indexOf(b.p.role) || b.e.pts - a.e.pts).map(y => `<option value="${esc(y.p.key)}">${y.p.role} · ${esc(y.p.name)}</option>`).join("")}</select></div>
@@ -902,8 +850,7 @@ function render() {
   const dm = $("#demo"); if (dm) dm.hidden = true;
   const list = rosaPlayers().map(p => ({ p, e: evaluate(p) }));
   const best = optimizeB(list.filter(x => !x.p.missing));
-  renderPitch(best); renderBoard(best); renderWhy(best); renderBench(best, list); renderTable(list, best); renderTopNote();
-  try { renderMarket(); renderStandings(); } catch (e) { console.error(e); }
+  renderPitch(best); renderBoard(best); renderBench(best, list); renderTopNote();
   LAST = { best, list }; renderDuel(); renderFixtures(); if (MODE !== "top") saveHistory(best, list); try { renderHistory(); } catch (e) { }
 }
 
@@ -1075,7 +1022,7 @@ async function rebuildHistory() {
       const list = found.map(p => ({ p: Object.assign({}, p, { key: p.id }), e: null })); list.forEach(x => x.e = evaluate(x.p));
       const best = optimizeB(list); if (!best) continue;
       const inXI = new Set(best.xi.map(x => x.p.key));
-      const pack = x => ({ fid: x.p.fid || null, name: x.p.name, role: x.p.role, conf: Math.round((x.conf || 0) * 100), pts: +(x.e.pts || 0).toFixed(2), fv: +(x.e.fv || 0).toFixed(2), pp: Math.round((x.e.pp || 0) * 100), vp: +(x.e.pure || 0).toFixed(2) });
+      const pack = x => ({ fid: x.p.fid || null, name: x.p.name, role: x.p.role, pts: +(x.e.pts || 0).toFixed(2), fv: +(x.e.fv || 0).toFixed(2), pp: Math.round((x.e.pp || 0) * 100), vp: +(x.e.pure || 0).toFixed(2) });
       (all[k] ??= {})[r] = { at: L.updated || new Date().toISOString(), lk: true, ver: MP().version, mo: best.mo, cap: best.cap ? best.cap.x.p.name : null, mods: S.mods.slice(), rebuilt: kind === "miss",
         xi: best.xi.map(pack), bench: ROLES.flatMap(ro => best.by[ro].filter(x => !inXI.has(x.p.key))).map(pack) };
       n++;
@@ -1091,7 +1038,7 @@ function saveHistory(best, list) {
   if (!first || Date.now() > first) return; // a giornata iniziata il consiglio resta quello salvato
   if (HIST_()[DATA.round] && HIST_()[DATA.round].lk) return;
   const inXI = new Set(best.xi.map(x => x.p.key));
-  const pack = x => ({ fid: x.p.fid || null, name: x.p.name, role: x.p.role, conf: Math.round((x.conf || 0) * 100), pts: +(x.e.pts || 0).toFixed(2), fv: +(x.e.fv || 0).toFixed(2), pp: Math.round((x.e.pp || 0) * 100), vp: +(x.e.pure || 0).toFixed(2) });
+  const pack = x => ({ fid: x.p.fid || null, name: x.p.name, role: x.p.role, pts: +(x.e.pts || 0).toFixed(2), fv: +(x.e.fv || 0).toFixed(2), pp: Math.round((x.e.pp || 0) * 100), vp: +(x.e.pure || 0).toFixed(2) });
   HIST_()[DATA.round] = { at: new Date().toISOString(), ver: MP().version, mo: best.mo, cap: best.cap ? best.cap.x.p.name : null, mods: S.mods.slice(),
     xi: best.xi.map(pack), bench: ROLES.flatMap(r => best.by[r].filter(x => !inXI.has(x.p.key))).map(pack) };
   store.set("ff-hist", HALL);
@@ -1249,10 +1196,10 @@ function renderDuel() {
 function fig(x, best) {
   const p = x.p, c = COLORS[p.team] || ["#0b3d91", "#fff"], m = x.e.m;
   const isC = best.cap && best.cap.x === x, isV = best.vice && best.vice.x === x;
-  return `<button class="fig${SEL === p.key ? " on" : ""}" data-k="${esc(p.key)}" aria-label="${esc(p.name)}, fantavoto previsto ${fvTxt(x)}, ${TIER(x.conf, x)[1]}, gioca ${alP(x.e.pp)}">
+  return `<button class="fig${SEL === p.key ? " on" : ""}" data-k="${esc(p.key)}" aria-label="${esc(p.name)}, fantavoto previsto ${fvTxt(x)}, titolare, gioca ${alP(x.e.pp)}">
     <span class="tm" style="background:${c[0]};color:${c[1]}">${m ? (m.home ? crestImg(p.team) + `<i class="tvs">–</i>` + crestImg(m.opp) : crestImg(m.opp) + `<i class="tvs">–</i>` + crestImg(p.team)) : esc(p.team)}</span>
     <span class="rl">${p.role}</span>${isC ? '<span class="arm" title="Capitano">C</span>' : isV ? '<span class="arm v" title="Vice">V</span>' : ""}
-    <span class="fr">${face(p)}<span class="pts">${fvTxt(x)}</span></span><span class="lab">${TIER(x.conf, x)[0] === "v" ? tierChip(x.conf, x) : ""}${x.close ? `<span class="bil" title="Da valutare: quasi alla pari con ${esc(x.close.p.name)}">≈</span>` : ""}</span><span class="nm${p.name.length > 12 ? " xl" : p.name.length > 9 ? " l" : ""}">${absIcon(p)}${esc(p.name)}</span>
+    <span class="fr">${face(p)}<span class="pts">${fvTxt(x)}</span></span><span class="nm${p.name.length > 12 ? " xl" : p.name.length > 9 ? " l" : ""}">${absIcon(p)}${esc(p.name)}</span>
     <span class="vs">${m ? "gioca " + alP(x.e.pp) : "non gioca"}</span></button>`;
 }
 function renderPitch(best) {
@@ -1274,18 +1221,6 @@ function renderBoard(best) {
     <div><div class="k">Capitano</div><div class="v">${capTxt}<small>${capSub}</small></div></div>
     <div><div class="k">Mod. difesa<span class="k-m"> · prob. bonus</span></div><div class="v">${S.md ? (mdOn ? (best.mdP != null ? pct(best.mdP) : "–") : "Non attivo") : "Disattivato"}<small>${S.md ? (mdOn ? "che scatti almeno +1" : "serve la difesa a 4 o 5") : "attivalo nelle regole"}</small></div></div>`;
 }
-const meter = c => `<span class="mt" aria-hidden="true"><i style="width:${Math.round(clamp(c || 0, 0, 1) * 100)}%"></i></span>`;
-function renderWhy(best) {
-  const el = $("#why"); if (!el) return;
-  if (!best) { el.innerHTML = `<h3>La tua formazione</h3><p class="muted">Aggiungi i giocatori della tua rosa e qui vedrai il consiglio per ognuno.</p>`; return; }
-  el.innerHTML = `<h3>La tua formazione</h3><p class="muted small lead">Il numero è il fantavoto previsto, già pesato sulla probabilità che giochi. Tocca un nome per il perché.</p><ul class="xi">` + best.xi.map(x => {
-    const p = x.p, e = x.e, m = e.m, d = difficulty(p, e);
-    return `<li class="it${SEL === p.key ? " on" : ""}" id="w-${esc(p.key)}" tabindex="0" role="button" aria-label="Scheda di ${esc(p.name)}">
-      <span class="rb ${p.role}">${p.role}</span>
-      <span class="nmw"><b>${absIcon(p)}${esc(p.name)}${best.cap && best.cap.x === x ? ` <span class="cap">C</span>` : best.vice && best.vice.x === x ? ` <span class="cap v">V</span>` : ""}</b><span class="muted small">${m ? matchTxt(m) : "non gioca"} · gioca ${alP(e.pp)}</span></span>
-      <span class="s">${fvTxt(x)}${meter(x.conf)}</span></li>`;
-  }).join("") + `</ul>`;
-}
 // voto di un giocatore in una giornata: se ha cambiato squadra, il voto è sotto la squadra di allora
 function voteOf(r, fid) {
   const V = VOTES[r]; if (!V || !fid) return null; if (V[fid]) return V[fid];
@@ -1306,46 +1241,8 @@ function renderBench(best, list) {
   if (!best) { el.innerHTML = ""; return; }
   const bench = benchOrder(best);
   const note = x => x.p.abs ? ABS[x.p.abs] : !x.e.m ? "non gioca" : x.e.pp < 0.75 ? "gioca " + alP(x.e.pp) : "";
-  const li = x => { const n = note(x); return `<li tabindex="0" role="button" data-k="${esc(x.p.key)}" class="${x.p.abs || !x.e.m ? "out" : ""}" aria-label="Scheda di ${esc(x.p.name)}, fantavoto previsto ${f1(x.e.fv)}${n ? ", " + n : ""}"><b>${absIcon(x.p)}${esc(x.p.name)}</b><span class="n2">${f1(x.e.fv)}</span>${n && x.e.m && !x.p.abs ? `<small>${n}</small>` : ""}</li>`; };
+  const li = x => { const n = note(x); return `<li tabindex="0" role="button" data-k="${esc(x.p.key)}" class="${x.p.abs || !x.e.m ? "out" : ""}" aria-label="Scheda di ${esc(x.p.name)}, fantavoto previsto ${fvTxt(x)}${n ? ", " + n : ""}"><b>${absIcon(x.p)}${esc(x.p.name)}</b><span class="n2">${fvTxt(x)}</span>${n && x.e.m && !x.p.abs ? `<small>${n}</small>` : ""}</li>`; };
   el.innerHTML = bench.length ? `<h3>Panchina</h3><p class="bn-lead">Ordine di subentro. Il numero è il fantavoto se gioca.</p><div class="bn2">${ROLES.map(r => { const b = bench.filter(x => x.p.role === r); return b.length ? `<div class="bg2"><span class="rb ${r}">${r}</span><ol class="bl2">${b.map(li).join("")}</ol></div>` : ""; }).join("")}</div>` : "";
-}
-const ICON_HOME = `<svg class="ic" viewBox="0 0 24 24" aria-label="in casa" role="img"><path d="M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z" fill="currentColor"/></svg>`;
-const ICON_AWAY = `<svg class="ic" viewBox="0 0 24 24" aria-label="in trasferta" role="img"><path d="M21 15.5v-2l-8-5V3.8a1.5 1.5 0 0 0-3 0v4.7l-8 5v2l8-2.5V18l-2 1.5V21l3.5-1 3.5 1v-1.5L13 18v-5z" fill="currentColor"/></svg>`;
-const matchTxt = m => m ? `<span class="mtx">${m.home ? ICON_HOME : ICON_AWAY}${esc(vsTxt(m))}</span>` : "–";
-let OPEN = new Set(store.get("ff-open", [])), SORT = store.get("ff-sort", "conf");
-const SORTS = { conf: x => x.e.m ? (x.conf || 0) : -1, fm: x => x.p.fm || 0, mv: x => x.p.mv || 0, gf: x => x.p.gf || 0, ass: x => x.p.ass || 0, xg: x => x.p.xg ?? -1, xa: x => x.p.xa ?? -1, pv: x => x.p.pv || 0, pp: x => x.e.pp };
-function stLabel(p, e) {
-  if (p.abs) return [ABS[p.abs], "bad"];
-  if (p.st && STATUS[p.st]) return [STATUS[p.st][1] + " (scelto da te)", "own"];
-  if (p.lineup && STATUS[p.lineup]) return [STATUS[p.lineup][1] + " " + pct(e.pp), p.lineup];
-  return ["Gioca " + pct(e.pp), ""];
-}
-function renderTable(list, best) {
-  if (!$("#rosa-t")) return; // schermata Rosa tolta (17/12)
-  $("#rosa-sort").value = SORT;
-  const el = $("#rosa-t");
-  if (!list.length) { el.innerHTML = `<p class="empty-r">La rosa è vuota. Carica il file della tua lega qui sopra.</p>`; return; }
-  const inXI = new Set(best ? best.xi.map(x => x.p.key) : []);
-  const key = SORTS[SORT] || SORTS.conf;
-  const stat = p => [p.mv ? `MV ${f2(p.mv)}` : "", p.fm ? `FM ${f2(p.fm)}` : "", p.gf ? `${p.gf} gol` : "", p.ass ? `${p.ass} ass.` : "", p.xg != null && SORT === "xg" ? `xG ${f1(p.xg)}` : "", p.pv != null ? `${p.pv} pres.` : ""].filter(Boolean).join(" · ");
-  el.innerHTML = ROLES.map(r => {
-    const rows = list.filter(x => x.p.role === r).sort((a, b) => key(b) - key(a) || b.e.pts - a.e.pts);
-    if (!rows.length) return "";
-    const n = rows.filter(x => inXI.has(x.p.key)).length;
-    return `<section class="rg"><header class="rg-h"><span class="rb ${r}">${r}</span><h3>${ROLE_NAME[r]}</h3><span class="rg-n"><b>${n}</b> in campo su ${rows.length}</span></header><ol class="rl2">` + rows.map(x => {
-      const p = x.p, m = x.e.m, [lab, cls] = stLabel(p, x.e), on = inXI.has(p.key), out = !m || p.abs;
-      const [tk] = TIER(x.conf || 0, x);
-      return `<li class="pc${on ? " in" : ""}${out ? " out" : ""}" data-k="${esc(p.key)}">
-        <span class="pc-f"><span class="pf ph">${esc((p.name || "?")[0])}</span>${face(p, "pf")}</span>
-        <span class="pc-main"><b class="pc-n" role="button" tabindex="0">${absIcon(p)}${esc(p.name)}${on ? `<span class="pc-xi">in campo</span>` : ""}</b>
-          <span class="pc-m">${crestImg(p.team)}<span>${m ? esc(vsTxt(m)) : esc(p.team) + (p.missing ? " · non trovato nei dati" : " · non gioca")}</span></span>
-          <span class="pc-s">${stat(p)}</span></span>
-        <span class="pc-r"><span class="pc-i ${out ? "" : tk}">${fvTxt(x)}</span>
-          <button type="button" class="stp ${cls}" data-edit title="Cambia lo stato se sai qualcosa che le probabili non dicono">${esc(lab)}</button>
-          <select data-f="st" hidden aria-label="Stato di ${esc(p.name)}"><option value="">Come da probabili (${pct(p.st ? playProb({ ...p, st: undefined }) : x.e.pp)})</option>${Object.entries(STATUS).map(([k, v]) => `<option value="${k}"${p.st === k ? " selected" : ""}>${v[1]}</option>`).join("")}</select></span>
-        ${MODE === "custom" ? `<button class="x" data-del aria-label="Rimuovi ${esc(p.name)}">×</button>` : ""}</li>`;
-    }).join("") + `</ol></section>`;
-  }).join("");
 }
 
 function crest(t, c) {
@@ -1373,7 +1270,7 @@ function renderFixtures() {
   const opp = (typeof OPP !== "undefined" && OPP.length ? rosaPlayers(OPP).filter(p => !p.missing) : []);
   const oppN = LEGA && LEGA.opp ? LEGA.opp : "Avversario";
   const who = (t1, t2) => {
-    const my = MODE === "top" ? [] : mine.filter(x => x.p.team === t1 || x.p.team === t2).sort((a, b) => (b.conf || 0) - (a.conf || 0));
+    const my = MODE === "top" ? [] : mine.filter(x => x.p.team === t1 || x.p.team === t2).sort((a, b) => b.e.pts - a.e.pts);
     const op = opp.filter(p => p.team === t1 || p.team === t2);
     return { my, op };
   };
@@ -1500,26 +1397,13 @@ function bind() {
   });
   $("#sfida-pick").addEventListener("change", e => { if (e.target.id === "lega-opp") { LEGA.opp = e.target.value; if (DATA) LEGA.oppRound = DATA.round; store.set("ff-lega", LEGA); applyLeagueTeam("opp"); } });
 
-  $("#rosa-t")?.addEventListener("change", e => {
-    const tr = e.target.closest("[data-k]"); if (!tr) return; const r = ROSA.find(x => x.id === tr.dataset.k); if (!r) return;
-    if (e.target.dataset.f === "st") { if (e.target.value) { r.st = e.target.value; r.stAt = Date.now(); } else { delete r.st; delete r.stAt; } }
-    saveRosa(); render();
-  });
-  $("#rosa-t")?.addEventListener("click", e => { const ed = e.target.closest("[data-edit]"); if (!ed) return; const sel = ed.nextElementSibling; ed.hidden = true; sel.hidden = false; sel.focus(); try { sel.showPicker(); } catch (_) { } });
-  $("#rosa-t")?.addEventListener("focusout", e => { if (e.target.dataset.f === "st") setTimeout(() => { if (document.contains(e.target) && document.activeElement !== e.target) { e.target.hidden = true; e.target.previousElementSibling.hidden = false; } }, 150); });
-  $("#rosa-t")?.addEventListener("toggle", e => { const d = e.target; if (!d.matches || !d.matches("details.grp")) return; d.open ? OPEN.add(d.dataset.r) : OPEN.delete(d.dataset.r); store.set("ff-open", [...OPEN]); }, true);
-  $("#rosa-sort")?.addEventListener("change", e => { SORT = e.target.value; store.set("ff-sort", SORT); render(); });
-  $("#rosa-t")?.addEventListener("click", e => { if (!e.target.closest("[data-del]")) return; const k = e.target.closest("[data-k]").dataset.k; ROSA = ROSA.filter(r => r.id !== k); saveRosa(); render(); });
   $("#pitch").addEventListener("click", e => {
     const b = e.target.closest(".fig"); if (!b) return; openCard(b.dataset.k, b);
   });
   $("#card-dlg").addEventListener("click", e => { if (e.target.id === "card-dlg") e.target.close(); });
   $("#card-dlg").addEventListener("close", e => { const o = e.target._opener; if (o && document.contains(o)) o.focus(); });
-  $("#why")?.addEventListener("click", e => { const it = e.target.closest(".it"); if (it) openCard(it.id.slice(2), it); });
   $("#bench").addEventListener("click", e => { const it = e.target.closest("li[data-k]"); if (it) openCard(it.dataset.k, it); });
-  for (const id of ["#why", "#bench"]) $(id)?.addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && e.target.matches("[role=button]")) { e.preventDefault(); e.target.click(); } });
-  $("#rosa-t")?.addEventListener("click", e => { if (e.target.closest("[data-edit],select,[data-del]")) return; const li = e.target.closest(".pc[data-k]"); if (li) openCard(li.dataset.k, li); });
-  $("#rosa-t")?.addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && e.target.matches(".pc-n")) { e.preventDefault(); e.target.click(); } });
+  $("#bench").addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && e.target.matches("[role=button]")) { e.preventDefault(); e.target.click(); } });
   $("#bm").addEventListener("input", e => { const k = e.target.dataset.bm; if (!k) return; const v = parseFloat(e.target.value); if (!isNaN(v)) { S.bm[k] = v; saveSettings(); } });
   $("#mods").addEventListener("change", e => { const m = e.target.dataset.mod; if (!m) return; S.mods = MODULES.filter(x => x === m ? e.target.checked : S.mods.includes(x)); saveSettings(); });
   $("#o-cs").addEventListener("change", e => { S.cs = e.target.checked; saveSettings(); });
@@ -1564,281 +1448,18 @@ async function start() {
   saveRosa();
   try { const r = await Promise.race([fetch("data/storico.json", { cache: "no-cache" }), new Promise((_, no) => setTimeout(() => no(), 4000))]); if (r.ok) VOTES = await r.json(); } catch (e) { }
   for (const r in VOTES) for (const k in VOTES[r]) if (VOTES[r][k][0] >= 50) delete VOTES[r][k]; // 55 = senza voto
-  buildContext(); if (MODE === "top") ROSA = topRoster(); renderHeader(); renderSettings(); renderFixtures(); renderSources(); bind(); bindMarket(); renderLeague(); autoOpponent(); render(); renderHistory(); renderVerify();
+  buildContext(); if (MODE === "top") ROSA = topRoster(); renderHeader(); renderSettings(); renderFixtures(); renderSources(); bind(); renderLeague(); autoOpponent(); render(); renderHistory(); renderVerify();
 }
 start();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 
 
-/* ---------- valore di stagione (per mercato e classifica, non per la singola giornata) ---------- */
-let VREF = null;
-function roleFm() {
-  if (VREF) return VREF;
-  VREF = {};
-  for (const r of ROLES) {
-    const v = PL.filter(p => p.role === r && (p.pv || 0) >= 5 && p.fm).map(p => p.fm).sort((a, b) => a - b);
-    VREF[r] = v.length ? v[Math.floor(v.length / 2)] : 6;
-  }
-  return VREF;
-}
-function seasonVal(p) {
-  const ref = roleFm()[p.role], gp = (DATA.teams[p.team] || {}).gp || 1, pv = p.pv || 0;
-  let av = clamp(pv / gp, 0, 1);
-  if (p.titP != null) av = 0.5 * av + 0.5 * p.titP;
-  const am = avgMin(p); if (am) av *= clamp(0.55 + am / 200, 0.6, 1); // chi gioca spezzoni vale meno
-  if (p.abs === "inf") av *= 0.5; else if (p.abs === "squ") av *= 0.9;
-  let f = ((p.fm || ref - 0.6) * pv + (ref - 0.6) * 4) / (pv + 4);
-  if (p.form != null && p.formN >= 3 && p.mv) f += 0.3 * (p.form - p.mv);
-  const sub = ref - 0.9;
-  return { ev: f * av + sub * (1 - av), av, f, am };
-}
-// motivo breve per cui un giocatore rende poco
-function weakWhy(p, v) {
-  const ref = roleFm()[p.role];
-  if (p.abs === "inf") return "infortunato";
-  if (v.am && v.am < 55) return `gioca poco, ${Math.round(v.am)} minuti a partita`;
-  if (v.av < 0.45) return "gioca poco";
-  if (p.form != null && p.mv && p.form < p.mv - 0.3) return `in calo, ${f2(p.form)} nelle ultime giornate`;
-  if ((p.fm || 0) < ref - 0.3) return `fantamedia ${p.fm ? f2(p.fm) : "–"}, sotto la media del ruolo (${f2(ref)})`;
-  return "il meno utile del reparto";
-}
-const NEED = { P: 3, D: 8, C: 8, A: 6 };
-
-/* ---------- mercato di riparazione ---------- */
-let MK = Object.assign({ mode: "crediti", budget: 50, rounds: 2, role: "" }, store.get("ff-mercato", {}));
-function leagueRosters() {
-  const out = {};
-  if (!LEGA || !LEGA.teams) return out;
-  for (const [t, names] of Object.entries(LEGA.teams)) out[t] = matchNames(names).found;
-  return out;
-}
-// prezzo stimato: dalla spesa della tua lega (costo pagato contro valore), altrimenti da una scala generica
-function priceModel(rosters) {
-  const pts = [];
-  if (LEGA && LEGA.costs) for (const [t, list] of Object.entries(rosters)) {
-    const c = LEGA.costs[t] || [], names = LEGA.teams[t] || [];
-    const m = matchNames(names).found; // stesso ordine dei nomi trovati
-    names.forEach((n, i) => { const p = m.find(q => norm(q.name) === norm(n)); if (p && c[i] > 0) pts.push([seasonVal(p).ev, Math.log(c[i]), p.role]); });
-  }
-  if (pts.length < 40) return { fit: false, price: p => Math.max(1, Math.round(Math.pow(Math.max(0, seasonVal(p).ev - 4.8), 2.2) * 6)) };
-  const n = pts.length, mx = pts.reduce((a, x) => a + x[0], 0) / n, my = pts.reduce((a, x) => a + x[1], 0) / n;
-  let sxy = 0, sxx = 0; for (const [x, y] of pts) { sxy += (x - mx) * (y - my); sxx += (x - mx) ** 2; }
-  const b = sxx ? sxy / sxx : 1, a = my - b * mx;
-  return { fit: true, price: p => Math.max(1, Math.round(Math.exp(a + b * seasonVal(p).ev) * 0.6)) }; // a gennaio si paga meno che all'asta
-}
-function renderMarket() {
-  const el = $("#mk-out"); if (!el || !DATA) return;
-  const mineP = MODE === "top" ? [] : rosaPlayers(ROSA).filter(p => !p.missing);
-  if (!mineP.length) { el.innerHTML = `<p class="muted">Carica il file della tua lega e scegli la tua squadra in <a href="#formazione">Formazione</a>: qui vedrai chi tagliare e chi prendere.</p>`; return; }
-  const rosters = leagueRosters(), taken = new Set(Object.values(rosters).flat().map(p => p.id));
-  mineP.forEach(p => taken.add(p.id));
-  const free = PL.filter(p => !taken.has(p.id) && (p.pv || 0) > 0).map(p => ({ p, v: seasonVal(p) }));
-  const mine = mineP.map(p => ({ p, v: seasonVal(p) }));
-  // copertura dei reparti: titolari affidabili (giocano almeno il 60%) contro quelli che servono
-  const START = { P: 1, D: 4, C: 4, A: 3 };
-  const cov = ROLES.map(r => {
-    const L = mine.filter(x => x.p.role === r), good = L.filter(x => x.v.av >= 0.6 && x.v.f >= roleFm()[r] - 0.2).length;
-    const st = good >= START[r] + 1 ? "ok" : good >= START[r] ? "mid" : "short";
-    return { r, n: L.length, good, st };
-  });
-  const lack = Object.fromEntries(cov.map(c => [c.r, c.st === "short" ? 0.35 : c.st === "mid" ? 0.12 : 0]));
-  // per ogni svincolato: guadagno rispetto al peggiore del suo reparto
-  const worst = {}; for (const r of ROLES) worst[r] = mine.filter(x => x.p.role === r).sort((a, b) => a.v.ev - b.v.ev)[0];
-  const PM = priceModel(rosters);
-  const sugg = free.map(x => { const w = worst[x.p.role]; const gain = x.v.ev - (w ? w.v.ev : 4.5) + lack[x.p.role]; return { ...x, w, gain, price: PM.price(x.p) }; })
-    .filter(x => x.gain > 0.05 && (!MK.role || x.p.role === MK.role));
-  let list;
-  if (MK.mode === "crediti") {
-    list = sugg.filter(x => x.price <= MK.budget).sort((a, b) => (b.gain / Math.sqrt(b.price)) - (a.gain / Math.sqrt(a.price))).slice(0, 10);
-  } else list = sugg.sort((a, b) => b.gain - a.gain).slice(0, 10);
-  // da tagliare: i più lontani dal titolare tipico del loro ruolo (un portiere non si confronta con un attaccante)
-  const refEv = {}; for (const r of ROLES) { const v = PL.filter(p => p.role === r && (p.pv || 0) >= 5).map(p => seasonVal(p).ev).sort((a, b) => a - b); refEv[r] = v.length ? v[Math.floor(v.length / 2)] : 5.5; }
-  const perRole = {};
-  const cuts = mine.slice().sort((a, b) => (a.v.ev - refEv[a.p.role]) - (b.v.ev - refEv[b.p.role]))
-    .filter(x => { perRole[x.p.role] = (perRole[x.p.role] || 0) + 1; return perRole[x.p.role] <= (x.p.role === "P" ? 1 : 2); }).slice(0, 4);
-  const covTxt = { ok: "coperto", mid: "giusto", short: "corto" };
-  const row = x => `<li><span class="rb ${x.p.role}">${x.p.role}</span><span class="nmw"><b><a href="#" data-card="${esc(x.p.key || x.p.id)}">${esc(x.p.name)}</a></b><span class="muted small">${esc(x.p.team)} · fantamedia ${x.p.fm ? f2(x.p.fm) : "–"} · gioca il ${pct(x.v.av)}${x.p.form != null ? ` · forma ${f2(x.p.form)}` : ""}</span>${x.w ? `<span class="muted small">al posto di ${esc(x.w.p.name)}</span>` : ""}</span>${MK.mode === "crediti" ? `<span class="mk-price"><b>${x.price}</b><small>crediti circa</small></span>` : `<span class="mk-price"><b>+${f2(x.gain)}</b><small>punti a giornata</small></span>`}</li>`;
-  let draft = "";
-  if (MK.mode === "draft") draft = renderDraft(rosters, mine, free, lack);
-  el.innerHTML = `
-    <div class="mk-cov">${cov.map(c => `<div class="cov ${c.st}"><span class="rb ${c.r}">${c.r}</span><div><b>${ROLE_NAME[c.r]}: ${covTxt[c.st]}</b><span class="muted small">${c.n} in rosa, ${c.good} ${c.good === 1 ? "titolare affidabile" : "titolari affidabili"}</span></div></div>`).join("")}</div>
-    <div class="mk-cols">
-      <div class="card mk-box"><h3>Da tagliare</h3><p class="muted small">Rendono meno di quanto servirebbe, o giocano poco.</p>
-        <ul class="mk-list">${cuts.map(x => `<li><span class="rb ${x.p.role}">${x.p.role}</span><span class="nmw"><b><a href="#" data-card="${esc(x.p.key || x.p.id)}">${esc(x.p.name)}</a></b><span class="muted small">${esc(weakWhy(x.p, x.v))}</span></span><span class="mk-price"><b>${f2(x.v.ev)}</b><small>punti a giornata</small></span></li>`).join("")}</ul></div>
-      <div class="card mk-box"><h3>${MK.mode === "crediti" ? "Da prendere col budget" : "Da chiamare nel draft"}</h3>
-        <p class="muted small">${MK.mode === "crediti" ? `Svincolati con il miglior rapporto tra rendimento e prezzo, entro ${MK.budget} crediti. ${PM.fit ? "Prezzi stimati da quanto ha speso la tua lega, un po' più bassi perché a gennaio si spende meno." : "Prezzi indicativi: carica di nuovo il file della lega per stimarli dalla vostra asta."}` : "Svincolati che ti fanno guadagnare di più rispetto al peggiore del reparto."}</p>
-        <ul class="mk-list">${list.map(row).join("") || `<li class="muted">Nessuno svincolato migliora la tua rosa${MK.mode === "crediti" ? " con questo budget" : ""}.</li>`}</ul></div>
-    </div>${draft}`;
-}
-function renderDraft(rosters, mine, free, lack) {
-  const T = Object.keys(rosters); if (!T.length || !LEGA.me) return `<p class="muted">Per il draft servono il file della lega e la classifica.</p>`;
-  const main = compMain(), pts = main.pts || {};
-  if (!T.some(t => pts[t] != null)) return `<div class="card mk-box"><h3>Ordine del draft</h3><p class="muted">Serve la classifica della tua lega, perché l'ultima sceglie per prima: scarica da Leghe l'Excel della classifica e caricalo in <a href="#impostazioni">Impostazioni</a> con "Aggiorna i file".</p></div>`;
-  const order = T.slice().sort((a, b) => (pts[a] || 0) - (pts[b] || 0) || (main.fp?.[a] || 0) - (main.fp?.[b] || 0));
-  // ogni squadra sceglie lo svincolato che le fa guadagnare di più rispetto al suo peggiore del reparto
-  const pool = free.slice(), team = {};
-  for (const t of T) team[t] = (t === LEGA.me ? mine : rosters[t].map(p => ({ p, v: seasonVal(p) })));
-  const picks = [];
-  for (let r = 0; r < MK.rounds; r++) for (const t of order) {
-    const L = team[t], w = {}; for (const ro of ROLES) w[ro] = L.filter(x => x.p.role === ro).sort((a, b) => a.v.ev - b.v.ev)[0];
-    let best = null;
-    for (const x of pool) { const g = x.v.ev - (w[x.p.role] ? w[x.p.role].v.ev : 4.5) + (t === LEGA.me ? lack[x.p.role] : 0); if (!best || g > best.g) best = { x, g }; }
-    if (!best) continue;
-    const avail = t === LEGA.me ? pool.slice().map(x => ({ x, g: x.v.ev - (w[x.p.role] ? w[x.p.role].v.ev : 4.5) + lack[x.p.role] })).sort((a, b) => b.g - a.g).slice(0, 5) : null;
-    picks.push({ r, t, x: best.x, avail });
-    pool.splice(pool.indexOf(best.x), 1);
-    const ww = w[best.x.p.role]; if (ww) L.splice(L.indexOf(ww), 1); L.push(best.x);
-  }
-  const my = picks.filter(k => k.t === LEGA.me);
-  const pos = order.indexOf(LEGA.me) + 1;
-  return `<div class="card mk-box"><h3>Ordine del draft</h3>
-    <p class="muted small">Ordine inverso alla classifica: sceglie per prima ${esc(order[0])}, tu sei ${pos}° su ${order.length}. Simuliamo le scelte degli altri: ognuno prende lo svincolato che migliora di più la sua rosa.</p>
-    <ol class="mk-draft">${order.map(t => `<li class="${t === LEGA.me ? "me" : ""}">${esc(t)}<span class="muted small">${picks.filter(k => k.t === t).map(k => esc(k.x.p.name)).join(", ")}</span></li>`).join("")}</ol>
-    ${my.map(k => `<p><b>${k.r + 1}° giro, tua chiamata:</b> probabilmente ancora disponibili ${k.avail.map(a => `<a href="#" data-card="${esc(a.x.p.key || a.x.p.id)}">${esc(a.x.p.name)}</a> (${a.x.p.role})`).join(", ")}.</p>`).join("")}
-  </div>`;
-}
-
-/* ---------- classifica prevista ---------- */
-let CL = Object.assign({ kind: "h2h", left: null }, store.get("ff-classifica", {}));
-function teamStrength(players) {
-  // undici migliore sul valore di stagione, tra i moduli ammessi
-  const by = {}; for (const r of ROLES) by[r] = players.map(p => ({ p, v: seasonVal(p).ev })).filter(x => x.p.role === r).sort((a, b) => b.v - a.v);
-  let best = 0;
-  for (const mo of MODULES.filter(m => S.mods.includes(m))) {
-    const [d, c, a] = mo.split("-").map(Number), need = { P: 1, D: d, C: c, A: a };
-    let t = 0, ok = true; for (const r of ROLES) { if (by[r].length < need[r]) { ok = false; break; } t += by[r].slice(0, need[r]).reduce((s, x) => s + x.v, 0); }
-    if (ok && t > best) best = t;
-  }
-  return best;
-}
-function renderStandings() {
-  const el = $("#cl-out"); if (!el || !DATA) return;
-  if (!LEGA || !LEGA.teams) { el.innerHTML = `<p class="muted">Carica il file della tua lega in <a href="#formazione">Formazione</a> per vedere la classifica prevista.</p>`; return; }
-  const rosters = leagueRosters(), T = Object.keys(rosters);
-  const todo = (LEGA.cal || []).filter(m => !m.played && T.includes(m.h) && T.includes(m.a));
-  const calRounds = [...new Set(todo.map(m => m.lr))].sort((a, b) => a - b).map(r => todo.filter(m => m.lr === r));
-  const left = todo.length ? calRounds.length : (CL.left ?? Math.max(0, 38 - DATA.round + 1));
-  const str = Object.fromEntries(T.map(t => [t, teamStrength(rosters[t])]));
-  const pts = LEGA.pts || {}, fp = LEGA.fp || {};
-  // con la classifica di Leghe: livello tarato sui fantapunti veri (modificatori e capitano compresi) e 40% di peso al rendimento reale
-  const G = LEGA.stG || 0;
-  if (G >= 3 && T.every(t => fp[t] > 0)) {
-    const real = Object.fromEntries(T.map(t => [t, fp[t] / G]));
-    const shift = T.reduce((a, t) => a + real[t] - str[t], 0) / T.length;
-    for (const t of T) str[t] = 0.6 * (str[t] + shift) + 0.4 * real[t];
-  }
-  // simulazione completa quando ci sono il calendario della lega e quello di Serie A
-  const FULL = todo.length && DATA.schedule && DATA.schedule.length && todo.every(m => m.sr && DATA.schedule.some(x => x[0] === m.sr));
-  if (FULL) {
-    const NF = 800, rounds = calRounds.map(r => r[0].sr);
-    const sim = SIMC.key === simKey(rosters, rounds) ? SIMC.out : (SIMC = { key: simKey(rosters, rounds), out: simSeason(rosters, rounds, NF) }).out;
-    // livello tarato sui fantapunti veri: 40% di peso alla media reale della lega (modificatori e capitano compresi)
-    const mean = t => sim[t].reduce((a, r) => a + r.reduce((q, v) => q + v, 0), 0) / (NF * rounds.length);
-    const off = Object.fromEntries(T.map(t => [t, 0]));
-    if (G >= 3 && T.every(t => fp[t] > 0)) { const m = Object.fromEntries(T.map(t => [t, mean(t)])), real = Object.fromEntries(T.map(t => [t, fp[t] / G])); const sh = T.reduce((a, t) => a + real[t] - m[t], 0) / T.length; for (const t of T) off[t] = sh + 0.4 * (real[t] - m[t] - sh); }
-    for (const t of T) str[t] = mean(t) + off[t];
-    return standingsOut(el, T, pts, fp, todo, left, str, k => {
-      const P = Object.fromEntries(T.map(t => [t, +pts[t] || 0])), F = Object.fromEntries(T.map(t => [t, +fp[t] || 0]));
-      calRounds.forEach((ms, ri) => { for (const m of ms) { const sa = sim[m.h][ri][k] + off[m.h] + (S.fc || 0), sb = sim[m.a][ri][k] + off[m.a]; F[m.h] += sa; F[m.a] += sb; const ga = goals(sa), gb = goals(sb); if (ga > gb) P[m.h] += 3; else if (gb > ga) P[m.a] += 3; else { P[m.h]++; P[m.a]++; } } });
-      return { P, F };
-    }, NF, true);
-  }
-  // simulazione: avversario a caso ogni giornata (il calendario della lega non è nel file), punteggio con scarto di 8 punti
-  const N = 1500, SD = 8;
-  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const gauss = () => { let u = 0, v = 0; while (!u) u = rnd(); while (!v) v = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
-  return standingsOut(el, T, pts, fp, todo, left, str, () => {
-    const P = Object.fromEntries(T.map(t => [t, +pts[t] || 0])), F = Object.fromEntries(T.map(t => [t, +fp[t] || 0]));
-    for (let g = 0; g < left; g++) {
-      let pairs;
-      if (todo.length) pairs = calRounds[g].map(m => [m.h, m.a]);
-      else { const sh = T.slice().sort(() => rnd() - 0.5); pairs = []; for (let i = 0; i + 1 < sh.length; i += 2) pairs.push([sh[i], sh[i + 1]]); if (sh.length % 2) F[sh[sh.length - 1]] += str[sh[sh.length - 1]]; }
-      for (const [a, b] of pairs) {
-        const sa = str[a] + SD * gauss() + (S.fc || 0), sb = str[b] + SD * gauss();
-        F[a] += sa; F[b] += sb;
-        if (CL.kind === "h2h") { const ga = goals(sa), gb = goals(sb); if (ga > gb) P[a] += 3; else if (gb > ga) P[b] += 3; else { P[a]++; P[b]++; } }
-      }
-    }
-    return { P, F };
-  }, N, false);
-}
-let SIMC = { key: "" };
-const simKey = (rosters, rounds) => DATA.updated + "|" + rounds.join(",") + "|" + JSON.stringify(S) + "|" + Object.entries(rosters).map(([t, ps]) => t + ":" + ps.map(p => p.id).join(",")).join(";");
-function standingsOut(el, T, pts, fp, todo, left, str, simOne, N, full) {
-  const sum = Object.fromEntries(T.map(t => [t, 0])), posSum = { ...sum }, first = { ...sum }, top3 = { ...sum };
-  for (let k = 0; k < N; k++) {
-    const { P, F } = simOne(k);
-    const key = t => CL.kind === "h2h" ? P[t] * 1e4 + F[t] : F[t];
-    const rank = T.slice().sort((a, b) => key(b) - key(a));
-    rank.forEach((t, i) => { sum[t] += CL.kind === "h2h" ? P[t] : F[t]; posSum[t] += i + 1; if (i === 0) first[t]++; if (i < 3) top3[t]++; });
-  }
-  const rows = T.map(t => ({ t, exp: sum[t] / N, pos: posSum[t] / N, first: first[t] / N, top3: top3[t] / N, str: str[t] })).sort((a, b) => a.pos - b.pos);
-  const unit = CL.kind === "h2h" ? "Punti" : "Fantapunti";
-  const proj = `<ol class="lb">${rows.map((x, i) => `<li class="${x.t === LEGA.me ? "me" : ""}">
-      <span class="lb-pos">${i + 1}</span>
-      <div class="lb-main"><b>${esc(x.t)}</b><span class="lb-sub">posizione media ${f1(x.pos)} · forza ${f1(x.str)}</span>
-        <span class="lb-bar" role="img" aria-label="Podio ${pct(x.top3)}"><i style="width:${x.top3 * 100}%"></i><i class="f" style="width:${x.first * 100}%"></i></span></div>
-      <div class="lb-pts"><b>${Math.round(x.exp)}</b><small>${unit.toLowerCase()}</small></div>
-      <div class="lb-pr"><span><b>${pct(x.first)}</b><small>primo</small></span><span><b>${pct(x.top3)}</b><small>podio</small></span></div></li>`).join("")}</ol>`;
-  const pr = $("#cl-proj");
-  if (pr && el.dataset.kind === CL.kind && el.dataset.teams === T.join("|")) { pr.innerHTML = proj; return; }
-  el.dataset.kind = CL.kind; el.dataset.teams = T.join("|");
-  const missing = !T.some(t => (CL.kind === "h2h" ? pts : fp)[t] != null);
-  el.innerHTML = `
-    <div class="cl-bar card">
-      <div class="cl-ctl">
-        <div class="tog" role="radiogroup" aria-label="Tipo di lega">
-          <label><input type="radio" name="cl-kind" value="h2h"${CL.kind === "h2h" ? " checked" : ""}><span>Scontri diretti</span></label>
-          <label><input type="radio" name="cl-kind" value="tot"${CL.kind === "tot" ? " checked" : ""}><span>Punti totali</span></label>
-        </div>
-        <div class="cl-left">${todo.length ? `<b>${left}</b>` : `<input type="number" id="cl-left" min="0" max="38" value="${left}" aria-label="Giornate da giocare">`}<span>giornate<br>da giocare</span></div>
-      </div>
-      <div class="cl-src">
-        <span class="chip${LEGA.stAt ? " ok" : ""}">${LEGA.stAt ? `Classifica al ${new Date(LEGA.stAt).toLocaleDateString("it-IT", { day: "numeric", month: "short" })}${LEGA.stG ? `, ${LEGA.stG}ª giornata` : ""}` : "Classifica non caricata"}</span>
-        <span class="chip${LEGA.calAt ? " ok" : ""}">${LEGA.calAt ? `Calendario, ${todo.length} partite` : "Calendario non caricato"}</span>
-        <label class="cl-up">Aggiorna file<input type="file" accept=".xlsx" id="cl-file" multiple hidden></label>
-      </div>
-      <p class="muted small cl-hint" id="cl-msg">${LEGA.stAt && LEGA.calAt ? "" : "Dal sito di Leghe scarica l'Excel della classifica e quello del calendario e caricali qui."}</p>
-    </div>
-    <details class="card cl-now"${missing ? " open" : ""}><summary>Classifica di oggi <span class="muted small">puoi anche correggere i punti a mano</span></summary>
-      <div class="cl-in${CL.kind === "h2h" ? "" : " tot"}"><div class="cl-row cl-hd"><span>Squadra</span>${CL.kind === "h2h" ? "<span>Punti</span>" : ""}<span>Fantapunti</span></div>${T.slice().sort((a, b) => ((+pts[b] || 0) - (+pts[a] || 0)) || ((+fp[b] || 0) - (+fp[a] || 0))).map(t => `<div class="cl-row"><b>${esc(t)}</b>${CL.kind === "h2h" ? `<input class="mini" type="number" inputmode="numeric" aria-label="Punti di ${esc(t)}" data-cl="pts" data-t="${esc(t)}" value="${pts[t] ?? ""}">` : ""}<input class="mini" type="number" inputmode="decimal" step="0.5" aria-label="Fantapunti di ${esc(t)}" data-cl="fp" data-t="${esc(t)}" value="${fp[t] ?? ""}"></div>`).join("")}</div>
-    </details>
-    <div id="cl-proj">${proj}</div>
-    <p class="muted small">${full ? `Ogni giornata che resta la giochiamo ${N} volte, partita per partita: per ogni giocatore la sua partita vera di Serie A (gol attesi delle due squadre), se gioca, voto, gol, assist, cartellini e porta del portiere; poi formazione migliore, cambi dalla panchina, modificatore difesa, capitano e soglie gol della tua lega. La forza è la media di fantapunti a giornata, tarata per il 40% su quelli fatti finora.` : `La forza della rosa sono i fantapunti attesi a giornata: l'undici migliore della rosa di oggi (fantamedia, minuti giocati e forma) mescolato con i fantapunti fatti finora.`} ${full ? "" : todo.length ? `Le partite che restano sono quelle del calendario della lega: ogni giornata la simuliamo ${N} volte.` : `Senza il calendario della lega ogni giornata simuliamo un avversario a caso, ${N} volte. Carica l'Excel del calendario di Leghe per usare quello vero.`}</p>`;
-}
-function bindMarket() {
-  const mk = $("#mercato"); if (!mk) return;
-  mk.addEventListener("change", e => {
-    const t = e.target;
-    if (t.name === "mk-mode") MK.mode = t.value;
-    else if (t.id === "mk-budget") MK.budget = Math.max(0, parseInt(t.value) || 0);
-    else if (t.id === "mk-rounds") MK.rounds = clamp(parseInt(t.value) || 1, 1, 5);
-    else if (t.id === "mk-role") MK.role = t.value;
-    else return;
-    store.set("ff-mercato", MK); syncMarketForm(); renderMarket();
-  });
-  const cl = $("#classifica");
-  cl.addEventListener("change", e => {
-    const t = e.target;
-    if (t.dataset.cl) { (LEGA[t.dataset.cl] ||= {})[t.dataset.t] = t.value === "" ? null : +t.value; store.set("ff-lega", LEGA); renderStandings(); renderMarket(); return; }
-    if (t.id === "cl-file") { const fs = [...t.files]; if (fs.length) loadLeagueFiles(fs, $("#cl-msg")); t.value = ""; return; }
-    if (t.name === "cl-kind") CL.kind = t.value; else if (t.id === "cl-left") CL.left = clamp(parseInt(t.value) || 0, 0, 38); else return;
-    store.set("ff-classifica", CL); renderStandings();
-  });
-  for (const id of ["#mercato", "#classifica"]) $(id).addEventListener("click", e => { const a = e.target.closest("[data-card]"); if (a) { e.preventDefault(); openCard2(a.dataset.card, a); } });
-  syncMarketForm();
-}
-function syncMarketForm() {
-  document.querySelectorAll('input[name="mk-mode"]').forEach(r => r.checked = r.value === MK.mode);
-  $("#mk-budget").value = MK.budget; $("#mk-rounds").value = MK.rounds; $("#mk-role").value = MK.role;
-  $("#mk-budget-w").hidden = MK.mode !== "crediti"; $("#mk-rounds-w").hidden = MK.mode !== "draft";
-}
 // scheda anche per giocatori fuori dalla tua rosa
 let EXTRA = [];
 function openCard2(key, opener) {
   const all = (LAST && LAST.list) || [];
   if (!all.find(y => y.p.key === key) && !EXTRA.find(y => y.p.key === key)) {
-    const q = PL.find(q => q.id === key); if (q) { const p = { ...q, key: q.id }, e = evaluate(p); EXTRA.push({ p, e, conf: schier(p, e) }); }
+    const q = PL.find(q => q.id === key); if (q) { const p = { ...q, key: q.id }, e = evaluate(p); EXTRA.push({ p, e }); }
   }
   openCard(key, opener);
 }
@@ -1870,22 +1491,8 @@ function route() {
   if (changed) window.scrollTo(0, 0);
   countView(v);
 }
-// classifica visibile solo sul dispositivo di sam: si attiva con ?io=1 nel link oppure toccando 5 volte il logo
-function ownerMode() {
-  if (/[?&]io=1\b/.test(location.search)) { store.set("ff-owner", true); history.replaceState(null, "", location.pathname + location.hash); }
-  if (/[?&]io=0\b/.test(location.search)) { store.set("ff-owner", false); history.replaceState(null, "", location.pathname + location.hash); }
-  const on = store.get("ff-owner", false), sec = $("#classifica");
-  if (on) sec.dataset.view = "classifica"; else delete sec.dataset.view;
-  sec.hidden = true;
-  document.querySelectorAll(".own-link").forEach(a => a.remove());
-  if (on) {
-    $(".nav a[href='#storico']")?.insertAdjacentHTML("beforebegin", `<a class="own-link" href="#classifica">Classifica</a>`);
-    $("nav.more")?.insertAdjacentHTML("afterbegin", `<a class="own-link" href="#classifica"><b>Classifica della lega</b><span>Classifica di oggi e come potrebbe finire (la vedi solo tu)</span></a>`);
-  }
-}
-ownerMode();
-{ let n = 0, t0 = 0; $(".logo")?.addEventListener("click", () => { const now = Date.now(); n = now - t0 < 800 ? n + 1 : 1; t0 = now; if (n >= 5) { n = 0; store.set("ff-owner", !store.get("ff-owner", false)); ownerMode(); route(); } }); }
-VIEW_TAB.classifica = "impostazioni"; VIEW_TAB.mercato = "impostazioni";
+// mercato e classifica tolti (22/12, sam): si puliscono anche i dati che avevano salvato
+for (const k of ["ff-mercato", "ff-classifica", "ff-owner", "ff-sort", "ff-open"]) localStorage.removeItem(k);
 addEventListener("hashchange", route);
 countVisit();
 route();
@@ -2029,6 +1636,7 @@ const pickRules = () => structuredClone(Object.fromEntries(RULE_KEYS.map(k => [k
 let LEGHE = store.get("ff-leghe", null), LEGA_ID = store.get("ff-lega-id", null), NEW_LEAGUE = false;
 if (!Array.isArray(LEGHE) || !LEGHE.length) { LEGHE = [{ id: "l1", name: "", lega: LEGA, rules: pickRules() }]; LEGA_ID = "l1"; }
 if (!LEGHE.some(l => l.id === LEGA_ID)) LEGA_ID = LEGHE[0].id;
+for (const o of [LEGA, ...LEGHE.map(l => l.lega)].flatMap(l => l ? [l, ...(l.comps || [])] : [])) for (const k of ["pts", "fp", "stAt", "stG", "costs"]) delete o[k];
 const curLeague = () => LEGHE.find(l => l.id === LEGA_ID);
 const lgName = l => (l.lega && l.lega.title) || (l.lega && l.lega.me ? `Lega di ${l.lega.me}` : `Lega ${LEGHE.indexOf(l) + 1}`);
 const saveLeghe = () => { store._set("ff-leghe", LEGHE); store._set("ff-lega-id", LEGA_ID); };
@@ -2057,9 +1665,8 @@ function switchLeague(id, quiet) {
   buildContext(); renderSettings();
   if (LEGA && LEGA.me && LEGA.teams && LEGA.teams[LEGA.me]) { LEGA.oppRound = null; applyLeagueTeam("me"); if (LEGA.opp) applyLeagueTeam("opp"); }
   else { setMode("top"); ROSA = topRoster(); render(); }
-  renderLeague(); autoOpponent(); renderDuel(); renderFixtures(); renderStandings();
+  renderLeague(); autoOpponent(); renderDuel(); renderFixtures();
   renderHistory();
-  const el = $("#cl-out"); if (el) el.dataset.kind = "";
 }
 function leaguesHtml() {
   const many = LEGHE.length > 1;
@@ -2098,7 +1705,7 @@ document.addEventListener("click", e => {
   const b = e.target.closest("[data-comp],[data-compdel],[data-compadd]"); if (!b || !LEGA) return;
   if (b.dataset.comp) return switchComp(b.dataset.comp);
   if (b.dataset.compadd !== undefined) { const n = $("#comp-name").value.trim(); if (!n) { $("#comp-name").focus(); return; } compAdd(n); renderLeague(); return; }
-  const c = LEGA.comps.find(x => x.id === b.dataset.compdel); if (!c || !confirm(`Togliere "${c.name}" con il suo calendario e la sua classifica?`)) return;
+  const c = LEGA.comps.find(x => x.id === b.dataset.compdel); if (!c || !confirm(`Togliere "${c.name}" con il suo calendario?`)) return;
   if (c.id === LEGA.comp) switchComp(LEGA.comps[0].id);
   LEGA.comps = LEGA.comps.filter(x => x !== c); store.set("ff-lega", LEGA); renderLeague();
 });
@@ -2106,7 +1713,7 @@ document.addEventListener("change", e => {
   const id = e.target.dataset && e.target.dataset.compfc; if (!id || !LEGA) return;
   const v = clamp(parseFloat(e.target.value) || 0, 0, 10), c = LEGA.comps.find(x => x.id === id); if (!c) return;
   c.fc = v; store.set("ff-lega", LEGA); e.target.value = v;
-  if (id === LEGA.comp) { S.fc = v; renderSettings(); saveSettings(); const el = $("#cl-out"); if (el) el.dataset.kind = ""; renderStandings(); }
+  if (id === LEGA.comp) { S.fc = v; renderSettings(); saveSettings(); }
 });
 function rulesFor() { const f = $("#o-fc-l"); if (f) f.textContent = LEGA && LEGA.comps && LEGA.comps.length > 1 ? `Fattore campo, ${compCur().name}` : "Fattore campo della lega"; const h = $("#regole .sec-head h2"); if (h) h.textContent = LEGHE.length > 1 ? `Regole di ${lgName(curLeague())}` : "Regole della tua lega"; }
 compInit();
@@ -2224,74 +1831,6 @@ $("#lega-set")?.addEventListener("click", e => {
   }
 });
 
-/* ---------- classifica: simulazione completa partita per partita ----------
-   Per ogni giornata che resta: la partita vera di Serie A di ogni giocatore (gol attesi delle due squadre),
-   se gioca, voto, gol, assist, cartellini, gol subiti e porta inviolata del portiere; formazione scelta sul previsto,
-   cambi dalla panchina per ruolo, modificatore difesa, capitano e soglie gol della lega. */
-function simSeason(rosters, rounds, N) {
-  const TT = DATA.teams, tn = Object.values(TT);
-  const G = tn.reduce((a, t) => a + t.gf, 0) / Math.max(1, tn.reduce((a, t) => a + t.gp, 0));
-  const att = (t, h) => { const x = TT[t]; if (!x || !x.gp) return 1; return 0.5 * ((h ? x.hgf / Math.max(1, x.hgp) : x.agf / Math.max(1, x.agp)) / G) + 0.5 * (x.gf / x.gp / G); };
-  const dfn = (t, h) => { const x = TT[t]; if (!x || !x.gp) return 1; return 0.5 * ((h ? x.hga / Math.max(1, x.hgp) : x.aga / Math.max(1, x.agp)) / G) + 0.5 * (x.ga / x.gp / G); };
-  const games = Math.max(1, DATA.round - 1);
-  const bm = S.bm, MDB = MD_BANDS_(), CPB = CAP_BANDS_();
-  const mods = MODULES.filter(m => S.mods.includes(m)).map(m => m.split("-").map(Number));
-  let seed = 12345; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const gauss = () => { let u = 0, v = 0; while (!u) u = rnd(); while (!v) v = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
-  const pois = l => { if (l <= 0) return 0; const L = Math.exp(-l); let k = 0, q = 1; do { k++; q *= rnd(); } while (q > L); return k - 1; };
-  const band = (v, B) => { let r = 0; for (const [th, b] of B) if (v >= th) r = b; return r; };
-  // parametri del giocatore per una giornata
-  const par = (p, sr) => {
-    const m = (DATA.schedule || []).find(x => x[0] === sr && (x[1] === p.team || x[2] === p.team));
-    if (!m) return null;
-    const home = m[1] === p.team, opp = home ? m[2] : m[1];
-    const lf = G * att(p.team, home) * dfn(opp, !home), la = G * att(opp, !home) * dfn(p.team, home);
-    const pv = p.pv || 0, w = pv / (pv + 4), b = BASE[p.role] || BASE.C;
-    const mv = (pv ? p.mv : 5.8) * w + 5.9 * (1 - w) + 0.25 * (lf - la);
-    const g = p.role === "P" ? 0 : ((p.gf || 0) + b.g * 6) / (pv + 6), a = ((p.ass || 0) + b.a * 6) / (pv + 6);
-    const pp = Math.min(0.95, p.abs ? 0.05 : 0.5 * Math.min(1, pv / games) + 0.5 * (p.titP ?? playProb(p)));
-    const gr = g * lf / G, ar = a * lf / G;
-    const ev = p.role === "P" ? mv + la * bm.golSub + (S.cs ? Math.exp(-la) * bm.cs : 0) : mv + gr * bm.gol + ar * bm.ass;
-    return { p, pp, mv, gr, ar, y: ((p.amm || 0) + 1) / (pv + 5), la, ex: pp * ev };
-  };
-  const T = Object.keys(rosters), out = Object.fromEntries(T.map(t => [t, rounds.map(() => new Float32Array(N))]));
-  rounds.forEach((sr, ri) => {
-    for (const t of T) {
-      const ps = rosters[t].map(p => par(p, sr)).filter(Boolean);
-      const by = {}; for (const r of ROLES) by[r] = ps.filter(x => x.p.role === r).sort((a, b) => b.ex - a.ex);
-      let best = -1, mo = null;
-      for (const [d, c, a] of mods) { if (by.P.length < 1 || by.D.length < d || by.C.length < c || by.A.length < a) continue; const v = by.P[0].ex + [["D", d], ["C", c], ["A", a]].reduce((s, [r, n]) => s + by[r].slice(0, n).reduce((q, x) => q + x.ex, 0), 0); if (v > best) { best = v; mo = { P: 1, D: d, C: c, A: a }; } }
-      if (!mo) continue;
-      const xi = ROLES.flatMap(r => by[r].slice(0, mo[r])), caps = xi.slice().sort((a, b) => b.ex - a.ex).slice(0, 2);
-      const arr = out[t][ri];
-      for (let k = 0; k < N; k++) {
-        const res = new Map();
-        for (const x of ps) {
-          if (rnd() >= x.pp) continue;
-          const v = x.mv + 0.55 * gauss();
-          let f = v + pois(x.gr) * bm.gol + pois(x.ar) * bm.ass + (rnd() < x.y ? bm.amm : 0);
-          if (x.p.role === "P") { const gs = pois(x.la); f += gs * bm.golSub + (S.cs && !gs ? bm.cs : 0); }
-          res.set(x, [f, v]);
-        }
-        let tot = 0, subs = 0, pv = null; const dv = [];
-        for (const r of ROLES) {
-          const used = new Set();
-          for (const s of by[r].slice(0, mo[r])) {
-            let got = res.get(s);
-            if (!got && subs < 5) for (const b of by[r].slice(mo[r])) if (!used.has(b) && res.get(b)) { got = res.get(b); used.add(b); subs++; break; }
-            if (!got) continue;
-            tot += got[0]; if (r === "D") dv.push(got[1]); if (r === "P") pv = got[1];
-          }
-        }
-        if (S.md && mo.D >= (S.mdMin || 4) && pv != null && dv.length >= 3) { dv.sort((a, b) => b - a); tot += band((pv + dv[0] + dv[1] + dv[2]) / 4, MDB); }
-        if (S.cap === "leghe") { const c = res.get(caps[0]) || res.get(caps[1]); if (c) tot += band(c[1], CPB); }
-        arr[k] = tot;
-      }
-    }
-  });
-  return out;
-}
-
 /* dati salvati mostrati per lentezza della rete: appena arrivano quelli nuovi si ridisegna */
 async function refreshData(n = 0) {
   try {
@@ -2301,7 +1840,6 @@ async function refreshData(n = 0) {
     if (!d || (d.updated === DATA.updated && d.checked === DATA.checked)) return;
     DATA = d; PL = DATA.players.filter(p => ROLES.includes(p.role)); BYID = new Map(PL.map(p => [p.id, p]));
     for (const x of [...ROSA, ...OPP]) { const p = resolve(x); if (p && p.id !== x.id) { x.id = p.id; x.name = p.name; x.team = p.team; } }
-    VREF = null; SIMC = { key: "" };
     buildContext(); if (MODE === "top") ROSA = topRoster(); renderHeader(); renderFixtures(); renderSources(); render();
     toast("Dati aggiornati");
   } catch (e) { if (n < 3) setTimeout(() => refreshData(n + 1), 5000 * (n + 1)); }

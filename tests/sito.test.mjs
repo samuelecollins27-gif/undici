@@ -1,4 +1,4 @@
-// Prova il sito in un browser vero (serve playwright): niente contenuti tagliati, trasferimenti, mercato, ordine della panchina.
+// Prova il sito in un browser vero (serve playwright): niente contenuti tagliati, trasferimenti, titolari e panchina, ordine della panchina.
 import test, { before, after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -13,10 +13,9 @@ const base = JSON.parse(fs.readFileSync(path.join(SITE, "data/lock/16.json"), "u
 let srv, browser, url;
 
 // quattro squadre finte da 25 giocatori, prese a turno tra i più presenti di ogni ruolo
-const teams = {}, costs = {};
+const teams = {};
 for (const [i, t] of ["Uno", "Due", "Tre", "Quattro"].entries()) {
   teams[t] = Object.entries({ P: 3, D: 8, C: 8, A: 6 }).flatMap(([r, n]) => base.players.filter(p => p.role === r).sort((a, b) => b.pv - a.pv || a.id.localeCompare(b.id)).filter((_, k) => k % 4 === i).slice(0, n).map(p => p.name));
-  costs[t] = teams[t].map((_, k) => 1 + k * 3);
 }
 
 before(async () => {
@@ -34,12 +33,12 @@ async function apri(width, data = base) {
   await p.route("**/data/data.json*", r => r.fulfill({ json: data }));
   const rosa = teams.Uno.map(n => base.players.find(p => p.name === n)).map(({ id, name, team }) => ({ id, name, team }));
   await p.addInitScript(s => { if (localStorage["ff-lega"]) return; for (const k in s) localStorage[k] = JSON.stringify(s[k]); },
-    { "ff-lega": { teams, costs, me: "Uno", opp: "Due", at: Date.parse("2026-12-17T09:00:00Z"), pts: {}, fp: {} }, "ff-mode": "lega", "ff-rosa": rosa });
+    { "ff-lega": { teams, me: "Uno", opp: "Due", at: Date.parse("2026-12-17T09:00:00Z") }, "ff-mode": "lega", "ff-rosa": rosa });
   await p.goto(url); await p.waitForFunction(() => window.FF?.last?.best); await p.waitForSelector("#ver-sum table", { state: "attached" });
   return p;
 }
 
-const VISTE = ["formazione", "sfida", "giornata", "storico", "mercato", "impostazioni", "regole", "fonti"];
+const VISTE = ["formazione", "sfida", "giornata", "storico", "impostazioni", "regole", "fonti"];
 for (const w of [320, 360, 375, 414, 768, 1280]) test(`niente contenuti tagliati a ${w} px`, async () => {
   const p = await apri(w);
   for (const v of VISTE) {
@@ -65,10 +64,40 @@ test("un giocatore che cambia squadra resta nella rosa", async () => {
   assert.deepEqual(x, { missing: false, team: g.team }); await p.context().close();
 });
 
-test("il mercato propone svincolati e il messaggio Telegram usa l'ordine della panchina del sito", async () => {
+test("il messaggio Telegram usa l'ordine della panchina del sito", async () => {
   const p = await apri(1280);
-  const r = await p.evaluate(() => ({ ms: document.querySelectorAll("#mk-out .mk-list li").length, sito: [...document.querySelectorAll("#bench li b")].map(x => x.textContent), bot: FF.bench().map(x => x.p.name) }));
-  assert.ok(r.ms > 4); assert.equal(r.bot.length, 14); assert.deepEqual(r.bot, r.sito); await p.context().close();
+  const r = await p.evaluate(() => ({ sito: [...document.querySelectorAll("#bench li b")].map(x => x.textContent), bot: FF.bench().map(x => x.p.name) }));
+  assert.equal(r.bot.length, 14); assert.deepEqual(r.bot, r.sito); await p.context().close();
+});
+
+test("ogni giocatore della rosa è o titolare o panchina, e la scheda dice la stessa cosa", async () => {
+  const p = await apri(390);
+  const r = await p.evaluate(() => {
+    const giu = [...document.querySelectorAll("#pitch .fig[data-k]")].map(x => x.dataset.k), su = [...document.querySelectorAll("#bench li[data-k]")].map(x => x.dataset.k);
+    const detto = sel => [...document.querySelectorAll(sel)].map(b => { b.click(); const t = document.querySelector("#card .c3-verd").textContent; document.querySelector("#card-x").click(); return t; });
+    return { giu, su, xi: FF.last.best.xi.map(x => x.p.key), rosa: FF.last.list.length, campo: detto("#pitch .fig[data-k]"), panchina: detto("#bench li[data-k]"), testo: document.body.innerText };
+  });
+  assert.equal(r.giu.length, 11); assert.deepEqual(r.giu.slice().sort(), r.xi.slice().sort());
+  assert.equal(new Set([...r.giu, ...r.su]).size, r.rosa);
+  for (const t of r.campo) assert.match(t, /^Schieralo/); for (const t of r.panchina) assert.match(t, /^Panchina/);
+  assert.doesNotMatch(r.testo, /Valuta|\/100/); assert.deepEqual(p.errori, []); await p.context().close();
+});
+
+test("mercato e classifica non ci sono più: i vecchi link aprono la formazione e i loro dati si cancellano", async () => {
+  const p = await apri(1280);
+  await p.evaluate(() => { const l = JSON.parse(localStorage["ff-lega"]); Object.assign(l, { pts: { Uno: 9 }, fp: { Uno: 700 }, stAt: 1, costs: { Uno: [1] } }); localStorage["ff-lega"] = JSON.stringify(l); localStorage["ff-owner"] = "true"; localStorage["ff-mercato"] = "{}"; });
+  for (const v of ["mercato", "classifica"]) {
+    await p.goto(url + "?io=1#" + v); await p.reload(); await p.waitForFunction(() => window.FF?.last?.best);
+    assert.equal(await p.evaluate(() => document.body.dataset.view), "formazione");
+  }
+  assert.equal(await p.locator("a[href='#mercato'], a[href='#classifica']").count(), 0);
+  // l'Excel della classifica non serve più: viene rifiutato con una spiegazione e la lega resta com'era
+  await p.evaluate(() => FF.loadFiles([{ name: "Classifica Fanta.xlsx", rows: [["Classifica Fanta"], ["Pos", "Squadra", "G", "Pt.", "Pt. Totali"], [1, "Uno", 3, 9, 210]] }]));
+  assert.match(await p.textContent("#lega-msg"), /rose e quello del calendario/);
+  const r = await p.evaluate(() => ({ chiavi: Object.keys(localStorage), lega: JSON.parse(localStorage["ff-leghe"])[0].lega }));
+  assert.ok(!r.chiavi.includes("ff-owner") && !r.chiavi.includes("ff-mercato"));
+  assert.equal(r.lega.me, "Uno"); for (const k of ["pts", "fp", "stAt", "costs"]) assert.ok(!(k in r.lega), k);
+  assert.deepEqual(p.errori, []); await p.context().close();
 });
 
 test("due competizioni nella stessa lega: bonus casa, avversario e file separati", async () => {
@@ -105,6 +134,6 @@ test("SMV Domina parte con Campionato senza bonus casa e Champions con +1", asyn
   await p.evaluate(() => { location.hash = "sfida"; }); await p.click(".comp-tog button:nth-child(2)");
   assert.deepEqual(await leggi(), { comps: ["Campionato", "Champions"], attiva: "Champions", fc: 1 });
   assert.deepEqual(p.errori, []);
-  if (process.env.SHOT) for (const v of ["sfida", "impostazioni", "mercato"]) { await p.evaluate(h => { location.hash = h; }, v); await p.waitForTimeout(400); await p.screenshot({ path: `${process.env.SHOT}/${v}.png`, fullPage: true }); }
+  if (process.env.SHOT) for (const v of ["sfida", "impostazioni"]) { await p.evaluate(h => { location.hash = h; }, v); await p.waitForTimeout(400); await p.screenshot({ path: `${process.env.SHOT}/${v}.png`, fullPage: true }); }
   await p.context().close();
 });
