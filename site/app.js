@@ -368,6 +368,10 @@ const tierChip = (c, x) => { const [k, l] = TIER(c || 0, x); return `<span class
 function resolve(entry) {
   if (BYID.has(entry.id)) return BYID.get(entry.id);
   const n = norm(entry.name), t = entry.team;
+  // nome identico nella sua squadra; se non c'è più, nome identico altrove (ha cambiato squadra in Serie A), solo se è uno solo
+  const same = PL.filter(p => norm(p.name) === n && (!entry.role || p.role === entry.role));
+  const here = same.find(p => p.team === t); if (here) return here;
+  if (t && same.length === 1) return same[0];
   const cands = PL.filter(p => (!t || p.team === t) && (norm(p.name) === n || norm(p.name).startsWith(n.split(" ")[0] + " ") || n.startsWith(norm(p.name).split(" ")[0])));
   return cands.length ? cands[0] : null;
 }
@@ -487,13 +491,13 @@ function renderLeague() {
   const isTop = MODE === "top";
   const tog = `<div class="lg-tog" role="group" aria-label="Quale squadra vedere">${isTop ? `<button type="button" data-m="mine">La mia squadra</button>` : `<label class="lg-sel on"><span class="vh">La tua squadra</span><select id="lega-me">${meOpts}</select></label>`}<button type="button" data-m="top" aria-pressed="${isTop}" class="${isTop ? "on" : ""}">⭐ <span class="lt-l">Squadra della </span><span class="lt-s">giornata</span></button></div>`;
   const files = T.length ? `<div class="lega-files">${fileChip("Rose", LEGA.at)}${fileChip("Classifica", LEGA.stAt)}${fileChip("Calendario", LEGA.calAt)}<label class="lg2-up">Aggiorna i file<input type="file" class="vh lega-file" accept=".xlsx" multiple></label></div>` : "";
-  const ls = $("#lega-set"); if (ls) ls.innerHTML = (T.length ? `<b>File della tua lega</b><span>Rose scaricate dal sito di Leghe Fantacalcio</span>${files}` : `<b>File della tua lega</b><span>Non ancora caricati: puoi farlo da Formazione.</span>`) + (typeof leaguesHtml === "function" ? leaguesHtml() : "");
+  const ls = $("#lega-set"); if (ls) ls.innerHTML = (T.length ? `<b>File della tua lega</b><span>Rose scaricate dal sito di Leghe Fantacalcio</span>${files}` : `<b>File della tua lega</b><span>Non ancora caricati: puoi farlo da Formazione.</span>`) + compsHtml() + (typeof leaguesHtml === "function" ? leaguesHtml() : "");
   box.innerHTML = T.length ? `${tog}${isTop ? `<p class="lg-top">I migliori undici della giornata in tutta la Serie A. Per i consigli sulla tua rosa scegli "La mia squadra".</p>` : ""}${files}<p class="muted small" id="lega-msg" role="status"></p>`
     : `<div class="lega-in"><div><b>Hai il file della tua lega?</b><span class="muted small">Sul sito di Leghe Fantacalcio (va bene anche dal browser del telefono, non dall'app) scarica l'Excel delle rose e caricalo qui. Poi scegli la tua squadra, senza password.</span></div>
       ${MODE === "custom" ? `<label>Squadra<select id="lega-me"><option value="__top">⭐ Squadra della giornata</option><option value="__custom" selected>La mia rosa</option></select></label>` : ""}
       <label class="btn sm">Carica il file delle rose<input type="file" class="vh lega-file" accept=".xlsx" multiple></label></div><p class="muted small" id="lega-msg" role="status"></p>`;
   const sp = $("#sfida-pick");
-  if (sp) sp.innerHTML = T.length ? `<label class="lega-in"><span><b>Avversario di giornata</b></span><select id="lega-opp"><option value="">Nessuno</option>${T.filter(t => t !== LEGA.me || MODE !== "lega").map(t => `<option${t === LEGA.opp ? " selected" : ""}>${esc(t)}</option>`).join("")}</select></label>`
+  if (sp) sp.innerHTML = T.length ? `${LEGA.comps && LEGA.comps.length > 1 ? `<div class="comp-tog" role="group" aria-label="Competizione">${LEGA.comps.map(c => `<button type="button" data-comp="${esc(c.id)}" aria-pressed="${c.id === LEGA.comp}">${esc(c.name)}</button>`).join("")}</div>` : ""}<label class="lega-in"><span><b>Avversario di giornata</b></span><select id="lega-opp"><option value="">Nessuno</option>${T.filter(t => t !== LEGA.me || MODE !== "lega").map(t => `<option${t === LEGA.opp ? " selected" : ""}>${esc(t)}</option>`).join("")}</select></label>`
     : `<p class="muted">Carica il file della tua lega in <a href="#formazione">Formazione</a> e qui potrai scegliere il tuo avversario.</p>`;
 }
 // classifica esportata da Leghe: riga con "Squadra", "Pt." e "Pt. Totali"
@@ -526,7 +530,63 @@ function parseCalendar(rows) {
       }
     });
   }
-  return out.length >= 5 ? out : null;
+  return out.length ? out : null;
+}
+/* ---------- competizioni della stessa lega (22/12, sam: campionato senza bonus casa, Champions con +1) ----------
+   Rose e regole sono della lega; bonus casa, calendario, classifica e avversario sono di ogni competizione.
+   I valori della competizione attiva stanno direttamente in LEGA (e il bonus casa in S.fc), quelli delle altre in LEGA.comps. */
+const COMP_KEYS = ["cal", "calAt", "pts", "fp", "stAt", "stG", "opp", "oppRound"];
+const compCur = () => LEGA && LEGA.comps && LEGA.comps.find(c => c.id === LEGA.comp);
+const compId = () => "c" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+const isSmv = () => /smv[\s_-]?domina/i.test((LEGA && LEGA.title) || "");
+// il +1 vale solo per la Champions di SMV Domina (sam, 22/12): tutte le altre competizioni partono senza bonus
+const compFc = name => isSmv() && /champion/i.test(name || "") ? 1 : 0;
+function compInit() {
+  if (!LEGA || !LEGA.teams || (LEGA.comps && LEGA.comps.length)) return;
+  LEGA.comps = [{ id: "c1", name: "Campionato" }]; LEGA.comp = "c1";
+  if (isSmv()) { // la lega di sam: campionato senza bonus casa, Champions con +1
+    LEGA.comps.push({ id: "c2", name: "Champions", fc: compFc("Champions") });
+    if (S.fc) { S.fc = 0; store.set("ff-settings", S); }
+  }
+  store.set("ff-lega", LEGA);
+}
+function compAdd(name, fc = compFc(name)) {
+  compInit(); const c = { id: compId(), name: String(name || "").trim().slice(0, 30) || `Competizione ${LEGA.comps.length + 1}`, fc };
+  LEGA.comps.push(c); store.set("ff-lega", LEGA); return c;
+}
+// mette da parte i dati della competizione attiva e carica quelli dell'altra (senza ridisegnare)
+function compLoad(id) {
+  const old = compCur(), c = LEGA.comps.find(x => x.id === id); if (!c || c === old) return;
+  if (old) { for (const k of COMP_KEYS) old[k] = LEGA[k]; old.fc = S.fc; old.venue = store.get("ff-venue", "casa"); }
+  for (const k of COMP_KEYS) { if (c[k] != null) LEGA[k] = c[k]; else delete LEGA[k]; }
+  LEGA.pts ??= {}; LEGA.fp ??= {}; LEGA.opp ??= "";
+  LEGA.comp = id; S.fc = c.fc || 0;
+  store.set("ff-venue", c.venue || "casa"); store.set("ff-settings", S); store.set("ff-lega", LEGA);
+}
+function switchComp(id) {
+  if (!LEGA || !LEGA.comps || id === LEGA.comp) return;
+  compLoad(id); applyLeagueTeam("opp"); renderSettings(); renderLeague(); autoOpponent(); renderDuel(); renderFixtures();
+  const el = $("#cl-out"); if (el) el.dataset.kind = ""; renderStandings(); renderMarket();
+}
+// punti della competizione principale: l'ordine del draft si fa sul campionato, anche se si sta guardando la coppa
+const compMain = () => { const c = LEGA && LEGA.comps && LEGA.comps[0]; return !c || c.id === LEGA.comp ? LEGA : c; };
+// a quale competizione appartiene un file: Leghe scrive il nome in cima ("Calendario <competizione>")
+function compForFile(title) {
+  compInit(); if (!LEGA || !LEGA.comps || !title) return;
+  const k = norm(title), words = n => norm(n).split(" ").filter(w => w.length > 3);
+  let c = LEGA.comps.find(x => x.file === k) || LEGA.comps.slice(1).find(x => !x.file && words(x.name).some(w => k.includes(w)));
+  if (!c) {
+    const cup = /champion|coppa|\bcup\b|europa|conference|supercoppa|playoff/.test(k), main = LEGA.comps[0];
+    c = !main.file && !cup ? main : compAdd(title);
+  }
+  c.file = k; compLoad(c.id);
+}
+function compsHtml() {
+  if (!LEGA || !LEGA.teams || !LEGA.comps) return "";
+  const many = LEGA.comps.length > 1;
+  return `<div class="lgs lgs-c"><b>Competizioni di questa lega</b><span>Stesse rose, ma ognuna ha il suo bonus casa, il suo calendario e la sua classifica. ${many ? "I file vanno da soli in quella giusta, dal nome scritto dentro." : "Aggiungine una se giocate anche una coppa."}</span>
+    <ul>${LEGA.comps.map((c, i) => { const on = c.id === LEGA.comp; return `<li class="${on ? "on" : ""}"><button type="button" class="lgs-pick" data-comp="${esc(c.id)}" aria-pressed="${on}">${esc(c.name)}</button><label class="comp-fc">Bonus casa <input type="number" min="0" max="10" step="0.5" inputmode="decimal" data-compfc="${esc(c.id)}" value="${on ? S.fc || 0 : c.fc || 0}"></label>${i ? `<button type="button" data-compdel="${esc(c.id)}" aria-label="Togli ${esc(c.name)}">Togli</button>` : ""}</li>`; }).join("")}</ul>
+    <div class="comp-add"><input type="text" id="comp-name" maxlength="30" placeholder="Nome, per esempio Coppa" aria-label="Nome della nuova competizione"><button type="button" class="lgs-ok" data-compadd>Aggiungi</button></div></div>`;
 }
 function applyCalendar(cal) {
   LEGA = LEGA || { teams: null };
@@ -541,7 +601,11 @@ function applyCalendar(cal) {
 // avversario e campo della giornata presi dal calendario della lega
 function autoOpponent() {
   if (!LEGA || !LEGA.cal || !LEGA.me || !DATA || LEGA.oppRound === DATA.round) return;
-  const m = LEGA.cal.find(x => x.sr === DATA.round && (x.h === LEGA.me || x.a === LEGA.me)); if (!m) return;
+  const m = LEGA.cal.find(x => x.sr === DATA.round && (x.h === LEGA.me || x.a === LEGA.me));
+  if (!m) { // in una coppa può non esserci una partita ogni giornata: non resta l'avversario della volta prima
+    if (LEGA.comps && LEGA.comps.length > 1 && LEGA.opp) { LEGA.opp = ""; LEGA.oppRound = null; store.set("ff-lega", LEGA); applyLeagueTeam("opp"); renderLeague(); }
+    return;
+  }
   const opp = m.h === LEGA.me ? m.a : m.h;
   if (!LEGA.teams || !LEGA.teams[opp]) return;
   LEGA.opp = opp; LEGA.oppRound = DATA.round; store.set("ff-lega", LEGA);
@@ -564,17 +628,17 @@ function applyStandings(st) {
 async function loadLeagueFiles(files, msgEl) {
   const out = $("#lega-msg") && $("#lega-msg").isConnected ? $("#lega-msg") : msgEl;
   const got = [], bad = [];
-  let R = null, ST = null, CAL = null, TITLE = "", FNAME = "", RNAME = "";
+  let R = null; const ST = [], CAL = []; let TITLE = "", FNAME = "", RNAME = "";
   for (const f of files) {
     try {
       const rows = f.rows || await readXlsx(f);
       // nome della lega: Leghe lo scrive in cima a classifica e calendario ("Classifica <nome>"); altrimenti dal nome del file
-      for (const r of rows.slice(0, 3)) { const m = String((r || []).find(v => v) || "").match(/^(?:classifica|calendario|rose)\s+(.+)$/i); if (m && !TITLE) TITLE = m[1].trim(); }
+      let own = ""; for (const r of rows.slice(0, 3)) { const m = String((r || []).find(v => v) || "").match(/^(?:classifica|calendario|rose)\s+(.+)$/i); if (m) { own ||= m[1].trim(); TITLE ||= own; } }
       let fn = f.name.replace(/\.xlsx$/i, "").replace(/\s*(\(\d+\)|\s\d)$/, "").replace(/[-_ ]rosters?[-_ ]\d+.*$/i, "").replace(/[_-]+/g, " ").replace(/\b(rose|rosa|rosters?|classifica|calendario|export|lega|\d{6,})\b/gi, "").replace(/\s+/g, " ").trim();
       fn = fn.replace(/\b(\d\d|\d{4}) (\d\d)\b/, "$1/$2").replace(/^./, c => c.toUpperCase());
       if (fn && !FNAME) FNAME = fn;
-      const cal = parseCalendar(rows); if (cal) { CAL = cal; continue; }
-      const st = parseStandings(rows); if (st) { ST = st; continue; }
+      const cal = parseCalendar(rows); if (cal) { CAL.push([own, cal]); continue; }
+      const st = parseStandings(rows); if (st) { ST.push([own, st]); continue; }
       const pl = parseLeague(rows); if (pl) { R = { teams: pl.teams, costs: pl.costs }; if (fn && !f.rows) RNAME = fn; continue; }
       bad.push(f.name);
     } catch (e) { bad.push(f.name); }
@@ -594,7 +658,7 @@ async function loadLeagueFiles(files, msgEl) {
     const oldT = LEGA && LEGA.teams ? Object.keys(LEGA.teams) : [], newT = Object.keys(teams);
     const same = oldT.length && oldT.filter(t => teams[t]).length * 2 > Math.max(oldT.length, newT.length);
     const keep = same ? LEGA : {};
-    LEGA = { teams, costs: R.costs, title: keep.title, pts: keep.pts || {}, fp: keep.fp || {}, stAt: keep.stAt, stG: keep.stG, cal: keep.cal, calAt: keep.calAt, at: Date.now(), me: keep.me && teams[keep.me] ? keep.me : "", opp: keep.opp && teams[keep.opp] ? keep.opp : "" };
+    LEGA = { teams, costs: R.costs, title: keep.title, pts: keep.pts || {}, fp: keep.fp || {}, stAt: keep.stAt, stG: keep.stG, cal: keep.cal, calAt: keep.calAt, at: Date.now(), me: keep.me && teams[keep.me] ? keep.me : "", opp: keep.opp && teams[keep.opp] ? keep.opp : "", oppRound: keep.oppRound, comps: keep.comps, comp: keep.comp };
     const solo = !LEGA.me && newT.length === 1; if (solo) LEGA.me = newT[0]; // lega con una sola squadra (rosa di un amico): si apre subito
     if (!LEGA.me && MODE === "lega") { setMode("top"); ROSA = topRoster(); render(); }
     if (!LEGA.opp) { OPP = []; store.set("ff-rosa-opp", OPP); }
@@ -605,8 +669,11 @@ async function loadLeagueFiles(files, msgEl) {
   }
   // nome lega: sempre dal nome del file delle rose di Leghe (scelta di sam), altrimenti classifica/calendario o altro file
   if (LEGA && (RNAME || ((TITLE || FNAME) && !LEGA.title))) { LEGA.title = (RNAME || TITLE || FNAME).slice(0, 40); store.set("ff-lega", LEGA); }
-  if (ST) { applyStandings(ST); got.push("classifica"); }
-  if (CAL) { applyCalendar(CAL); got.push(`calendario (${CAL.filter(x => !x.played).length} partite da giocare)`); }
+  compInit(); const back = LEGA && LEGA.comp; // dopo aver sistemato i file si torna alla competizione che si stava guardando
+  const cn = () => LEGA.comps && LEGA.comps.length > 1 ? ` ${compCur().name}` : "";
+  for (const [t, st] of ST) { compForFile(t); applyStandings(st); got.push("classifica" + cn()); }
+  for (const [t, cal] of CAL) { compForFile(t); applyCalendar(cal); got.push(`calendario${cn()} (${cal.filter(x => !x.played).length} partite da giocare)`); }
+  if (back && LEGA.comp !== back) switchComp(back);
   const cl = $("#cl-out"); if (cl) cl.dataset.kind = "";
   renderLeague(); renderStandings();
   const m = $("#lega-msg") || out;
@@ -615,6 +682,7 @@ async function loadLeagueFiles(files, msgEl) {
   if (R && MODE !== "lega") { const sel = $("#lega-me"); if (sel) sel.focus(); }
 }
 const loadLeagueFile = (f, msgEl) => loadLeagueFiles([f], msgEl);
+window.FF = Object.assign(window.FF || {}, { loadFiles: f => loadLeagueFiles(f) }); // usato dai test
 function applyLeagueTeam(which) {
   const t = LEGA[which], names = t ? LEGA.teams[t] : null;
   if (which === "opp") {
@@ -737,7 +805,7 @@ function openCard(key, opener) {
     </div>` : "";
   // ultime giornate: fantavoto vero
   const rounds = Object.keys(VOTES).map(Number).sort((a, b) => b - a).slice(0, 6).reverse();
-  const lastV = p.fid ? rounds.map(r => { const v = VOTES[r] && VOTES[r][p.fid]; return { r, v: v && v[0] !== 55 ? v[1] : null }; }) : [];
+  const lastV = p.fid ? rounds.map(r => { const v = voteOf(r, p.fid); return { r, v: v && v[0] !== 55 ? v[1] : null }; }) : [];
   const lastHtml = lastV.some(z => z.v != null) ? `<div class="c2-last">${lastV.map(z => `<div class="c2-lv${z.v == null ? " sv" : z.v >= 7 ? " hi" : z.v < 6 ? " lo" : ""}"><span class="c2-lb" style="height:${z.v == null ? 6 : clamp((z.v - 3) / 9, 0.08, 1) * 64}px"></span><b>${z.v == null ? "–" : f1(z.v)}</b><span>${z.r}ª</span></div>`).join("")}</div><p class="muted small">Fantavoto vero delle ultime giornate; il trattino vuol dire che non ha preso voto.</p>` : "";
   const grp = (t, items) => `<div class="c2-grp"><h5>${t}</h5><div class="cd-stats">${items.join("")}</div></div>`;
   // scheda leggera (21/12, sam): in vista solo le cose che decidono, il resto in "Dettagli"
@@ -1098,7 +1166,7 @@ function renderHistSummary() {
     <p class="muted small">L'ideale è la formazione migliore possibile col senno di poi: per la Serie A intera è sempre molto alto, quindi conta più quanto si avvicina il previsto al vero.${rs.length < 4 ? ` Con ${rs.length === 1 ? "una sola giornata" : rs.length + " giornate"} sono numeri ancora ballerini.` : ""}</p>`;
 }
 let LAST = null;
-window.FF = window.FF || {}; Object.defineProperty(window.FF, "last", { get: () => LAST }); // usato dal promemoria Telegram
+window.FF = window.FF || {}; Object.defineProperty(window.FF, "last", { get: () => LAST }); window.FF.bench = () => LAST && LAST.best ? benchOrder(LAST.best) : []; // usato dal promemoria Telegram
 
 /* ---------- sfida contro l'avversario ---------- */
 // punteggio di squadra previsto: chi non gioca viene sostituito da un panchinaro da circa 5,5
@@ -1160,7 +1228,7 @@ function renderDuel() {
     return [W / tot, D / tot, L / tot]; })();
   const P3 = pct3(out3);
   const oppName = LEGA && LEGA.opp ? LEGA.opp : "il tuo avversario";
-    teaser(`<span class="k">Sfida di giornata${venue === "casa" && LEGA && LEGA.oppRound ? ", in casa" : venue === "fuori" && LEGA && LEGA.oppRound ? ", fuori casa" : ""}</span>
+    teaser(`<span class="k">Sfida di giornata${LEGA && LEGA.comps && LEGA.comps.length > 1 ? " · " + esc(compCur().name) : ""}${venue === "casa" && LEGA && LEGA.oppRound ? ", in casa" : venue === "fuori" && LEGA && LEGA.oppRound ? ", fuori casa" : ""}</span>
     <b>Contro ${esc(oppName)}</b>
     <span class="tz-bar" role="img" aria-label="Vinci ${P3[0]}"><i style="width:${out3[0] * 100}%"></i></span>
     <span class="tz-row"><span><b class="tz-n">${P3[0]}</b> vittoria · ${P3[1]} pari</span><span class="muted small">${f1(a)} a ${f1(b)} punti previsti</span></span>`);
@@ -1218,16 +1286,25 @@ function renderWhy(best) {
       <span class="s">${fvTxt(x)}${meter(x.conf)}</span></li>`;
   }).join("") + `</ul>`;
 }
-function renderBench(best, list) {
-  const el = $("#bench");
-  if (!best) { el.innerHTML = ""; return; }
+// voto di un giocatore in una giornata: se ha cambiato squadra, il voto è sotto la squadra di allora
+function voteOf(r, fid) {
+  const V = VOTES[r]; if (!V || !fid) return null; if (V[fid]) return V[fid];
+  const s = "/" + fid.split("/")[1]; if (PL.filter(p => p.fid && p.fid.endsWith(s)).length !== 1) return null;
+  const k = Object.keys(V).filter(k => k.endsWith(s)); return k.length === 1 ? V[k[0]] : null;
+}
+function benchOrder(best) {
   const inXI = new Set(best.xi.map(x => x.p.key));
   // ordine della panchina come va messo su Leghe: un panchinaro entra solo se gioca (chi non ha voto viene saltato),
   // quindi conta il fantavoto SE gioca, non pesato sulla probabilità; chi gioca poco (<25%) va in fondo.
   // A parità (entro 0,15) passa avanti chi porta più bonus: dalla panchina serve chi può segnare o fare assist.
   const bKey = x => !x.e.m || x.p.abs ? -99 : (x.e.pp < 0.25 ? -50 : 0) + x.e.fv;
   const bSort = (a, b) => { const d = bKey(b) - bKey(a); return Math.abs(d) > 0.15 ? d : (b.e.bonus || 0) - (a.e.bonus || 0) || d; };
-  const bench = ROLES.flatMap(r => best.by[r].filter(x => !inXI.has(x.p.key)).sort(bSort));
+  return ROLES.flatMap(r => best.by[r].filter(x => !inXI.has(x.p.key)).sort(bSort));
+}
+function renderBench(best, list) {
+  const el = $("#bench");
+  if (!best) { el.innerHTML = ""; return; }
+  const bench = benchOrder(best);
   const note = x => x.p.abs ? ABS[x.p.abs] : !x.e.m ? "non gioca" : x.e.pp < 0.75 ? "gioca " + alP(x.e.pp) : "";
   const li = x => { const n = note(x); return `<li tabindex="0" role="button" data-k="${esc(x.p.key)}" class="${x.p.abs || !x.e.m ? "out" : ""}" aria-label="Scheda di ${esc(x.p.name)}, fantavoto previsto ${f1(x.e.fv)}${n ? ", " + n : ""}"><b>${absIcon(x.p)}${esc(x.p.name)}</b><span class="n2">${f1(x.e.fv)}</span>${n && x.e.m && !x.p.abs ? `<small>${n}</small>` : ""}</li>`; };
   el.innerHTML = bench.length ? `<h3>Panchina</h3><p class="bn-lead">Ordine di subentro. Il numero è il fantavoto se gioca.</p><div class="bn2">${ROLES.map(r => { const b = bench.filter(x => x.p.role === r); return b.length ? `<div class="bg2"><span class="rb ${r}">${r}</span><ol class="bl2">${b.map(li).join("")}</ol></div>` : ""; }).join("")}</div>` : "";
@@ -1421,7 +1498,7 @@ function bind() {
     if (e.target.classList.contains("lega-file")) { const fs = [...e.target.files]; if (fs.length) loadLeagueFiles(fs); e.target.value = ""; return; }
     if (e.target.id === "lega-me") chooseMe(e.target.value);
   });
-  $("#sfida-pick").addEventListener("change", e => { if (e.target.id === "lega-opp") { LEGA.opp = e.target.value; store.set("ff-lega", LEGA); applyLeagueTeam("opp"); } });
+  $("#sfida-pick").addEventListener("change", e => { if (e.target.id === "lega-opp") { LEGA.opp = e.target.value; if (DATA) LEGA.oppRound = DATA.round; store.set("ff-lega", LEGA); applyLeagueTeam("opp"); } });
 
   $("#rosa-t")?.addEventListener("change", e => {
     const tr = e.target.closest("[data-k]"); if (!tr) return; const r = ROSA.find(x => x.id === tr.dataset.k); if (!r) return;
@@ -1482,7 +1559,7 @@ async function start() {
   if (!MODE) setMode(Array.isArray(ROSA) && ROSA.length ? "custom" : "top");
   if (!Array.isArray(ROSA)) ROSA = [];
   // ricollega i giocatori salvati se l'id è cambiato con l'aggiornamento dati
-  for (const r of [...ROSA, ...OPP]) { const p = resolve(r); if (p && p.id !== r.id) { r.id = p.id; r.name = p.name; } }
+  for (const r of [...ROSA, ...OPP]) { const p = resolve(r); if (p && p.id !== r.id) { r.id = p.id; r.name = p.name; r.team = p.team; } }
   store.set("ff-rosa-opp", OPP);
   saveRosa();
   try { const r = await Promise.race([fetch("data/storico.json", { cache: "no-cache" }), new Promise((_, no) => setTimeout(() => no(), 4000))]); if (r.ok) VOTES = await r.json(); } catch (e) { }
@@ -1595,9 +1672,9 @@ function renderMarket() {
 }
 function renderDraft(rosters, mine, free, lack) {
   const T = Object.keys(rosters); if (!T.length || !LEGA.me) return `<p class="muted">Per il draft servono il file della lega e la classifica.</p>`;
-  const pts = LEGA.pts || {};
-  if (!T.some(t => pts[t] != null)) return `<div class="card mk-box"><h3>Ordine del draft</h3><p class="muted">Inserisci i punti di ogni squadra nella <a href="#classifica">classifica</a>: l'ultima sceglie per prima.</p></div>`;
-  const order = T.slice().sort((a, b) => (pts[a] || 0) - (pts[b] || 0) || (LEGA.fp?.[a] || 0) - (LEGA.fp?.[b] || 0));
+  const main = compMain(), pts = main.pts || {};
+  if (!T.some(t => pts[t] != null)) return `<div class="card mk-box"><h3>Ordine del draft</h3><p class="muted">Serve la classifica della tua lega, perché l'ultima sceglie per prima: scarica da Leghe l'Excel della classifica e caricalo in <a href="#impostazioni">Impostazioni</a> con "Aggiorna i file".</p></div>`;
+  const order = T.slice().sort((a, b) => (pts[a] || 0) - (pts[b] || 0) || (main.fp?.[a] || 0) - (main.fp?.[b] || 0));
   // ogni squadra sceglie lo svincolato che le fa guadagnare di più rispetto al suo peggiore del reparto
   const pool = free.slice(), team = {};
   for (const t of T) team[t] = (t === LEGA.me ? mine : rosters[t].map(p => ({ p, v: seasonVal(p) })));
@@ -1808,7 +1885,7 @@ function ownerMode() {
 }
 ownerMode();
 { let n = 0, t0 = 0; $(".logo")?.addEventListener("click", () => { const now = Date.now(); n = now - t0 < 800 ? n + 1 : 1; t0 = now; if (n >= 5) { n = 0; store.set("ff-owner", !store.get("ff-owner", false)); ownerMode(); route(); } }); }
-VIEW_TAB.classifica = "impostazioni";
+VIEW_TAB.classifica = "impostazioni"; VIEW_TAB.mercato = "impostazioni";
 addEventListener("hashchange", route);
 countVisit();
 route();
@@ -1971,7 +2048,7 @@ function newLeague() {
 function switchLeague(id, quiet) {
   const l = LEGHE.find(x => x.id === id); if (!l || id === LEGA_ID) return;
   LEGA_ID = id; saveLeghe();
-  LEGA = l.lega || null; store._set("ff-lega", LEGA);
+  LEGA = l.lega || null; store._set("ff-lega", LEGA); compInit();
   const base = structuredClone(DEFAULTS);
   for (const k of RULE_KEYS) S[k] = structuredClone(l.rules && l.rules[k] !== undefined ? l.rules[k] : base[k]);
   store._set("ff-settings", S);
@@ -2017,7 +2094,22 @@ $("#lega-set")?.addEventListener("click", e => {
 });
 $("#lega-set")?.addEventListener("change", e => { if (e.target.classList.contains("lega-new")) NEW_LEAGUE = true; }, true);
 // i nomi delle regole dicono a quale lega si riferiscono
-function rulesFor() { const h = $("#regole .sec-head h2"); if (h) h.textContent = LEGHE.length > 1 ? `Regole di ${lgName(curLeague())}` : "Regole della tua lega"; }
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-comp],[data-compdel],[data-compadd]"); if (!b || !LEGA) return;
+  if (b.dataset.comp) return switchComp(b.dataset.comp);
+  if (b.dataset.compadd !== undefined) { const n = $("#comp-name").value.trim(); if (!n) { $("#comp-name").focus(); return; } compAdd(n); renderLeague(); return; }
+  const c = LEGA.comps.find(x => x.id === b.dataset.compdel); if (!c || !confirm(`Togliere "${c.name}" con il suo calendario e la sua classifica?`)) return;
+  if (c.id === LEGA.comp) switchComp(LEGA.comps[0].id);
+  LEGA.comps = LEGA.comps.filter(x => x !== c); store.set("ff-lega", LEGA); renderLeague();
+});
+document.addEventListener("change", e => {
+  const id = e.target.dataset && e.target.dataset.compfc; if (!id || !LEGA) return;
+  const v = clamp(parseFloat(e.target.value) || 0, 0, 10), c = LEGA.comps.find(x => x.id === id); if (!c) return;
+  c.fc = v; store.set("ff-lega", LEGA); e.target.value = v;
+  if (id === LEGA.comp) { S.fc = v; renderSettings(); saveSettings(); const el = $("#cl-out"); if (el) el.dataset.kind = ""; renderStandings(); }
+});
+function rulesFor() { const f = $("#o-fc-l"); if (f) f.textContent = LEGA && LEGA.comps && LEGA.comps.length > 1 ? `Fattore campo, ${compCur().name}` : "Fattore campo della lega"; const h = $("#regole .sec-head h2"); if (h) h.textContent = LEGHE.length > 1 ? `Regole di ${lgName(curLeague())}` : "Regole della tua lega"; }
+compInit();
 const _rl = renderLeague; renderLeague = function () { _rl(); rulesFor(); };
 
 { // barra in basso che si toglie di mezzo mentre scorri in giù
@@ -2208,7 +2300,7 @@ async function refreshData(n = 0) {
     let d = await r.json(); d = await lockRound(d);
     if (!d || (d.updated === DATA.updated && d.checked === DATA.checked)) return;
     DATA = d; PL = DATA.players.filter(p => ROLES.includes(p.role)); BYID = new Map(PL.map(p => [p.id, p]));
-    for (const x of [...ROSA, ...OPP]) { const p = resolve(x); if (p && p.id !== x.id) { x.id = p.id; x.name = p.name; } }
+    for (const x of [...ROSA, ...OPP]) { const p = resolve(x); if (p && p.id !== x.id) { x.id = p.id; x.name = p.name; x.team = p.team; } }
     VREF = null; SIMC = { key: "" };
     buildContext(); if (MODE === "top") ROSA = topRoster(); renderHeader(); renderFixtures(); renderSources(); render();
     toast("Dati aggiornati");
@@ -2345,10 +2437,10 @@ function renderVersionSummary(res) {
   const keys = Object.keys(G); if (!keys.length) { el.hidden = true; return; }
   const mean = (l, f) => { const v = l.map(f).filter(n => n != null && isFinite(n)); return v.length ? v.reduce((s, n) => s + n, 0) / v.length : null; };
   el.hidden = false;
-  el.innerHTML = `<h3>Come va ogni versione del modello</h3><table class="tbl ver"><thead><tr><th>Versione</th><th class="n">Giornate</th><th class="n">Fantavoto reale / previsto</th><th class="n">Errore medio</th><th class="n">Resa della tua formazione</th></tr></thead><tbody>${keys.map(k => {
+  el.innerHTML = `<h3>Come va ogni versione del modello</h3><div class="scroll"><table class="tbl ver"><thead><tr><th>Versione</th><th class="n">Giornate</th><th class="n">Fantavoto<br><small>reale / prev.</small></th><th class="n">Errore</th><th class="n">Resa</th></tr></thead><tbody>${keys.map(k => {
     const l = G[k], real = mean(l, x => x.all), pred = mean(l, x => x.predAvg), mae = mean(l, x => x.mae);
     const resa = mean(l, x => HRES[x.r] && HRES[x.r].best ? HRES[x.r].tot / HRES[x.r].best : null);
     return `<tr><td>${esc(k)}</td><td class="n">${l.length}</td><td class="n">${real != null ? f2(real) : "–"} / ${pred != null ? f2(pred) : "–"}</td><td class="n">${mae != null ? "±" + f2(mae) : "–"}</td><td class="n">${resa != null ? pct(resa) : "–"}</td></tr>`;
-  }).join("")}</tbody></table><p class="muted small">Su tutti i giocatori che hanno preso voto. La resa è il fantavoto dell'undici consigliato diviso per il migliore possibile della tua rosa col senno di poi.</p>`;
+  }).join("")}</tbody></table></div><p class="muted small">Su tutti i giocatori che hanno preso voto. La resa è il fantavoto dell'undici consigliato diviso per il migliore possibile della tua rosa col senno di poi.</p>`;
 }
 }

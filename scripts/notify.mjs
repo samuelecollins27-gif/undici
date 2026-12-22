@@ -45,6 +45,7 @@ for (const line of rosaTxt.split(/\n+/).filter(l => !l.startsWith("#"))) {
   const ws = n.split(" ");
   const p = pool.find(p => norm(p.name) === n) || pool.find(p => norm(p.name).startsWith(n))
     || pool.find(p => { const [s, i] = norm(p.name).split(" "); return i && i.length <= 2 && ws.includes(s) && ws.some(w => w !== s && w.startsWith(i)); })
+    || (tm && PL.filter(p => norm(p.name) === n).length === 1 ? PL.find(p => norm(p.name) === n) : null) // ha cambiato squadra
     || pool.find(p => norm(p.name).split(" ").includes(n));
   if (p) mine.push(p); else log("non trovato in rosa:", line.trim());
 }
@@ -54,7 +55,7 @@ if (!(now.sources?.lineups?.ok && prev.sources?.lineups?.ok)) { log("probabili n
 const prevBy = new Map((prev.players || []).map(p => [p.id, p]));
 const lines = [];
 for (const p of mine) {
-  const a = prevBy.get(p.id); if (!a) continue;
+  const a = prevBy.get(p.id) || (prev.players || []).find(x => x.role === p.role && x.name === p.name); if (!a) continue;
   const was = a.abs === "inf", is = p.abs === "inf";
   if (!was && is) lines.push(`🚑 ${p.name} (${p.team}) è infortunato`);
   else if (was && !is) lines.push(`✅ ${p.name} (${p.team}) è tornato dall'infortunio${p.lineup === "tit" ? ", probabile titolare" : p.lineup === "dub" ? ", in ballottaggio" : p.lineup === "pan" ? ", per ora in panchina" : ""}`);

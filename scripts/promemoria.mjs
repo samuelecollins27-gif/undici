@@ -70,7 +70,8 @@ const out = await ev(`(async () => {
   const inXI = new Set(b.xi);
   const pc = x => Math.round(x * 100) + "%";
   const one = x => ({ role: x.p.role, name: x.p.name, team: x.p.team, opp: x.e.m ? x.e.m.opp : null, home: x.e.m ? x.e.m.home : null, pp: x.e.pp, conf: x.conf, abs: x.p.abs || null });
-  const bench = ["P", "D", "C", "A"].flatMap(r => L.list.filter(x => !inXI.has(x) && x.p.role === r && !x.p.abs && x.e.pp > 0).sort((a, c) => c.e.pts - a.e.pts).slice(0, r === "P" ? 1 : 2)).map(one);
+  // stesso ordine di subentro mostrato dal sito
+  const bench = window.FF.bench().filter(x => !x.p.abs && x.e.pp > 0).map(one);
   return { mo: b.mo, cap: b.cap ? b.cap.x.p.name : null, vice: b.vice ? b.vice.x.p.name : null, xi: b.xi.map(one), bench };
 })()`);
 ws.close(); proc.kill(); srv.close();
@@ -86,7 +87,7 @@ const dubbi = r.xi.filter(x => x.pp < 0.65);
 let msg = `⚽ <b>${data.round}ª giornata</b>: si parte ${ora} con ${esc(first.home)}-${esc(first.away)}.\n\n`;
 msg += `<b>Modulo ${esc(r.mo)}</b> · capitano <b>${esc(r.cap || "–")}</b>, vice ${esc(r.vice || "–")}\n\n`;
 for (const ro of ["P", "D", "C", "A"]) msg += `<b>${roles[ro]}</b>: ${r.xi.filter(x => x.role === ro).map(line).join(", ")}\n`;
-msg += `\n<b>Panchina</b>: ${r.bench.map(x => esc(x.name)).join(", ")}\n`;
+msg += `\n<b>Panchina, in ordine di subentro</b>\n${["P", "D", "C", "A"].map(ro => [ro, r.bench.filter(x => x.role === ro)]).filter(([, l]) => l.length).map(([ro, l]) => `${ro}: ${l.map(x => esc(x.name)).join(", ")}`).join("\n")}\n`;
 if (dubbi.length) msg += `\n⚠️ <b>In dubbio</b>: ${dubbi.map(x => `${esc(x.name)} (gioca al ${pc(x.pp)})`).join(", ")}. Controlla le ultime notizie prima di confermare.\n`;
 msg += `\n<a href="${SITE}">Apri il sito per i dettagli</a>`;
 if (dry) { console.log(msg); process.exit(0); }

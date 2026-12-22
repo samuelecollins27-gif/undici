@@ -12,6 +12,7 @@ on:
 
 permissions:
   contents: write
+  actions: write # per ripubblicare il sito con i dati dell'ultima ora
 
 concurrency:
   group: aggiorna
@@ -38,7 +39,16 @@ jobs:
         run: node scripts/promemoria.mjs check
       - name: Dati aggiornati (probabili dell'ultima ora)
         if: steps.check.outputs.go == 'true'
-        run: npm run update || true
+        run: |
+          cp site/data/data.json /tmp/prev.json || true
+          npm run update || true
+      # prima questi dati venivano salvati senza confronto: un infortunio uscito nell'ultima ora non veniva mai avvisato
+      - name: Avvisi infortuni dell'ultima ora
+        if: steps.check.outputs.go == 'true'
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: node scripts/notify.mjs /tmp/prev.json || true
       - name: Manda il promemoria
         if: steps.check.outputs.go == 'true'
         env:
@@ -54,3 +64,8 @@ jobs:
           git add site/data/ config/
           git diff --cached --quiet || git commit -m "Promemoria giornata $(date -u +%Y-%m-%dT%H:%MZ)"
           bash scripts/push.sh
+      - name: Ripubblica il sito con gli stessi dati del messaggio
+        if: steps.check.outputs.go == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run aggiorna.yml --ref main || true

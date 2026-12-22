@@ -3,6 +3,8 @@
 // si tengono i dati della volta precedente per quella parte.
 import fs from "node:fs/promises";
 import path from "node:path";
+import { pickRound, missingResults } from "./calendario-lib.mjs";
+import { fetchResults } from "./ufficiali-lib.mjs";
 
 const OUT = "site/data/data.json";
 const RAW = process.env.RAW_DIR || "raw";
@@ -55,6 +57,12 @@ async function fixtures() {
     home: team(r.HomeTeam), away: team(r.AwayTeam),
     hs: r.HomeTeamScore ?? null, as: r.AwayTeamScore ?? null
   })).sort((a, b) => a.date.localeCompare(b.date));
+  // il calendario può restare indietro di giorni sui risultati: quelli che mancano si prendono da ESPN
+  const todo = missingResults(all); let filled = 0;
+  if (todo.length) {
+    try { for (const x of await fetchResults(todo, log)) { x.f.hs = x.hs; x.f.as = x.as; filled++; } } catch (e) { log("risultati ESPN", e.message); }
+    log("risultati mancanti nel calendario", todo.length, "presi da ESPN", filled, todo.filter(f => f.hs == null).map(f => f.home + "-" + f.away).join(", "));
+  }
   const teams = {};
   const T = t => (teams[t] ??= { gp: 0, pts: 0, gf: 0, ga: 0, hgp: 0, hgf: 0, hga: 0, agp: 0, agf: 0, aga: 0, res: [] });
   for (const f of all) {
@@ -72,11 +80,9 @@ async function fixtures() {
     t.l5gp = l5.length; t.l5gf = l5.reduce((s, x) => s + x[1], 0); t.l5ga = l5.reduce((s, x) => s + x[2], 0);
     t.form = t.res.map(x => x[0]).join(""); delete t.res;
   }
-  const soon = Date.now() - 6 * 3600e3;
-  const pending = all.filter(f => f.hs == null && Date.parse(f.date) > soon);
-  const round = pending.length ? Math.min(...pending.map(f => f.round)) : Math.max(...all.map(f => f.round));
+  const round = pickRound(all);
   const fx = all.filter(f => f.round === round || f.round === round + 1);
-  return { url, round, fixtures: fx, teams, all };
+  return { url, round, fixtures: fx, teams, all, filled };
 }
 
 /* ---------- statistiche fantacalcio (tabella della pagina: voti, fantamedia, gol, assist, cartellini, rigori) ---------- */
@@ -170,6 +176,8 @@ async function lineups() {
   grab(/<section class="injureds">([\s\S]*?)<\/section>/gi, "inf");
   // attenzione: anche i diffidati usano la lista "suspendeds-list", conta solo la sezione "suspendeds"
   grab(/<section class="suspendeds">([\s\S]*?)<\/section>/gi, "squ");
+  // ogni giornata ha decine di assenti: nessuno vuol dire che la pagina è cambiata, meglio tenere quelli di prima
+  if (!absent.size) throw new Error("elenco degli assenti non riconosciuto");
   const warned = new Set();
   for (const m of html.matchAll(/<section class="cautioneds">([\s\S]*?)<\/section>/gi)) for (const l of m[1].matchAll(/serie-a\/squadre\/([^/"]+)\/([^/"]+)\/\d+/gi)) warned.add(fidOf(l[1], l[2]));
   return { url, map, absent, warned };
@@ -307,7 +315,7 @@ async function main() {
   let allFx = [];
   delete sources.standings;
 
-  try { const f = await fixtures(); Object.assign(out, { round: f.round, fixtures: f.fixtures, teams: f.teams }); allFx = f.all; out.schedule = f.all.filter(x => x.hs == null && x.round >= f.round).map(x => [x.round, x.home, x.away]); out.played = f.all.filter(x => x.hs != null && x.round >= f.round - 6).map(x => ({ round: x.round, home: x.home, away: x.away, hs: x.hs, as: x.as, date: x.date })); ok("fixtures", "fixturedownload.com", f.url, `${f.round}ª giornata`); }
+  try { const f = await fixtures(); Object.assign(out, { round: f.round, fixtures: f.fixtures, teams: f.teams }); allFx = f.all; out.schedule = f.all.filter(x => x.hs == null && x.round >= f.round).map(x => [x.round, x.home, x.away]); out.played = f.all.filter(x => x.hs != null && x.round >= f.round - 6).map(x => ({ round: x.round, home: x.home, away: x.away, hs: x.hs, as: x.as, date: x.date })); ok("fixtures", "fixturedownload.com", f.url, `${f.round}ª giornata` + (f.filled ? `, ${f.filled} risultati da ESPN` : "")); }
   catch (e) { ko("fixtures", e); if (!prev.fixtures) throw e; }
 
   // quote: le teniamo anche se il file del sito di quote non elenca più la partita
@@ -324,6 +332,13 @@ async function main() {
   } catch (e) { ko("odds", e); }
 
   let players = prev.players || [];
+  // copia dei giocatori dell'ultimo aggiornamento: la tabella delle statistiche li ricrea da zero, quindi se una fonte
+  // non risponde i suoi dati (assenti, probabilità, xG, forma) vanno ripresi da qui, altrimenti sparirebbero
+  const prevPl = prev.season === season ? structuredClone(prev.players || []) : [];
+  const oldId = new Map(prevPl.map(p => [p.id, p])), oldName = new Map();
+  for (const p of prevPl) oldName.set(p.role + p.name, oldName.has(p.role + p.name) ? null : p);
+  const oldOf = p => oldId.get(p.id) || oldName.get(p.role + p.name) || null; // il secondo caso: ha cambiato squadra
+  const keepOld = (...fields) => { for (const p of players) { const o = oldOf(p); if (o) for (const f of fields) if (o[f] != null) p[f] = o[f]; } };
   try { const s = await stats(); players = s.players; ok("stats", "Fantacalcio.it", s.url, `${players.length} giocatori`); }
   catch (e) { ko("stats", e); }
 
@@ -350,7 +365,10 @@ async function main() {
   for (const p of players) { p.xg = p.xgMin = p.xa = p.xaMin = p.kp = p.kpMin = null; }
   let fm = null;
   try { fm = await fotmob(); } catch (e) { log("fotmob", e.message); }
-  if (fm) {
+  if (!fm && prevPl.filter(p => p.xgMin != null).length > 100) {
+    keepOld("xg", "xgMin", "xa", "xaMin", "kp", "kpMin", "fmid");
+    ko("xg", new Error("FotMob non disponibile")); ko("kp", new Error("FotMob non disponibile"));
+  } else if (fm) {
     // id FotMob delle squadre, per gli stemmi
     const crest = {};
     for (const r of fm.mins) if (r.team && r.tid && !crest[r.team]) crest[r.team] = r.tid;
@@ -412,7 +430,12 @@ async function main() {
     const teamsListed = new Set([...l.map.keys()].map(k => team(k.split("/")[0].replace(/-/g, " "))));
     for (const p of players) if (p.lineup == null && teamsListed.has(p.team)) { p.lineup = "out"; p.titP = 0.03; }
     ok("lineups", "Fantacalcio.it", l.url, `${n} giocatori abbinati`);
-  } catch (e) { ko("lineups", e); }
+  } catch (e) {
+    ko("lineups", e);
+    if (prev.round === out.round) keepOld("titP", "lineup", "abs", "diff", "titSrc");
+    // giornata nuova: le vecchie probabilità non valgono più, ma chi era infortunato va considerato ancora fuori
+    else for (const p of players) { const o = oldOf(p); delete p.titP; delete p.lineup; delete p.titSrc; p.abs = null; if (o && o.abs === "inf") { p.abs = "inf"; p.lineup = "out"; p.titP = 0; } }
+  }
 
   // media con Gazzetta e Sky: Fantacalcio.it pesa metà, le altre due fonti si dividono il resto
   if (sources.lineups && sources.lineups.ok && sources.lineups.at === stamp) {
@@ -477,8 +500,11 @@ async function main() {
     const rounds = Object.keys(st).map(Number).sort((a, b) => b - a);
     const homeOf = {}; for (const f of allFx) { (homeOf[f.round] ??= {})[f.home] = true; (homeOf[f.round] ??= {})[f.away] = false; }
     let nf = 0;
+    // chi ha cambiato squadra ha i voti vecchi sotto "vecchia-squadra/nome": si riprendono se quel nome è di un solo giocatore
+    const bySlug = new Map(); for (const [fid] of byFid) { const s = fid.split("/")[1]; bySlug.set(s, bySlug.has(s) ? null : fid); }
+    const moved = {}; for (const r of rounds) for (const k in st[r]) if (!byFid.has(k)) { const f = bySlug.get(k.split("/")[1]); if (f && !st[r][f]) (moved[f] ??= {})[r] = k; }
     for (const [fid, p] of byFid) {
-      const vs = rounds.filter(r => st[r][fid]).map(r => ({ r, v: st[r][fid][0], h: homeOf[r]?.[p.team] }));
+      const vs = rounds.map(r => { const k = st[r][fid] ? fid : moved[fid]?.[r]; return k && { r, v: st[r][k][0], h: homeOf[r]?.[k === fid ? p.team : team(k.split("/")[0].replace(/-/g, " "))] }; }).filter(Boolean);
       if (!vs.length) continue;
       const last = vs.slice(0, 5);
       p.form = +(last.reduce((a, x) => a + x.v, 0) / last.length).toFixed(2); p.formN = last.length;
@@ -488,7 +514,7 @@ async function main() {
       nf++;
     }
     log("forma calcolata per", nf, "giocatori");
-  } catch (e) { ko("votes", e); }
+  } catch (e) { ko("votes", e); keepOld("form", "formN", "mvH", "nH", "mvA", "nA"); }
 
   try {
     const c = await cups(new Set(Object.keys(out.teams || {})));

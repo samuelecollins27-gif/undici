@@ -1,0 +1,110 @@
+// Prova il sito in un browser vero (serve playwright): niente contenuti tagliati, trasferimenti, mercato, ordine della panchina.
+import test, { before, after } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import http from "node:http";
+import path from "node:path";
+import { createRequire } from "node:module";
+
+const { chromium } = createRequire(import.meta.url)("playwright");
+const SITE = path.resolve(import.meta.dirname, "../site");
+const MIME = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json" };
+const base = JSON.parse(fs.readFileSync(path.join(SITE, "data/lock/16.json"), "utf8"));
+let srv, browser, url;
+
+// quattro squadre finte da 25 giocatori, prese a turno tra i più presenti di ogni ruolo
+const teams = {}, costs = {};
+for (const [i, t] of ["Uno", "Due", "Tre", "Quattro"].entries()) {
+  teams[t] = Object.entries({ P: 3, D: 8, C: 8, A: 6 }).flatMap(([r, n]) => base.players.filter(p => p.role === r).sort((a, b) => b.pv - a.pv || a.id.localeCompare(b.id)).filter((_, k) => k % 4 === i).slice(0, n).map(p => p.name));
+  costs[t] = teams[t].map((_, k) => 1 + k * 3);
+}
+
+before(async () => {
+  srv = http.createServer((q, r) => { try { const u = q.url.split("?")[0], f = path.join(SITE, u === "/" ? "index.html" : u); const b = fs.readFileSync(f); r.writeHead(200, { "content-type": MIME[path.extname(f)] || "application/octet-stream" }); r.end(b); } catch { r.writeHead(404); r.end(); } }).listen(0);
+  await new Promise(r => srv.once("listening", r)); url = `http://localhost:${srv.address().port}/`;
+  browser = await chromium.launch(process.env.CHROME_CHANNEL ? { channel: process.env.CHROME_CHANNEL } : {});
+});
+after(async () => { await browser?.close(); srv?.close(); });
+
+async function apri(width, data = base) {
+  const c = await browser.newContext({ viewport: { width, height: 800 }, serviceWorkers: "block", timezoneId: "Europe/Rome" });
+  const p = await c.newPage(); p.errori = []; p.on("pageerror", e => p.errori.push(e.message));
+  await p.clock.setFixedTime(new Date("2026-12-18T09:00:00Z"));
+  await p.route(u => !u.href.startsWith(url), r => r.abort());
+  await p.route("**/data/data.json*", r => r.fulfill({ json: data }));
+  const rosa = teams.Uno.map(n => base.players.find(p => p.name === n)).map(({ id, name, team }) => ({ id, name, team }));
+  await p.addInitScript(s => { if (localStorage["ff-lega"]) return; for (const k in s) localStorage[k] = JSON.stringify(s[k]); },
+    { "ff-lega": { teams, costs, me: "Uno", opp: "Due", at: Date.parse("2026-12-17T09:00:00Z"), pts: {}, fp: {} }, "ff-mode": "lega", "ff-rosa": rosa });
+  await p.goto(url); await p.waitForFunction(() => window.FF?.last?.best); await p.waitForSelector("#ver-sum table", { state: "attached" });
+  return p;
+}
+
+const VISTE = ["formazione", "sfida", "giornata", "storico", "mercato", "impostazioni", "regole", "fonti"];
+for (const w of [320, 360, 375, 414, 768, 1280]) test(`niente contenuti tagliati a ${w} px`, async () => {
+  const p = await apri(w);
+  for (const v of VISTE) {
+    await p.evaluate(v => { location.hash = v; }, v); await p.waitForFunction(v => document.body.dataset.view === v, v);
+    const fuori = await p.evaluate(() => {
+      const W = document.documentElement.clientWidth;
+      return [...document.querySelectorAll("main *")].filter(e => {
+        const r = e.getBoundingClientRect(); if (!r.width || !r.height || e.closest(".vh, .line")) return false;
+        const s = e.closest(".scroll"); if (s && s !== e) return false; // si può scorrere
+        return r.right > W + 1 || r.left < -1;
+      }).map(e => `${e.tagName}.${e.className}`).slice(0, 5);
+    });
+    assert.deepEqual(fuori, [], v);
+  }
+  assert.deepEqual(p.errori, []); await p.context().close();
+});
+
+test("un giocatore che cambia squadra resta nella rosa", async () => {
+  const d = structuredClone(base), nome = teams.Uno.at(-1), g = d.players.find(p => p.name === nome);
+  g.team = g.team === "Milan" ? "Roma" : "Milan"; g.id = `${g.team.toLowerCase()}-x`; g.fid = `${g.team.toLowerCase()}/${g.fid.split("/")[1]}`;
+  const p = await apri(390, d);
+  const x = await p.evaluate(n => { const x = FF.last.list.find(x => x.p.name === n); return { missing: !!x.p.missing, team: x.p.team }; }, nome);
+  assert.deepEqual(x, { missing: false, team: g.team }); await p.context().close();
+});
+
+test("il mercato propone svincolati e il messaggio Telegram usa l'ordine della panchina del sito", async () => {
+  const p = await apri(1280);
+  const r = await p.evaluate(() => ({ ms: document.querySelectorAll("#mk-out .mk-list li").length, sito: [...document.querySelectorAll("#bench li b")].map(x => x.textContent), bot: FF.bench().map(x => x.p.name) }));
+  assert.ok(r.ms > 4); assert.equal(r.bot.length, 14); assert.deepEqual(r.bot, r.sito); await p.context().close();
+});
+
+test("due competizioni nella stessa lega: bonus casa, avversario e file separati", async () => {
+  const p = await apri(390);
+  const xlsx = (titolo, casa, fuori) => ({ name: titolo + ".xlsx", rows: [[titolo], [], ["1ª Giornata lega", null, "16ª Giornata serie a"], [casa, null, null, fuori, "-"]] });
+  await p.evaluate(() => { location.hash = "impostazioni"; });
+  await p.fill("#comp-name", "Champions"); await p.click("[data-compadd]");
+  // nelle altre leghe una competizione nuova parte senza bonus casa: lo si mette a mano
+  assert.equal(await p.inputValue("[data-compfc]:not([data-compfc=c1])"), "0");
+  await p.fill("[data-compfc]:not([data-compfc=c1])", "1"); await p.press("[data-compfc]:not([data-compfc=c1])", "Tab");
+  const stato = () => p.evaluate(() => { const l = JSON.parse(localStorage["ff-lega"]); return { comp: l.comps.find(c => c.id === l.comp).name, opp: l.opp, fc: JSON.parse(localStorage["ff-settings"]).fc, n: l.comps.length }; });
+  // i calendari si caricano insieme e vanno nella competizione giusta, dal titolo
+  await p.evaluate(f => FF.loadFiles(f), [xlsx("Calendario Fanta 26/27", "Uno", "Due"), xlsx("Calendario Champions League", "Uno", "Tre")]);
+  assert.deepEqual(await stato(), { comp: "Campionato", opp: "Due", fc: 0, n: 2 });
+  const punti = () => p.evaluate(() => document.querySelector("#home-duel .muted").textContent);
+  const prima = await punti();
+  await p.evaluate(() => { location.hash = "sfida"; }); await p.click(".comp-tog button:nth-child(2)");
+  assert.deepEqual(await stato(), { comp: "Champions", opp: "Tre", fc: 1, n: 2 });
+  const num = t => parseFloat(t.replace(",", "."));
+  assert.ok(Math.abs(num(await punti()) - num(prima) - 1) < 0.051, `${prima} -> ${await punti()}`);
+  await p.click(".comp-tog button:nth-child(1)");
+  assert.deepEqual(await stato(), { comp: "Campionato", opp: "Due", fc: 0, n: 2 });
+  await p.reload(); await p.waitForFunction(() => window.FF?.last?.best);
+  assert.deepEqual(await stato(), { comp: "Campionato", opp: "Due", fc: 0, n: 2 });
+  assert.deepEqual(p.errori, []); await p.context().close();
+});
+
+test("SMV Domina parte con Campionato senza bonus casa e Champions con +1", async () => {
+  const p = await apri(390);
+  await p.evaluate(() => { const l = JSON.parse(localStorage["ff-lega"]); l.title = "smvdomina"; delete l.comps; delete l.comp; localStorage["ff-lega"] = JSON.stringify(l); });
+  await p.reload(); await p.waitForFunction(() => window.FF?.last?.best);
+  const leggi = () => p.evaluate(() => { const l = JSON.parse(localStorage["ff-lega"]); return { comps: l.comps.map(c => c.name), attiva: l.comps.find(c => c.id === l.comp).name, fc: JSON.parse(localStorage["ff-settings"] || "{}").fc || 0 }; });
+  assert.deepEqual(await leggi(), { comps: ["Campionato", "Champions"], attiva: "Campionato", fc: 0 });
+  await p.evaluate(() => { location.hash = "sfida"; }); await p.click(".comp-tog button:nth-child(2)");
+  assert.deepEqual(await leggi(), { comps: ["Campionato", "Champions"], attiva: "Champions", fc: 1 });
+  assert.deepEqual(p.errori, []);
+  if (process.env.SHOT) for (const v of ["sfida", "impostazioni", "mercato"]) { await p.evaluate(h => { location.hash = h; }, v); await p.waitForTimeout(400); await p.screenshot({ path: `${process.env.SHOT}/${v}.png`, fullPage: true }); }
+  await p.context().close();
+});
