@@ -23,7 +23,7 @@
   <div class="wrap bar-in">
     <a class="logo" href="#formazione" aria-label="Undici"><img class="logo-i" src="icon-180.png" alt="" width="30" height="30">Undici</a>
     <nav class="nav" aria-label="Sezioni">
-      <a href="#formazione">Formazione</a><a href="#sfida">Sfida</a><a href="#giornata">Partite</a><a href="#storico">Storico</a><a href="#mercato">Mercato</a><a href="#impostazioni">Impostazioni</a>
+      <a href="#formazione">Formazione</a><a href="#sfida">Sfida</a><a href="#giornata">Partite</a><a href="#storico">Storico</a><a href="#impostazioni">Impostazioni</a>
     </nav>
   </div>
 </header>
@@ -50,9 +50,9 @@
 
       <aside class="side">
         <div class="board" id="board" aria-live="polite"><div class="sk-b"><i></i><i></i><i></i></div></div>
+        <div class="bench" id="bench"></div>
         <a class="teaser" id="home-duel" href="#sfida"></a>
         <a class="teaser" id="home-verify" href="#storico" hidden></a>
-        <div class="bench" id="bench"></div>
       </aside>
     </div>
   </div>
@@ -70,35 +70,6 @@
     <p id="opp-msg" class="muted" role="status"></p>
     <div id="duel-out"></div>
     </div>
-  </div>
-</section>
-
-<section id="mercato" class="sec" data-view="mercato" hidden>
-  <div class="wrap">
-    <div class="sec-head">
-      <h2>Mercato di riparazione</h2>
-      <p>Chi tagliare e chi prendere tra gli svincolati della tua lega, in base a come sono coperti i tuoi reparti e a come stanno rendendo i giocatori.</p>
-    </div>
-    <div class="mk-form card">
-      <fieldset class="seg"><legend>Come si fa il mercato nella tua lega</legend>
-        <label><input type="radio" name="mk-mode" value="crediti"> Asta a crediti</label>
-        <label><input type="radio" name="mk-mode" value="draft"> Draft a turni</label>
-      </fieldset>
-      <label id="mk-budget-w">Crediti rimasti <input type="number" id="mk-budget" min="0" max="1000"></label>
-      <label id="mk-rounds-w">Giri di chiamate <input type="number" id="mk-rounds" min="1" max="5"></label>
-      <label>Reparto <select id="mk-role"><option value="">Tutti</option><option value="P">Portieri</option><option value="D">Difensori</option><option value="C">Centrocampisti</option><option value="A">Attaccanti</option></select></label>
-    </div>
-    <div id="mk-out"></div>
-  </div>
-</section>
-
-<section id="classifica" class="sec" hidden>
-  <div class="wrap">
-    <div class="sec-head">
-      <h2>Classifica prevista</h2>
-      <p>Come potrebbe finire la tua lega, partendo dalla classifica di oggi e dalla forza delle rose per le giornate che restano.</p>
-    </div>
-    <div id="cl-out"></div>
   </div>
 </section>
 
@@ -206,7 +177,7 @@
         <li><b>Gol e assist</b>: gol e assist a partita in stagione, mescolati con gli xG quando ci sono, e moltiplicati per quanto è facile la partita: difesa avversaria, attacco della propria squadra, casa o trasferta.</li>
         <li><b>Malus</b>: ammonizioni, espulsioni e rigori sbagliati con la frequenza stagionale del giocatore. Per i portieri, gol subiti attesi e rigori parati.</li>
         <li><b>Probabilità di giocare</b>: la percentuale di titolarità delle probabili formazioni di Fantacalcio.it. Se la cambi a mano: titolare 92%, ballottaggio 55%, panchina 20%, fuori 0%. Senza probabili, dalle presenze in stagione.</li>
-        <li><b>Fantavoto previsto</b>: per ogni giocatore stimiamo il fantavoto della giornata (voto, bonus e malus attesi, avversario, casa o trasferta, quote, forma, xG e xA) e lo pesiamo sulla probabilità che giochi: se resta fuori conta il cambio. Vale per tutti i ruoli. L'etichetta Schiera, In bilico o Panchina dice se è nella formazione consigliata per la tua rosa.</li>
+        <li><b>Fantavoto previsto</b>: per ogni giocatore stimiamo il fantavoto della giornata (voto, bonus e malus attesi, avversario, casa o trasferta, quote, forma, xG e xA) e lo pesiamo sulla probabilità che giochi: se resta fuori conta il cambio. Vale per tutti i ruoli. Chi è nell'undici migliore va schierato, tutti gli altri sono panchina.</li>
         <li><b>Modulo</b>: scegliamo quello, tra i moduli ammessi, in cui i titolari rendono di più nel complesso, contando anche modificatore difesa e capitano.</li>
       </ul>
     </details>
@@ -226,14 +197,13 @@
   <div class="wrap">
     <div class="sec-head"><h2>Impostazioni</h2><p>Regole della tua lega e i dettagli per chi vuole vedere come ragiona il modello.</p></div>
     <nav class="more" aria-label="Impostazioni">
-      <a href="#mercato"><b>Mercato di riparazione</b><span>Chi tagliare e chi prendere tra gli svincolati della tua lega</span></a>
       <a href="#regole"><b>Regole della lega e del modello</b><span>Bonus, modificatore difesa, capitano, moduli</span></a>
       <a href="#fonti"><b>Da dove arrivano i dati</b><span>Fonti e ultimo aggiornamento</span></a>
     </nav>
     <div class="lega-set" id="lega-set"></div>
     <div class="lega-set sync" id="sync-box">
       <b>Stessi dati su PC e telefono</b>
-      <span>Leghe, rose, regole e classifica sono salvate solo su questo dispositivo. Per averle anche sull'altro, crea il link e aprilo lì.</span>
+      <span>Leghe, rose e regole sono salvate solo su questo dispositivo. Per averle anche sull'altro, crea il link e aprilo lì.</span>
       <div class="sync-row"><button type="button" class="btn" id="sync-make">Crea link per l'altro dispositivo</button></div>
       <div class="sync-out" id="sync-out" hidden></div>
       <label class="sync-in"><span>Hai già un link? Incollalo qui (serve nell'app aggiunta alla Home, che non apre i link da sola)</span>

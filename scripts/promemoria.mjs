@@ -69,7 +69,7 @@ const out = await ev(`(async () => {
   const L = window.FF.last, b = L.best; if (!b) return { err: "nessuna formazione" };
   const inXI = new Set(b.xi);
   const pc = x => Math.round(x * 100) + "%";
-  const one = x => ({ role: x.p.role, name: x.p.name, team: x.p.team, opp: x.e.m ? x.e.m.opp : null, home: x.e.m ? x.e.m.home : null, pp: x.e.pp, conf: x.conf, abs: x.p.abs || null });
+  const one = x => ({ role: x.p.role, name: x.p.name, team: x.p.team, opp: x.e.m ? x.e.m.opp : null, home: x.e.m ? x.e.m.home : null, pp: x.e.pp, abs: x.p.abs || null });
   // stesso ordine di subentro mostrato dal sito
   const bench = window.FF.bench().filter(x => !x.p.abs && x.e.pp > 0).map(one);
   return { mo: b.mo, cap: b.cap ? b.cap.x.p.name : null, vice: b.vice ? b.vice.x.p.name : null, xi: b.xi.map(one), bench };
