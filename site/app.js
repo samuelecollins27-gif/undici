@@ -347,7 +347,7 @@ function finish(best, list) {
     if (gk && ds.length >= (S.mdMin || 4)) { const top = ds.map(x => x.e.pure).sort((a, b) => b - a).slice(0, 3); const mu = (gk.e.pure + top.reduce((s, v) => s + v, 0)) / 4; best.mdP = 1 - ncdf((6 - mu) / 0.38); }
   }
 }
-// dal 22/12 (sam) si mostra solo la probabilità di giocare: il fantavoto previsto resta dentro l'algoritmo e nello Storico
+// dal 22/12 (sam) si mostra solo la probabilità di giocare: il fantavoto previsto resta dentro l'algoritmo
 const srcTxt = t => { const K = { tit: "titolare", pan: "panchina", no: "non c'è" }; if (t.uff) return `Formazione ufficiale: ${t.uff === "tit" ? "titolare" : t.uff === "pan" ? "in panchina" : "non convocato"}`; return [t.fc != null ? `Fantacalcio ${pct(t.fc)}` : "", t.gz ? `Gazzetta ${K[t.gz]}` : "", t.sk ? `Sky ${K[t.sk]}` : ""].filter(Boolean).join(" · "); };
 const ppTxt = x => x && x.e && x.e.m && !x.p.abs ? pct(x.e.pp) : "–";
 
@@ -844,17 +844,14 @@ function render() {
   LAST = { best, list }; renderDuel(); renderFixtures(); if (MODE !== "top") saveHistory(best, list); try { renderHistory(); } catch (e) { }
 }
 
-/* ---------- verifica del modello: dati salvati prima della giornata contro i voti veri ---------- */
+/* ---------- dati salvati prima della giornata contro i voti veri: squadra della giornata e riquadro "Quanto ci ha preso" ----------
+   Dal 22/12 (sam) lo Storico è compatto: niente previsti né scarti del modello a schermo. Per ricontrollare l'algoritmo bastano data/snap, data/lock e data/storico.json. */
 async function renderVerify() {
-  const el = $("#verify-out"); if (!el) return;
   try { if (await rebuildHistory()) renderHistory(); } catch (e) { }
   let idx = [];
   try { const r = await fetch("data/snap/index.json", { cache: "no-cache" }); if (r.ok) idx = await r.json(); } catch (e) { }
   const rounds = idx.filter(r => VOTES[r]).sort((a, b) => b - a).slice(0, 8);
-  if (!rounds.length) {
-    el.innerHTML = `<div class="h-empty"><b>La prima verifica su tutta la Serie A arriva dopo la ${DATA.round}ª giornata.</b></div>`;
-    return;
-  }
+  if (!rounds.length) return;
   // scarica prima tutti gli snapshot: DATA si scambia solo nel ciclo sincrono qui sotto, così nessun altro render vede dati vecchi
   const snaps = {};
   for (const r of rounds) { try { snaps[r] = await (await fetch(`data/snap/${r}.json`, { cache: "no-cache" })).json(); } catch (e) { } }
@@ -866,12 +863,7 @@ async function renderVerify() {
       const snap = snaps[r]; if (!snap) continue;
       DATA = snap; buildContext();
       const V = VOTES[r], rows = [];
-      for (const p of snap.players) { if (!ROLES.includes(p.role) || !CTX.games[p.team]) continue; const e = evaluate(p); const vv = p.fid && V[p.fid]; rows.push({ p, e, v: vv && vv[0] !== 55 ? vv[1] : null, mv: vv && vv[0] !== 55 ? vv[0] : null, took: !!vv }); }
-      // calibrazione: per fascia di probabilità, quanti hanno preso voto davvero; scarti per reparto e per esito previsto
-      const cal = CAL_BINS.map(([a, b]) => { const l = rows.filter(x => x.e.pp >= a && x.e.pp < b); return { n: l.length, pred: l.reduce((s, x) => s + x.e.pp, 0), real: l.filter(x => x.took).length }; });
-      const rb = {}; for (const x of rows) if (x.v != null) { const k = rb[x.p.role] ??= { n: 0, d: 0, pred: 0, real: 0 }; k.n++; k.pred += x.e.fv; k.real += x.v; }
-      const fb = {}; for (const x of rows) if (x.mv != null) { const r = x.e.m.w - x.e.m.l, k = r >= 0.25 ? "fav" : r <= -0.25 ? "und" : "eq", F = fb[k] ??= { n: 0, pred: 0, real: 0 }; F.n++; F.pred += x.e.pure; F.real += x.mv; }
-      const sure = rows.filter(x => x.e.pp >= 0.7), out = rows.filter(x => x.e.pp <= 0.3);
+      for (const p of snap.players) { if (!ROLES.includes(p.role) || !CTX.games[p.team]) continue; const e = evaluate(p); const vv = p.fid && V[p.fid]; rows.push({ p, e, v: vv && vv[0] !== 55 ? vv[1] : null }); }
       let ok = 0, n = 0;
       for (const ro of ROLES) {
         const pl = rows.filter(x => x.p.role === ro && x.v != null);
@@ -885,30 +877,26 @@ async function renderVerify() {
       try {
         const bd = optimize(rows);
         if (bd) {
-          const used = new Set(); let tot = 0, pred = 0, vp = 0, vr = 0, vn = 0;
+          const used = new Set(); let tot = 0;
           for (const x of bd.xi) {
-            pred += x.e.pts; let y = x;
+            let y = x;
             if (y.v == null) y = bd.by[x.p.role].slice(bd.need[x.p.role]).find(z => !used.has(z) && z.v != null);
             if (y) { used.add(y); tot += y.v; }
-            if (x.v != null) { vp += x.e.pure; vr += x.mv; vn++; }
           }
-          let best = 0, bestMo = "";
+          let best = 0;
           for (const mo of S.mods) { const [d, c, a] = mo.split("-").map(Number), need = { P: 1, D: d, C: c, A: a }; let t = 0, ok = true;
             for (const ro of ROLES) { const v = rows.filter(x => x.p.role === ro && x.v != null).map(x => x.v).sort((p, q) => q - p).slice(0, need[ro]); if (v.length < need[ro]) ok = false; t += v.reduce((s, x) => s + x, 0); }
-            if (ok && t > best) { best = t; bestMo = mo; } }
-          day = { tot, best, bestMo, pred, mo: bd.mo, vp: vn ? vp / vn : null, vr: vn ? vr / vn : null };
+            if (ok && t > best) best = t; }
+          day = { tot, best };
         }
       } catch (e) { console.error(e); }
       // i 30 più consigliati contro gli altri che hanno giocato
       const played = rows.filter(x => x.v != null).sort((a, b) => b.e.pts - a.e.pts);
       const top = played.slice(0, 30), avgV = l => l.reduce((s, x) => s + x.v, 0) / (l.length || 1);
-      const mae = played.length ? played.reduce((s, x) => s + Math.abs(x.e.fv - x.v), 0) / played.length : null, predAvg = played.length ? played.reduce((s, x) => s + x.e.fv, 0) / played.length : null;
-      res.push({ r, ver: snap.modelParams && snap.modelParams.version, pairs: n ? ok / n : null, n, sureP: sure.length ? sure.filter(x => x.v != null).length / sure.length : null, outP: out.length ? out.filter(x => x.v != null).length / out.length : null, top: avgV(top), all: avgV(played), cnt: played.length, mae, predAvg, cal, rb, fb, day, votoP: played.length ? played.reduce((s, x) => s + x.e.pure, 0) / played.length : null, votoR: played.length ? played.reduce((s, x) => s + x.mv, 0) / played.length : null });
+      res.push({ r, pairs: n ? ok / n : null, top: avgV(top), all: avgV(played), day });
     } catch (e) { }
   }
-  DATA = keep.DATA; buildContext(); VRES = res; renderHistory(); // ora si conoscono le versioni del modello delle giornate
-  renderVersionSummary(res);
-  if (!res.length) { el.innerHTML = `<p class="muted">Non riesco a leggere i dati salvati delle giornate passate.</p>`; return; }
+  DATA = keep.DATA; buildContext(); VRES = res; renderHistory();
   const avg = k => { const l = res.filter(x => x[k] != null); return l.reduce((s, x) => s + x[k], 0) / (l.length || 1); };
   const hv = $("#home-verify"), last = res[0];
   if (hv && last && last.pairs != null) {
@@ -917,34 +905,6 @@ async function renderVerify() {
       <span class="muted small">I 30 più consigliati hanno preso ${f2(last.top)} di media, contro ${f2(last.all)} di tutti.${res.length > 1 ? ` Media delle ultime ${res.length}: ${pct(avg("pairs"))}.` : ""}</span>`;
     hv.hidden = false;
   }
-  const sgnT = d => `<span class="${Math.abs(d) < 0.1 ? "" : d > 0 ? "pos" : "neg"}">${Math.abs(d) < 0.05 ? "0" : (d > 0 ? "+" : "−") + f2(Math.abs(d))}</span>`;
-  el.innerHTML = `<div class="ver-sum">
-      <div><div class="k">Fantavoto: previsto / vero</div><div class="duel-num">${f2(avg("predAvg"))} <small>/ ${f2(avg("all"))}</small></div><div class="muted small">media di tutti i giocatori che hanno preso voto. Errore medio sul singolo: ±${f2(avg("mae"))}.</div></div>
-      <div><div class="k">Voto in pagella: previsto / vero</div><div class="duel-num">${f2(avg("votoP"))} <small>/ ${f2(avg("votoR"))}</small></div><div class="muted small">senza bonus e malus.</div></div>
-      <div><div class="k">I 30 più consigliati</div><div class="duel-num">${f2(avg("top"))}</div><div class="muted small">fantavoto medio vero, contro ${f2(avg("all"))} di tutti.</div></div>
-    </div>
-    ${calHtml(res)}
-    <table class="tbl ver"><thead><tr><th>Giornata</th><th class="n">Fantavoto<br><small>prev. / vero</small></th><th class="n">Errore</th><th class="n">Voto<br><small>prev. / vero</small></th></tr></thead><tbody>
-    ${res.map(x => `<tr><td>${x.r}ª${x.ver ? ` <span class="muted small" title="Versione del modello usata per questa giornata">${esc(x.ver)}</span>` : ""}</td><td class="n">${x.predAvg != null ? `${f2(x.predAvg)} / ${f2(x.all)}` : "–"}</td><td class="n">${x.mae != null ? "±" + f2(x.mae) : "–"}</td><td class="n">${x.votoP != null ? `${f2(x.votoP)} / ${f2(x.votoR)}` : "–"}</td></tr>`).join("")}</tbody></table>`;
-}
-
-/* Storico: scostamenti del modello su tutta la Serie A (21/12) per reparto ed esito previsto; la calibrazione delle probabilità non si mostra più (sam) */
-const CAL_BINS = [[0.01, 0.2], [0.2, 0.4], [0.4, 0.6], [0.6, 0.8], [0.8, 1.01]];
-function calHtml(res) {
-  const sum = (f) => res.reduce((acc, x) => { f(acc, x); return acc; }, {});
-  const cal = CAL_BINS.map((b, i) => res.reduce((a, x) => { const c = x.cal && x.cal[i]; if (c) { a.n += c.n; a.pred += c.pred; a.real += c.real; } return a; }, { n: 0, pred: 0, real: 0 }));
-  const rb = sum((a, x) => { for (const [k, v] of Object.entries(x.rb || {})) { const t = a[k] ??= { n: 0, pred: 0, real: 0 }; t.n += v.n; t.pred += v.pred; t.real += v.real; } });
-  const fb = sum((a, x) => { for (const [k, v] of Object.entries(x.fb || {})) { const t = a[k] ??= { n: 0, pred: 0, real: 0 }; t.n += v.n; t.pred += v.pred; t.real += v.real; } });
-  const dTxt = (d) => `<span class="${Math.abs(d) < 0.1 ? "" : d > 0 ? "pos" : "neg"}">${Math.abs(d) < 0.05 ? "0" : (d > 0 ? "+" : "−") + f2(Math.abs(d))}</span>`;
-  const n = res.length, few = n < 4 ? `<p class="muted small">Con ${n === 1 ? "una sola giornata" : n + " giornate"} questi scarti sono in buona parte caso: diventano affidabili dopo 4-5 giornate.</p>` : "";
-  return `<div class="cal-grid">
-    <div><h3>Fantavoto per reparto</h3><table class="tbl ver"><thead><tr><th>Reparto</th><th class="n">Previsto</th><th class="n">Vero</th><th class="n">Scarto</th></tr></thead><tbody>
-      ${ROLES.filter(r => rb[r]).map(r => { const t = rb[r]; return `<tr><td>${ROLE_NAME[r]} <span class="muted small">(${t.n})</span></td><td class="n">${f2(t.pred / t.n)}</td><td class="n">${f2(t.real / t.n)}</td><td class="n">${dTxt((t.real - t.pred) / t.n)}</td></tr>`; }).join("")}</tbody></table>
-      <p class="muted small">Tra chi ha preso voto. Scarto positivo: il modello li ha sottovalutati.</p></div>
-    <div><h3>Voto in pagella per esito previsto</h3><table class="tbl ver"><thead><tr><th>Squadra</th><th class="n">Previsto</th><th class="n">Vero</th><th class="n">Scarto</th></tr></thead><tbody>
-      ${[["fav", "Favorita"], ["eq", "Equilibrio"], ["und", "Sfavorita"]].filter(([k]) => fb[k]).map(([k, l]) => { const t = fb[k]; return `<tr><td>${l} <span class="muted small">(${t.n})</span></td><td class="n">${f2(t.pred / t.n)}</td><td class="n">${f2(t.real / t.n)}</td><td class="n">${dTxt((t.real - t.pred) / t.n)}</td></tr>`; }).join("")}</tbody></table>
-      <p class="muted small">Se le favorite hanno scarto negativo, il modello le sopravvaluta.</p></div>
-  </div>${few}`;
 }
 
 /* ---------- storico: consigli contro voti reali ---------- */
@@ -972,7 +932,6 @@ function histAll() {
   return HALL;
 }
 const HIST_ = (k = histKey()) => histAll()[k] ??= {};
-const histLabel = k => { const [id, t] = k.split("|"); const l = typeof LEGHE !== "undefined" && LEGHE.find(x => x.id === id); return l && LEGHE.length > 1 ? `${t} · ${lgName(l)}` : t; };
 /* Storico stabile (21/12, sam): il consiglio di una giornata è l'ultimo calcolato PRIMA del calcio d'inizio della prima partita,
    con le formazioni ufficiali di quella partita se già uscite. Per questo, a giornata iniziata:
    - un consiglio salvato con dati più vecchi viene ricalcolato con il blocco di giornata (data/lock) e la STESSA rosa che aveva allora
@@ -1047,60 +1006,40 @@ function renderHistory() {
   const cards = rounds.map(r => {
     const h = HIST[r], V = VOTES[r];
     const fv = x => (x.fid && V[x.fid] && V[x.fid][0] !== 55) ? V[x.fid][1] : null;
-    const pg = x => (x.fid && V[x.fid] && V[x.fid][0] !== 55) ? V[x.fid][0] : null; // voto in pagella
-    const used = new Set(); let tot = 0, vpS = 0, vrS = 0, vn = 0;
-    const recR = { P: 0, D: 0, C: 0, A: 0 };
+    const used = new Set(); let tot = 0;
     const rows = h.xi.map(x => {
       let v = fv(x), sub = null;
       if (v == null) { sub = h.bench.find(b => b.role === x.role && !used.has(b.name) && fv(b) != null); if (sub) { used.add(sub.name); v = fv(sub); } }
-      tot += v ?? 0; recR[x.role] += v ?? 0;
-      if (x.vp != null && pg(x) != null) { vpS += x.vp; vrS += pg(x); vn++; }
+      tot += v ?? 0;
       const cls = v == null ? "sv" : v >= 7 ? "hi" : v < 6 ? "lo" : "";
       return `<li class="${cls}"><span class="rb ${x.role}">${x.role}</span><span class="h-nm">${esc(x.name)}${sub ? `<small>→ ${esc(sub.name)}</small>` : ""}${h.cap === x.name ? ` <span class="cap">C</span>` : ""}</span><b>${v != null ? f1(v) : "s.v."}</b></li>`;
     });
     // la migliore formazione col senno di poi, tra i giocatori della rosa che hanno preso voto
     const pool = [...h.xi, ...h.bench].filter(x => fv(x) != null);
-    let bestTot = 0, bestMo = "", bestR = null;
-    for (const mo of (h.mods || S.mods)) { const [d, c, a] = mo.split("-").map(Number), need = { P: 1, D: d, C: c, A: a }; let t = 0, ok = true; const tr = {};
-      for (const ro of ROLES) { const v = pool.filter(x => x.role === ro).map(fv).sort((p, q) => q - p).slice(0, need[ro]); if (v.length < need[ro]) ok = false; tr[ro] = v.reduce((s, x) => s + x, 0); t += tr[ro]; }
-      if (ok && t > bestTot) { bestTot = t; bestMo = mo; bestR = tr; } }
-    const gap = bestTot - tot, resa = bestTot ? tot / bestTot : 0;
-    const pred = h.xi.every(x => x.pts != null) ? h.xi.reduce((s, x) => s + x.pts, 0) : null;
-    HRES[r] = { tot, best: bestTot, pred, vp: vn ? vpS / vn : null, vr: vn ? vrS / vn : null };
-    const roleHtml = bestR ? `<div class="h-roles">${ROLES.map(ro => { const g = recR[ro] - bestR[ro]; return `<div class="h-role"><span class="rb ${ro}">${ro}</span><span class="h-bar"><i style="width:${bestR[ro] ? clamp(recR[ro] / bestR[ro], 0, 1) * 100 : 100}%"></i></span><b class="${g < -1.5 ? "neg" : ""}">${Math.abs(g) < 0.05 ? "pieno" : (g > 0 ? "+" : "−") + f1(Math.abs(g))}</b></div>`; }).join("")}</div>` : "";
-    const missed = h.bench.filter(b => fv(b) != null).sort((a, b) => fv(b) - fv(a)).slice(0, 3);
-    return `<article class="hist">
-      <header class="hist-h"><span class="h-round">${r}ª</span><div><b>${esc(h.mo)}</b><span class="muted small">${h.cap ? "capitano " + esc(h.cap) : ""}${(h.ver || LOCKP[r]) ? ` · modello ${esc(h.ver || LOCKP[r])}` : ""}${h.rebuilt ? ` · ricostruito dai dati del calcio d'inizio` : h.lk ? ` · con le ufficiali del calcio d'inizio` : ""}</span></div>
-        <span class="h-gap ${!bestTot ? "" : gap < 3 ? "ok" : "bad"}">${!bestTot ? "n.d." : gap <= 0.05 ? "Perfetta" : "−" + f1(gap)}</span></header>
-      <div class="h-score"><div><span class="k">Consigliata</span><b>${f1(tot)}</b></div><div class="h-meter" role="img" aria-label="Resa ${pct(resa)}"><i style="width:${resa * 100}%"></i><span>${pct(resa)} del possibile</span></div><div class="r"><span class="k">Ideale${bestMo ? " " + bestMo : ""}</span><b>${f1(bestTot)}</b></div></div>
-      <p class="h-line">${pred != null ? `Il modello prevedeva <b>${f1(pred)}</b>, hai fatto <b>${f1(tot)}</b>. ` : ""}${vn ? `Voto medio dei titolari: previsto <b>${f2(vpS / vn)}</b>, vero <b>${f2(vrS / vn)}</b>.` : ""}</p>
-      ${roleHtml}
-      <details class="h-more"><summary>Undici e panchina</summary><ol class="h-xi">${rows.join("")}</ol>
-      ${missed.length ? `<p class="muted small">Migliori rimasti in panchina: ${missed.map(b => `${esc(b.name)} ${f1(fv(b))}`).join(", ")}</p>` : ""}</details></article>`;
+    let bestTot = 0;
+    for (const mo of (h.mods || S.mods)) { const [d, c, a] = mo.split("-").map(Number), need = { P: 1, D: d, C: c, A: a }; let t = 0, ok = true;
+      for (const ro of ROLES) { const v = pool.filter(x => x.role === ro).map(fv).sort((p, q) => q - p).slice(0, need[ro]); if (v.length < need[ro]) ok = false; t += v.reduce((s, x) => s + x, 0); }
+      if (ok && t > bestTot) bestTot = t; }
+    HRES[r] = { tot, best: bestTot };
+    const missed = h.bench.filter(b => fv(b) != null && !used.has(b.name)).sort((a, b) => fv(b) - fv(a)).slice(0, 3);
+    return `<details class="hist"><summary><span class="h-round">${r}ª</span><span class="h-mo"><b>${esc(h.mo)}</b>${h.cap ? `<small>cap. ${esc(h.cap)}</small>` : ""}</span><span class="h-pt"><b>${f1(tot)}</b><small>${bestTot ? `su ${f1(bestTot)}` : "punti"}</small></span><span class="h-pc">${bestTot ? pct(tot / bestTot) : "–"}</span></summary>
+      <ol class="h-xi">${rows.join("")}</ol>
+      ${missed.length ? `<p class="muted small">Migliori rimasti in panchina: ${missed.map(b => `${esc(b.name)} ${f1(fv(b))}`).join(", ")}</p>` : ""}</details>`;
   });
   el.innerHTML = cards.join("");
   renderHistSummary();
 }
-/* riepilogo: quanto si è avvicinato il modello all'ideale, per la squadra della giornata (tutta la Serie A) e per la squadra scelta */
+/* riepilogo in due riquadri: punti veri e quota del massimo possibile, per la squadra scelta e per la squadra della giornata (tutta la Serie A) */
 let VRES = [], REBT = {};
 function renderHistSummary() {
   const el = $("#hist-sum"); if (!el) return;
-  const l = typeof LEGHE !== "undefined" && LEGHE.find(x => x.id === LEGA_ID);
-  const who = `<div class="h-ctx"><b>${esc(histTeam())}</b>${l && LEGHE.length > 1 ? ` · ${esc(lgName(l))}` : ""}<span class="muted small">Cambi lega da Impostazioni e squadra dalla Formazione.</span></div>`;
-  const rs = [...new Set([...VRES.map(x => x.r), ...Object.keys(HRES).map(Number)])].sort((a, b) => b - a);
-  if (!rs.length) { el.innerHTML = who; return; }
-  const D = Object.fromEntries(VRES.map(x => [x.r, x.day]));
-  const agg = (get) => { const l = rs.map(get).filter(x => x && x.best); if (!l.length) return null; const m = f => { const v = l.map(f).filter(x => x != null); return v.length ? v.reduce((s, x) => s + x, 0) / v.length : null; };
-    const t = l.reduce((s, x) => s + x.tot, 0), b = l.reduce((s, x) => s + x.best, 0);
-    return { n: l.length, tot: m(x => x.tot), best: m(x => x.best), resa: b ? t / b : 0, pred: m(x => x.pred), vp: m(x => x.vp), vr: m(x => x.vr) }; };
-  const A = agg(r => D[r]), B = agg(r => HRES[r]);
-  const dl = (d) => `<span class="${Math.abs(d) < 0.5 ? "" : d > 0 ? "pos" : "neg"}">${Math.abs(d) < 0.05 ? "0" : (d > 0 ? "+" : "−") + f1(Math.abs(d))}</span>`;
-  const card = (t, sub, a) => `<div class="hs-card"><span class="k">${t}</span>${a ? `<b class="hs-big">${f1(a.tot)}</b><span class="hs-sub">fantavoti veri dell'undici consigliato${a.pred != null ? `, il modello ne prevedeva ${f1(a.pred)} (${dl(a.tot - a.pred)})` : ""}</span>
-      <div class="hs-n">${a.vp != null ? `<div><span>Voto previsto</span><b>${f2(a.vp)}</b></div><div><span>Voto vero</span><b>${f2(a.vr)}</b></div>` : ""}<div><span>Ideale</span><b>${f1(a.best)}</b><small>${pct(a.resa)}</small></div></div>` : `<span class="hs-sub">${sub}</span><span class="muted small">Ancora nessuna giornata completa con voti.</span>`}</div>`;
-  el.innerHTML = who + `<div class="hs-grid">${card("Squadra della giornata", "l'undici migliore di tutta la Serie A", A)}${card("La tua squadra", "l'undici della tua rosa", B)}</div>
-    <table class="tbl ver hs-tbl"><thead><tr><th>Giornata</th><th class="n">Squadra della giornata<br><small>previsto / vero</small></th><th class="n">La tua squadra<br><small>previsto / vero</small></th></tr></thead><tbody>
-    ${rs.map(r => { const d = D[r], h = HRES[r], c = x => x && x.best ? `${x.pred != null ? f1(x.pred) : "–"} / <b>${f1(x.tot)}</b> <small class="muted">${pct(x.tot / x.best)} dell'ideale</small>` : "–"; return `<tr><td>${r}ª</td><td class="n">${c(d)}</td><td class="n">${c(h)}</td></tr>`; }).join("")}</tbody></table>
-    <p class="muted small">L'ideale è la formazione migliore possibile col senno di poi: per la Serie A intera è sempre molto alto, quindi conta più quanto si avvicina il previsto al vero.${rs.length < 4 ? ` Con ${rs.length === 1 ? "una sola giornata" : rs.length + " giornate"} sono numeri ancora ballerini.` : ""}</p>`;
+  const card = (t, all) => {
+    const l = all.filter(x => x && x.best); if (!l.length) return "";
+    const tot = l.reduce((s, x) => s + x.tot, 0), best = l.reduce((s, x) => s + x.best, 0);
+    return `<div class="hs-card"><span class="k">${t}</span><b class="hs-big">${pct(tot / best)}</b><span class="hs-sub">${f1(tot / l.length)} punti su ${f1(best / l.length)}${l.length > 1 ? `, media di ${l.length} giornate` : ""}</span></div>`;
+  };
+  const html = card(esc(histTeam()), Object.values(HRES)) + card("Squadra della giornata", VRES.map(x => x.day));
+  el.innerHTML = html ? `<div class="hs-grid">${html}</div>` : "";
 }
 let LAST = null;
 window.FF = window.FF || {}; Object.defineProperty(window.FF, "last", { get: () => LAST }); window.FF.bench = () => LAST && LAST.best ? benchOrder(LAST.best) : []; // usato dal promemoria Telegram
@@ -1969,11 +1908,9 @@ async function lockRound(live) {
   } catch (e) { return live; }
 }
 
-/* versione del modello delle giornate bloccate (per lo Storico) */
-const LOCKP = {};
+/* parametri del modello con cui è stata bloccata una giornata */
 async function lockParams(r) {
-  try { const x = await (await fetch(`data/lock/${r}.json`, { cache: "no-cache" })).json(); if (x && x.modelParams) { LOCKP[r] = x.modelParams.version; return x.modelParams; } } catch (e) { }
-  return null;
+  try { const x = await (await fetch(`data/lock/${r}.json`, { cache: "no-cache" })).json(); return (x && x.modelParams) || null; } catch (e) { return null; }
 }
 
 /* avviso discreto in basso: dati arrivati in background o nuova versione del sito */
@@ -2003,21 +1940,5 @@ if ("serviceWorker" in navigator) {
   let lastCheck = Date.now();
   const check = () => { if (document.visibilityState !== "visible" || Date.now() - lastCheck < 60000) return; lastCheck = Date.now(); sw.controller?.postMessage({ type: "undici-check" }); };
   document.addEventListener("visibilitychange", check); setInterval(() => { lastCheck = 0; check(); }, 15 * 60000);
-}
-
-/* Storico: riepilogo per versione del modello (giornate concluse) */
-function renderVersionSummary(res) {
-  let el = $("#ver-sum"); const anchor = $("#verify-out"); if (!anchor) return;
-  if (!el) { el = document.createElement("div"); el.id = "ver-sum"; el.className = "card ver-sum2"; anchor.parentNode.insertBefore(el, anchor); }
-  const G = {};
-  for (const x of res) { const H = histAll()[histKey()] || {}, v = x.ver || (H[x.r] && H[x.r].ver) || "senza versione"; (G[v] ??= []).push(x); }
-  const keys = Object.keys(G); if (!keys.length) { el.hidden = true; return; }
-  const mean = (l, f) => { const v = l.map(f).filter(n => n != null && isFinite(n)); return v.length ? v.reduce((s, n) => s + n, 0) / v.length : null; };
-  el.hidden = false;
-  el.innerHTML = `<h3>Come va ogni versione del modello</h3><div class="scroll"><table class="tbl ver"><thead><tr><th>Versione</th><th class="n">Giornate</th><th class="n">Fantavoto<br><small>reale / prev.</small></th><th class="n">Errore</th><th class="n">Resa</th></tr></thead><tbody>${keys.map(k => {
-    const l = G[k], real = mean(l, x => x.all), pred = mean(l, x => x.predAvg), mae = mean(l, x => x.mae);
-    const resa = mean(l, x => HRES[x.r] && HRES[x.r].best ? HRES[x.r].tot / HRES[x.r].best : null);
-    return `<tr><td>${esc(k)}</td><td class="n">${l.length}</td><td class="n">${real != null ? f2(real) : "–"} / ${pred != null ? f2(pred) : "–"}</td><td class="n">${mae != null ? "±" + f2(mae) : "–"}</td><td class="n">${resa != null ? pct(resa) : "–"}</td></tr>`;
-  }).join("")}</tbody></table></div><p class="muted small">Su tutti i giocatori che hanno preso voto. La resa è il fantavoto dell'undici consigliato diviso per il migliore possibile della tua rosa col senno di poi.</p>`;
 }
 }
