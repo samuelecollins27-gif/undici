@@ -140,3 +140,25 @@ test("SMV Domina parte con Campionato senza bonus casa e Champions con +1", asyn
   if (process.env.SHOT) for (const v of ["sfida", "impostazioni"]) { await p.evaluate(h => { location.hash = h; }, v); await p.waitForTimeout(400); await p.screenshot({ path: `${process.env.SHOT}/${v}.png`, fullPage: true }); }
   await p.context().close();
 });
+
+// v1.3: caso Frattesi alla 16ª (in panchina nella formazione ufficiale, entra e fa 11)
+test("un giocatore forte ma in dubbio si schiera se in panchina c'è chi lo copre, uno qualunque in dubbio no", async () => {
+  const centro = base.players.filter(p => teams.Uno.includes(p.name) && p.role === "C").map(p => p.id);
+  const prova = async mv => {
+    const d = structuredClone(base); delete d.modelParams;
+    const C = d.players.filter(p => centro.includes(p.id));
+    // otto centrocampisti uguali e sicuri, tranne il primo: dato al 60%, con la media indicata
+    C.forEach((p, i) => Object.assign(p, { team: "Lazio", titP: i ? 0.9 : 0.6, lineup: i ? "tit" : "dub", titSrc: null, abs: null, rigT: 0, rigS: 0, pv: 15, xgMin: 1200, xaMin: 1200, kpMin: 1200, mv: i ? 6 : mv, form: null, mvH: null, mvA: null, gf: i ? 1 : (mv > 6 ? 7 : 1), xg: i ? 1 : (mv > 6 ? 7 : 1), ass: 1, xa: 1, amm: 1, esp: 0 }));
+    const p = await apri(390, d), r = await p.evaluate(id => FF.last.best.xi.some(x => x.p.id === id), C[0].id);
+    assert.deepEqual(p.errori, []); await p.context().close(); return r;
+  };
+  assert.equal(await prova(6.5), true); assert.equal(await prova(6), false);
+});
+
+test("con la v1.3 gli infortunati restano fuori e nessuno in panchina vale più di un titolare del suo ruolo", async () => {
+  const d = structuredClone(base); delete d.modelParams;
+  const inf = d.players.filter(p => teams.Uno.includes(p.name) && p.role === "D").slice(0, 2); inf.forEach(p => Object.assign(p, { abs: "inf", titSrc: null }));
+  const p = await apri(390, d);
+  const r = await p.evaluate(() => { const b = FF.last.best; return { n: new Set(b.xi).size, abs: b.xi.filter(x => x.p.abs).length, ok: Object.keys(b.by).every(r => { const f = b.by[r].filter(x => !b.xi.includes(x)).map(x => x.e.pts), t = b.xi.filter(x => x.p.role === r).map(x => x.e.pts); return Math.max(...f) <= Math.min(...t) + 1e-9; }) }; });
+  assert.deepEqual(r, { n: 11, abs: 0, ok: true }); await p.context().close();
+});

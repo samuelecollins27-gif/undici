@@ -72,9 +72,12 @@ S.odds = true; S.home = null;
 // Cambiarli vale solo per le giornate non ancora iniziate: quelle bloccate usano i parametri salvati in data/lock/<giornata>.json.
 // v1.2 (21/12): subMix = quota di chi non parte titolare che entra comunque e prende voto (dallo Storico della 16ª, ridotta),
 // absFix = infortunati e squalificati mai preferiti a chi può giocare. Le giornate già bloccate (16 = v1.0, 17 = v1.1) non cambiano.
-const MODEL_PARAMS = {"version": "v1.2", "resW": 0.4, "dynamicSub": true, "subMix": 0.25, "absFix": true};
+// v1.3 (22/12, sam: "anche chi è dato al 55-60% ma può rendere tanto deve pesare", caso Frattesi alla 16ª):
+// realSubs = l'undici si sceglie contando i cambi veri dalla panchina, per tutti allo stesso modo (vedi chooseReal); subBoost = gol e assist al minuto
+// di chi entra a partita in corso (alla 16ª i 61 subentrati con voto hanno fatto +0,42 rispetto al previsto; correzione volutamente piccola, è una giornata sola).
+const MODEL_PARAMS = {"version": "v1.3", "resW": 0.4, "dynamicSub": true, "subMix": 0.25, "absFix": true, "realSubs": true, "subBoost": 1.3};
 // una giornata bloccata usa solo i suoi parametri: le opzioni nate dopo restano spente (senza, la v1.0 prendeva subMix della v1.2)
-const MP_OFF = { resW: 0.6, dynamicSub: false, subMix: 0, absFix: false };
+const MP_OFF = { resW: 0.6, dynamicSub: false, subMix: 0, absFix: false, realSubs: false, subBoost: 1 };
 const MP = () => DATA && DATA.modelParams ? Object.assign({}, MP_OFF, DATA.modelParams) : MODEL_PARAMS;
 let ROSA = store.get("ff-rosa", null); // [{id,name,team,st?,role?}]
 let OPP = store.get("ff-rosa-opp", []);
@@ -180,7 +183,8 @@ function evalCore(p, m, subIn) {
   // rigorista: più rigori ha già tirato, più siamo sicuri che tocchi a lui (con un solo rigore conta un terzo)
   const penSure = p.rigorista ? Math.min(1, penT / 3) : 0;
   const penG = penSure * (CTX.pen || 0.12) * 0.78 * Math.min(1, eMin / 0.9);
-  const gpm = g90 * eMin + penG, apm = a90 * eMin;
+  const sb = subIn ? MP().subBoost : 1; // v1.3: chi entra rende un po' di più al minuto
+  const gpm = g90 * eMin * sb + penG, apm = a90 * eMin * sb;
   const xG = gpm * mult, xA = apm * mult;
   const cs = Math.exp(-m.xa);
   const res = MP().resW * (m.w - m.l); // peso della partita (0.6 dal 15/12, ridotto a 0.4 il 18/12 su richiesta di sam: gonfiava i favoriti)
@@ -1212,12 +1216,15 @@ function voteOf(r, fid) {
 }
 function benchOrder(best) {
   const inXI = new Set(best.xi.map(x => x.p.key));
+  return ROLES.flatMap(r => benchSort(best.by[r].filter(x => !inXI.has(x.p.key))));
+}
+function benchSort(l) {
   // ordine della panchina come va messo su Leghe: un panchinaro entra solo se gioca (chi non ha voto viene saltato),
   // quindi conta il fantavoto SE gioca, non pesato sulla probabilità; chi gioca poco (<25%) va in fondo.
   // A parità (entro 0,15) passa avanti chi porta più bonus: dalla panchina serve chi può segnare o fare assist.
   const bKey = x => !x.e.m || x.p.abs ? -99 : (x.e.pp < 0.25 ? -50 : 0) + x.e.fv;
   const bSort = (a, b) => { const d = bKey(b) - bKey(a); return Math.abs(d) > 0.15 ? d : (b.e.bonus || 0) - (a.e.bonus || 0) || d; };
-  return ROLES.flatMap(r => best.by[r].filter(x => !inXI.has(x.p.key)).sort(bSort));
+  return l.slice().sort(bSort);
 }
 function renderBench(best, list) {
   const el = $("#bench");
@@ -1899,7 +1906,57 @@ function optimizeB(list) {
     const alt = inXI.has(x) ? bench[x.p.role] : x.e.sub; // per i panchinari resta il valore fisso
     x.e.pts0 ??= x.e.pts; x.e.pts = x.e.pts0 - (x.e.sub - DEP) * (1 - x.e.pp) + (alt - DEP) * (1 - x.e.pp); x.e.subV = alt;
   }
-  return optimize(list);
+  return MP().realSubs ? chooseReal(list) : optimize(list);
+}
+/* v1.3: valore atteso di un reparto con i cambi veri: chi non prende voto lascia il posto al primo panchinaro del ruolo che gioca.
+   Fino alla v1.2 solo chi era già nell'undici contava sul panchinaro vero, gli altri su un valore fisso più basso:
+   un giocatore forte dato al 60% partiva svantaggiato rispetto a uno sicuro ma scarso. */
+function roleValue(inn, bench) {
+  const RISK = 0.3; // piccolo prezzo per ogni possibile assenza: a parità si preferisce chi gioca di sicuro
+  let v = 0, d = [1]; // d[k] = probabilità che restino k posti da coprire
+  for (const x of inn) {
+    const p = x.e.m ? x.e.pp : 0; v += p * x.e.fv - RISK * (1 - p);
+    const n = Array(d.length + 1).fill(0); d.forEach((q, k) => { n[k] += q * p; n[k + 1] += q * (1 - p); }); d = n;
+  }
+  for (const x of bench) {
+    const p = x.e.pp; v += (1 - d[0]) * p * x.e.fv;
+    for (let k = 1; k < d.length; k++) { d[k - 1] += d[k] * p; d[k] *= 1 - p; }
+  }
+  return v;
+}
+function chooseReal(list) {
+  const ok = x => x.e.m && !x.p.abs && x.e.pp > 0, R = {};
+  for (const r of ROLES) {
+    const all = list.filter(x => x.p.role === r).sort((a, b) => b.e.pts - a.e.pts);
+    // si provano tutte le combinazioni dei primi 10 del ruolo che possono giocare; gli indisponibili entrano solo se mancano giocatori
+    const can = all.filter(ok), top = can.slice(0, 10), order = benchSort(can), sets = {};
+    for (let m = 0; m < 1 << top.length; m++) {
+      const inn = top.filter((_, i) => m >> i & 1), n = inn.length; if (n > 5) continue;
+      const v = roleValue(inn, order.filter(x => !inn.includes(x)));
+      if (!sets[n] || v > sets[n].v) sets[n] = { v, inn };
+    }
+    R[r] = n => { if (all.length < n) return null; const s = sets[Math.min(n, top.length)]; return { v: s.v, inn: [...s.inn, ...all.filter(x => !ok(x))].slice(0, n).sort((a, b) => b.e.pts - a.e.pts), all, order, s }; };
+  }
+  let best = null;
+  for (const mo of MODULES.filter(m => S.mods.includes(m))) {
+    const [d, c, a] = mo.split("-").map(Number), need = { P: 1, D: d, C: c, A: a }, g = {};
+    if (ROLES.some(r => !(g[r] = R[r](need[r])))) continue;
+    const xi = ROLES.flatMap(r => g[r].inn), base = ROLES.reduce((s, r) => s + g[r].v, 0), md = S.md ? mdEV(xi) : 0;
+    const caps = S.cap === "no" ? [] : xi.map(x => ({ x, v: capEV(x) })).sort((a, b) => b.v - a.v), cap = caps[0] || null;
+    const tot = base + md + (cap ? cap.v : 0);
+    if (!best || tot > best.tot) best = { mo, xi, base, md, cap, vice: caps[1] || null, tot, need, g };
+  }
+  if (!best) return null;
+  // valore di chi resta fuori = quanto si perderebbe mettendolo al posto del titolare giusto: così ordine, "per poco" e undici concordano
+  best.by = {};
+  for (const r of ROLES) {
+    const { v, inn, all, order } = best.g[r], out = all.filter(x => !inn.includes(x)), low = Math.min(...inn.map(x => x.e.pts));
+    for (const y of out) if (ok(y)) y.e.pts = low + Math.min(0, Math.max(...inn.map(x => { const t = inn.map(z => z === x ? y : z); return roleValue(t, order.filter(z => !t.includes(z))); })) - v);
+      else y.e.pts = Math.min(y.e.pts, low - 0.5);
+    best.by[r] = [...inn, ...out.sort((a, b) => b.e.pts - a.e.pts)];
+  }
+  delete best.g; finish(best, list);
+  return best;
 }
 
 async function lockRound(live) {
