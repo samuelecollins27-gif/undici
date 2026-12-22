@@ -55,13 +55,12 @@ a{color:inherit}
 .fig:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 .fig.on{box-shadow:0 3px 0 rgba(0,0,0,.28),0 0 0 3px var(--gold)}
 .fig .tm{font:700 12px Figtree;padding:3px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.fig .pts{font:900 34px/1 var(--disp);padding:6px 0 0}
 .fig .nm{font-weight:700;font-size:13px;line-height:1.15;padding:2px 5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fig .vs{font-size:12px;color:#53627c;padding:0 4px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .fig .rl{position:absolute;left:5px;top:24px;font:900 14px var(--disp);color:#53627c}
 .arm{position:absolute;right:5px;top:23px;width:22px;height:22px;border-radius:50%;background:var(--gold);color:#0d1b33;font:900 14px/22px var(--disp)}
 .arm.v{background:#dfe6f2}
-@media(max-width:600px){.pitch{min-height:540px;padding:18px 4px}.fig{width:76px}.fig .pts{font-size:26px}.fig .nm{font-size:12px}.fig .tm{font-size:11px}.fig .rl{display:none}.arm{width:18px;height:18px;font-size:12px;line-height:18px}}
+@media(max-width:600px){.pitch{min-height:540px;padding:18px 4px}.fig{width:76px}.fig .nm{font-size:12px}.fig .tm{font-size:11px}.fig .rl{display:none}.arm{width:18px;height:18px;font-size:12px;line-height:18px}}
 
 .bench{margin-top:14px;color:#cfe0ff;font-size:15px}
 .bench b{color:#fff}
@@ -331,7 +330,6 @@ label.lega-in b{font:900 22px/1.1 var(--disp)}
 .fac .up .fa{color:var(--ok)}.fac .down .fa{color:var(--bad)}.fac .eq .fa{color:var(--mute)}
 /* foto giocatori */
 .fig .fr{display:flex;align-items:center;justify-content:center;gap:4px;padding:6px 0 0}
-.fig .fr .pts{padding:0}
 .fig .face{width:38px;height:38px;border-radius:50%;object-fit:cover;object-position:top;background:#e6ebf3;flex:none;box-shadow:0 0 0 2px #fff,0 0 0 3px rgba(13,27,51,.15)}
 .cd-head .face.big{width:64px;height:64px;border-radius:50%;object-fit:cover;object-position:top;background:rgba(255,255,255,.85);flex:none;box-shadow:0 0 0 3px rgba(255,255,255,.7)}
 @media(max-width:600px){.fig .face{width:26px;height:26px}.fig .fr{gap:2px}.cd-head .face.big{width:52px;height:52px}}
@@ -502,7 +500,6 @@ body{background:var(--bg);font-feature-settings:"tnum" 1}
 /* figurine */
 .fig{border-radius:12px;background:linear-gradient(180deg,#fffef9,#f4f1e6);box-shadow:0 10px 18px -10px rgba(0,0,0,.65),0 0 0 2px rgba(255,255,255,.95);transition:transform .18s cubic-bezier(.2,.8,.2,1),box-shadow .18s}
 .fig:hover{transform:translateY(-3px)}
-.fig .pts{letter-spacing:-.01em}
 .fig:has(.arm:not(.v))::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:2;
   background:linear-gradient(115deg,transparent 30%,rgba(255,215,120,.35) 45%,rgba(255,255,255,.5) 50%,rgba(255,215,120,.3) 55%,transparent 70%);mix-blend-mode:soft-light}
 .fig:has(.arm:not(.v)){box-shadow:0 10px 18px -10px rgba(0,0,0,.65),0 0 0 2px var(--gold),0 0 22px -4px var(--gold-glow)}
@@ -676,7 +673,6 @@ input,select,textarea{border-radius:10px}
 .pl small{font-size:11px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .pl.none{color:var(--mute);align-items:center}
 .pv{font:800 16px/1 var(--disp);color:var(--mute);text-align:center}
-.pr.me .pv.me,.pr.op .pv.op{color:var(--gold)}
 .pr.me .pl.me b,.pr.op .pl.op b{color:var(--ink)}
 .pr.me .pl.op b,.pr.op .pl.me b{color:var(--mute);font-weight:600}
 /* riquadro lega sobrio */
@@ -875,12 +871,10 @@ input,select,textarea{border-radius:10px}
   .prow:has(> .fig:nth-child(4)){gap:4px;padding:0 2px}
   .prow:has(> .fig:nth-child(4)) .fig{flex:0 1 80px}
   .prow:has(> .fig:nth-child(4)) .fig .face{width:22px;height:22px}
-  .prow:has(> .fig:nth-child(4)) .fig .pts{font-size:24px}
   .prow:has(> .fig:nth-child(5)){gap:3px;padding:0}
   .prow:has(> .fig:nth-child(5)) .fig{flex:1 1 0;max-width:76px}
   .prow:has(> .fig:nth-child(5)) .fig .face{width:20px;height:20px}
   .prow:has(> .fig:nth-child(5)) .fig .fr{gap:1px}
-  .prow:has(> .fig:nth-child(5)) .fig .pts{font-size:21px}
   .prow:has(> .fig:nth-child(5)) .fig .nm{font-size:10.5px;padding:2px 2px;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.1;min-height:2.2em;overflow-wrap:anywhere}
   .prow:has(> .fig:nth-child(5)) .fig .nm .ab{display:block;margin:0 auto 1px;width:8px;height:11px}
   .prow:has(> .fig:nth-child(5)) .fig .vs{font-size:9.5px}
@@ -890,8 +884,6 @@ input,select,textarea{border-radius:10px}
 /* Sfida: avversario corto su telefono, fantavoto migliore evidente */
 .pl .vsh{display:none}
 @media(max-width:600px){.pl .vl{display:none}.pl .vsh{display:inline}}
-.pr.me .pv.me,.pr.op .pv.op{color:var(--gold);font-weight:900;font-size:18px;text-shadow:0 0 12px var(--gold-glow,rgba(246,200,76,.4))}
-.pr.me .pv.op,.pr.op .pv.me{opacity:.55}
 /* Sfida: barra a tre esiti */
 .duel-bar.d3{gap:2px}
 .duel-bar.d3 div{flex-grow:1;min-width:max-content;padding:0 10px}
@@ -1067,5 +1059,11 @@ main section[data-view]:not([hidden]){animation:secIn .15s ease}
 .comp-tog button[aria-pressed=true]{color:#0b1530;background:var(--gold)}.comp-tog button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .comp-add input{background:rgba(255,255,255,.04);color:inherit;border:1px solid var(--line);border-radius:12px;padding:8px 12px;min-height:40px;box-sizing:border-box}
 .lgs-c .lgs-pick{white-space:nowrap}.lgs-c li{gap:6px}.lgs-c .comp-fc{font-size:12px}.lgs-c .comp-fc input{width:52px}
-/* 22/12: figurine senza etichetta, il nome sta sotto la foto */
+/* 22/12: solo la probabilità di giocare, niente fantavoto: foto più grande e percentuale leggibile */
 .fig .fr{margin-bottom:4px}
+.fig .face{width:52px;height:52px}
+.fig .vs{font-weight:700;color:#17703f}
+.pr{grid-template-columns:minmax(0,1fr) 34px 22px 34px minmax(0,1fr)}
+.pv{color:var(--gold)}
+.c3-kpi{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:600px){.fig .face{width:42px;height:42px}}

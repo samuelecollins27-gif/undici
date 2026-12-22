@@ -80,7 +80,11 @@ test("ogni giocatore della rosa è o titolare o panchina, e la scheda dice la st
   assert.equal(r.giu.length, 11); assert.deepEqual(r.giu.slice().sort(), r.xi.slice().sort());
   assert.equal(new Set([...r.giu, ...r.su]).size, r.rosa);
   for (const t of r.campo) assert.match(t, /^Schieralo/); for (const t of r.panchina) assert.match(t, /^Panchina/);
-  assert.doesNotMatch(r.testo, /Valuta|\/100/); assert.deepEqual(p.errori, []); await p.context().close();
+  assert.doesNotMatch(r.testo, /Valuta|\/100/);
+  // si vede solo la probabilità di giocare: nessun fantavoto previsto in Formazione, Sfida, Partite e scheda
+  for (const v of ["formazione", "sfida", "giornata"]) { await p.evaluate(h => { location.hash = h; }, v); await p.waitForFunction(h => document.body.dataset.view === h, v); assert.doesNotMatch(await p.innerText("main"), /fantavoto|punti previsti/i, v); }
+  await p.evaluate(() => { location.hash = "formazione"; document.querySelector("#pitch .fig[data-k]").click(); document.querySelector("#card details").open = true; });
+  assert.doesNotMatch(await p.innerText("#card"), /fantavoto (previsto|atteso)|se gioca dall'inizio/i); assert.deepEqual(p.errori, []); await p.context().close();
 });
 
 test("mercato e classifica non ci sono più: i vecchi link aprono la formazione e i loro dati si cancellano", async () => {
@@ -112,12 +116,11 @@ test("due competizioni nella stessa lega: bonus casa, avversario e file separati
   // i calendari si caricano insieme e vanno nella competizione giusta, dal titolo
   await p.evaluate(f => FF.loadFiles(f), [xlsx("Calendario Fanta 26/27", "Uno", "Due"), xlsx("Calendario Champions League", "Uno", "Tre")]);
   assert.deepEqual(await stato(), { comp: "Campionato", opp: "Due", fc: 0, n: 2 });
-  const punti = () => p.evaluate(() => document.querySelector("#home-duel .muted").textContent);
-  const prima = await punti();
   await p.evaluate(() => { location.hash = "sfida"; }); await p.click(".comp-tog button:nth-child(2)");
   assert.deepEqual(await stato(), { comp: "Champions", opp: "Tre", fc: 1, n: 2 });
-  const num = t => parseFloat(t.replace(",", "."));
-  assert.ok(Math.abs(num(await punti()) - num(prima) - 1) < 0.051, `${prima} -> ${await punti()}`);
+  // il bonus casa alza la probabilità di vincere: in casa più che in campo neutro, fuori meno
+  const vinci = {}; for (const v of ["casa", "neutro", "fuori"]) { await p.selectOption("#venue", v); vinci[v] = await p.evaluate(() => parseInt(document.querySelector("#home-duel .tz-n").textContent)); }
+  assert.ok(vinci.casa > vinci.neutro && vinci.neutro > vinci.fuori, JSON.stringify(vinci)); await p.selectOption("#venue", "casa");
   await p.click(".comp-tog button:nth-child(1)");
   assert.deepEqual(await stato(), { comp: "Campionato", opp: "Due", fc: 0, n: 2 });
   await p.reload(); await p.waitForFunction(() => window.FF?.last?.best);
