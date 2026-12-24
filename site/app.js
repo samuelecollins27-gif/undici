@@ -877,17 +877,18 @@ async function renderVerify() {
       try {
         const bd = optimize(rows);
         if (bd) {
-          const used = new Set(); let tot = 0;
+          const used = new Set(), xi = []; let tot = 0;
           for (const x of bd.xi) {
             let y = x;
             if (y.v == null) y = bd.by[x.p.role].slice(bd.need[x.p.role]).find(z => !used.has(z) && z.v != null);
             if (y) { used.add(y); tot += y.v; }
+            xi.push({ role: x.p.role, name: x.p.name, sub: y && y !== x ? y.p.name : null, v: y ? y.v : null });
           }
           let best = 0;
           for (const mo of S.mods) { const [d, c, a] = mo.split("-").map(Number), need = { P: 1, D: d, C: c, A: a }; let t = 0, ok = true;
             for (const ro of ROLES) { const v = rows.filter(x => x.p.role === ro && x.v != null).map(x => x.v).sort((p, q) => q - p).slice(0, need[ro]); if (v.length < need[ro]) ok = false; t += v.reduce((s, x) => s + x, 0); }
             if (ok && t > best) best = t; }
-          day = { tot, best };
+          day = { tot, best, xi, mo: bd.mo, cap: bd.cap ? bd.cap.x.p.name : null };
         }
       } catch (e) { console.error(e); }
       // i 30 più consigliati contro gli altri che hanno giocato
@@ -992,6 +993,13 @@ function saveHistory(best, list) {
     xi: best.xi.map(pack), bench: ROLES.flatMap(r => best.by[r].filter(x => !inXI.has(x.p.key))).map(pack) };
   store.set("ff-hist", HALL);
 }
+// una giornata dello Storico: riga con punti e quota del massimo, che si apre sull'undici con i fantavoti veri
+function histRow(r, d, extra = "", open = false) {
+  const li = x => `<li class="${x.v == null ? "sv" : x.v >= 7 ? "hi" : x.v < 6 ? "lo" : ""}"><span class="rb ${x.role}">${x.role}</span><span class="h-nm">${esc(x.name)}${x.sub ? `<small>→ ${esc(x.sub)}</small>` : ""}${d.cap === x.name ? ` <span class="cap">C</span>` : ""}</span><b>${x.v != null ? f1(x.v) : "s.v."}</b></li>`;
+  return `<details class="hist" data-r="${r}"${open ? " open" : ""}><summary><span class="h-round">${r}ª</span><span class="h-mo"><b>${esc(d.mo)}</b>${d.cap ? `<small>cap. ${esc(d.cap)}</small>` : ""}</span><span class="h-pt"><b>${f1(d.tot)}</b><small>${d.best ? `su ${f1(d.best)}` : "punti"}</small></span><span class="h-pc">${d.best ? pct(d.tot / d.best) : "–"}</span></summary>
+      <ol class="h-xi">${d.xi.map(li).join("")}</ol>
+      ${extra}</details>`;
+}
 function renderHistory() {
   const el = $("#hist-out"); if (!el) return;
   const all = histAll(), HIST = all[histKey()] || {}; HRES = {};
@@ -1011,8 +1019,7 @@ function renderHistory() {
       let v = fv(x), sub = null;
       if (v == null) { sub = h.bench.find(b => b.role === x.role && !used.has(b.name) && fv(b) != null); if (sub) { used.add(sub.name); v = fv(sub); } }
       tot += v ?? 0;
-      const cls = v == null ? "sv" : v >= 7 ? "hi" : v < 6 ? "lo" : "";
-      return `<li class="${cls}"><span class="rb ${x.role}">${x.role}</span><span class="h-nm">${esc(x.name)}${sub ? `<small>→ ${esc(sub.name)}</small>` : ""}${h.cap === x.name ? ` <span class="cap">C</span>` : ""}</span><b>${v != null ? f1(v) : "s.v."}</b></li>`;
+      return { role: x.role, name: x.name, sub: sub ? sub.name : null, v };
     });
     // la migliore formazione col senno di poi, tra i giocatori della rosa che hanno preso voto
     const pool = [...h.xi, ...h.bench].filter(x => fv(x) != null);
@@ -1022,24 +1029,28 @@ function renderHistory() {
       if (ok && t > bestTot) bestTot = t; }
     HRES[r] = { tot, best: bestTot };
     const missed = h.bench.filter(b => fv(b) != null && !used.has(b.name)).sort((a, b) => fv(b) - fv(a)).slice(0, 3);
-    return `<details class="hist"><summary><span class="h-round">${r}ª</span><span class="h-mo"><b>${esc(h.mo)}</b>${h.cap ? `<small>cap. ${esc(h.cap)}</small>` : ""}</span><span class="h-pt"><b>${f1(tot)}</b><small>${bestTot ? `su ${f1(bestTot)}` : "punti"}</small></span><span class="h-pc">${bestTot ? pct(tot / bestTot) : "–"}</span></summary>
-      <ol class="h-xi">${rows.join("")}</ol>
-      ${missed.length ? `<p class="muted small">Migliori rimasti in panchina: ${missed.map(b => `${esc(b.name)} ${f1(fv(b))}`).join(", ")}</p>` : ""}</details>`;
+    return histRow(r, { mo: h.mo, cap: h.cap, xi: rows, tot, best: bestTot }, missed.length ? `<p class="muted small">Migliori rimasti in panchina: ${missed.map(b => `${esc(b.name)} ${f1(fv(b))}`).join(", ")}</p>` : "");
   });
   el.innerHTML = cards.join("");
   renderHistSummary();
 }
 /* riepilogo in due riquadri: punti veri e quota del massimo possibile, per la squadra scelta e per la squadra della giornata (tutta la Serie A) */
-let VRES = [], REBT = {};
+let VRES = [], REBT = {}, DAY_OPEN = false;
 function renderHistSummary() {
   const el = $("#hist-sum"); if (!el) return;
-  const card = (t, all) => {
+  const card = (t, all, btn) => {
     const l = all.filter(x => x && x.best); if (!l.length) return "";
     const tot = l.reduce((s, x) => s + x.tot, 0), best = l.reduce((s, x) => s + x.best, 0);
-    return `<div class="hs-card"><span class="k">${t}</span><b class="hs-big">${pct(tot / best)}</b><span class="hs-sub">${f1(tot / l.length)} punti su ${f1(best / l.length)}${l.length > 1 ? `, media di ${l.length} giornate` : ""}</span></div>`;
+    const inner = `<span class="k">${t}</span><b class="hs-big">${pct(tot / best)}</b><span class="hs-sub">${f1(tot / l.length)} punti su ${f1(best / l.length)}${l.length > 1 ? `, media di ${l.length} giornate` : ""}</span>`;
+    return btn ? `<button type="button" class="hs-card hs-btn" id="hs-day" aria-expanded="${DAY_OPEN}" aria-controls="hs-days">${inner}<span class="hs-go">${DAY_OPEN ? "Chiudi" : "Apri"}</span></button>` : `<div class="hs-card">${inner}</div>`;
   };
-  const html = card(esc(histTeam()), Object.values(HRES)) + card("Squadra della giornata", VRES.map(x => x.day));
-  el.innerHTML = html ? `<div class="hs-grid">${html}</div>` : "";
+  // squadre della giornata passate (24/12, sam): si aprono toccando il riquadro, la più recente già aperta
+  const days = VRES.filter(x => x.day && x.day.best);
+  const html = card(esc(histTeam()), Object.values(HRES)) + card("Squadra della giornata", days.map(x => x.day), true);
+  // un ridisegno (dati nuovi) non richiude le giornate aperte
+  const old = [...el.querySelectorAll("#hs-days details")], wasOpen = r => { const d = old.find(d => +d.dataset.r === r); return d ? d.open : r === days[0].r; };
+  el.innerHTML = html ? `<div class="hs-grid">${html}</div>${days.length ? `<div id="hs-days"${DAY_OPEN ? "" : " hidden"}><h3>Squadre della giornata</h3>${days.map(x => histRow(x.r, x.day, "", wasOpen(x.r))).join("")}${Object.keys(HRES).length ? `<h3>${esc(histTeam())}</h3>` : ""}</div>` : ""}` : "";
+  const b = $("#hs-day"); if (b) b.onclick = () => { DAY_OPEN = !DAY_OPEN; b.setAttribute("aria-expanded", DAY_OPEN); b.querySelector(".hs-go").textContent = DAY_OPEN ? "Chiudi" : "Apri"; $("#hs-days").hidden = !DAY_OPEN; };
 }
 let LAST = null;
 window.FF = window.FF || {}; Object.defineProperty(window.FF, "last", { get: () => LAST }); window.FF.bench = () => LAST && LAST.best ? benchOrder(LAST.best) : []; // usato dal promemoria Telegram
