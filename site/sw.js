@@ -1,5 +1,5 @@
 // Rete prima (dati freschi), ma se la rete è lenta si mostra subito la copia salvata e la si aggiorna dietro.
-const CACHE = "undici-v53";
+const CACHE = "undici-v54";
 const OCR = "undici-ocr-v1"; // file pesanti della lettura screenshot: cache a parte, non si riscaricano a ogni versione
 const WAIT = 1800; // ms di attesa massima della rete quando c'è già una copia salvata
 self.addEventListener("install", e => self.skipWaiting());

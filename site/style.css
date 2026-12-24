@@ -995,6 +995,12 @@ main section[data-view]:not([hidden]){animation:secIn .15s ease}
 /* Storico compatto (22/12): due riquadri e una riga per giornata, che si apre sull'undici */
 .hs-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr));gap:10px;margin-bottom:10px}
 .hs-card{display:flex;flex-direction:column;gap:2px;min-width:0;padding:12px 14px;border-radius:16px;background:linear-gradient(160deg,#13295a,#0b1a3a);border:1px solid var(--line)}
+button.hs-btn{position:relative;font:inherit;color:inherit;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.hs-btn:active{border-color:var(--gold)}.hs-btn:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.hs-go{display:flex;align-items:center;gap:9px;margin-top:8px;font-size:13px;font-weight:700;color:var(--gold)}
+.hs-go::after{content:"";width:7px;height:7px;margin-top:-4px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);transition:transform .15s}
+.hs-btn[aria-expanded=true] .hs-go::after{margin-top:3px;transform:rotate(-135deg)}
+#hs-days{margin-bottom:14px}#hs-days[hidden]{display:none}#hs-days h3{margin:14px 0 8px;font-size:15px}
 .hs-card .k{font-size:13px;font-weight:700;overflow-wrap:anywhere}
 .hs-big{font:900 38px/1.05 var(--disp);color:var(--gold)}
 .hs-sub{font-size:12px;color:var(--mute);line-height:1.3}

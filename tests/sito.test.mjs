@@ -96,9 +96,23 @@ test("lo storico è una riga per giornata con i punti veri, senza previsti", asy
   await p.evaluate(() => { location.hash = "storico"; }); await p.click("#hist-out details.hist summary");
   assert.equal(await p.locator("#hist-out .hist").count(), 1); assert.equal(await p.locator("#hist-out .h-xi li").count(), 11);
   const t = await p.innerText("#storico"); assert.doesNotMatch(t, /previst|prevedeva|scarto|errore|modello/i);
-  const tot = parseFloat((await p.textContent(".h-pt b")).replace(",", ".")), righe = (await p.locator(".h-xi li > b").allTextContents()).map(x => parseFloat(x.replace(",", ".")) || 0);
+  const tot = parseFloat((await p.textContent("#hist-out .h-pt b")).replace(",", ".")), righe = (await p.locator("#hist-out .h-xi li > b").allTextContents()).map(x => parseFloat(x.replace(",", ".")) || 0);
   assert.ok(Object.keys(voti).length && Math.abs(righe.reduce((a, b) => a + b, 0) - tot) < 0.05);
   if (process.env.SHOT) for (const w of [390, 1280]) { await p.setViewportSize({ width: w, height: 800 }); await p.waitForTimeout(300); await p.screenshot({ path: `${process.env.SHOT}/storico-${w}.png`, fullPage: true }); }
+  assert.deepEqual(p.errori, []); await p.context().close();
+});
+
+test("la squadra della giornata passata si apre toccando il riquadro e i punti tornano", async () => {
+  const p = await apri(390);
+  await p.evaluate(() => { location.hash = "storico"; }); await p.waitForSelector("#hs-day");
+  assert.equal(await p.isVisible("#hs-days"), false);
+  await p.click("#hs-day"); assert.equal(await p.isVisible("#hs-days"), true);
+  const righe = await p.locator('#hs-days details[data-r="16"] .h-xi li').allInnerTexts(); assert.equal(righe.length, 11);
+  const num = t => parseFloat(t.replace(",", ".")), somma = righe.reduce((s, t) => s + (num(t.trim().split(/\s+/).at(-1)) || 0), 0);
+  assert.equal(somma, num(await p.innerText('#hs-days details[data-r="16"] .h-pt b')));
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  if (process.env.SHOT) await p.waitForTimeout(300), await p.screenshot({ path: `${process.env.SHOT}/giornata-390.png`, fullPage: true });
+  await p.click("#hs-day"); assert.equal(await p.isVisible("#hs-days"), false);
   assert.deepEqual(p.errori, []); await p.context().close();
 });
 
